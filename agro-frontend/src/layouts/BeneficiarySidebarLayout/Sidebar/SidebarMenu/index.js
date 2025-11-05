@@ -275,6 +275,7 @@ function SidebarMenu() {
                 Available Programs
               </Button>
             </ListItem>
+            
             <ListItem component="div">
               <Button
                 disableRipple
@@ -290,76 +291,19 @@ function SidebarMenu() {
         </SubMenuWrapper>
       </List>
 
-      {/* History Section */}
-      <List
-        component="div"
-        subheader={
-          <ListSubheader component="div" disableSticky>
-            Transaction History
-          </ListSubheader>
-        }
-      >
-        <SubMenuWrapper>
-          <List component="div">
-            <ListItem component="div">
-              <Button
-                disableRipple
-                component={RouterLink}
-                onClick={closeSidebar}
-                to="/beneficiary/history/received"
-                startIcon={<HistoryTwoToneIcon />}
-              >
-                Benefits Received
-              </Button>
-            </ListItem>
-            <ListItem component="div">
-              <Button
-                disableRipple
-                component={RouterLink}
-                onClick={closeSidebar}
-                to="/beneficiary/history/documents"
-                startIcon={<ReceiptLongTwoToneIcon />}
-              >
-                Documents & Records
-              </Button>
-            </ListItem>
-          </List>
-        </SubMenuWrapper>
-      </List>
-
       {/* Support Section */}
       <List
         component="div"
         subheader={
           <ListSubheader component="div" disableSticky>
-            Help & Support
+            Account
           </ListSubheader>
         }
       >
         <SubMenuWrapper>
           <List component="div">
-            <ListItem component="div">
-              <Button
-                disableRipple
-                component={RouterLink}
-                onClick={closeSidebar}
-                to="/beneficiary/resources"
-                startIcon={<LibraryBooksTwoToneIcon />}
-              >
-                Resources & Guides
-              </Button>
-            </ListItem>
-            <ListItem component="div">
-              <Button
-                disableRipple
-                component={RouterLink}
-                onClick={closeSidebar}
-                to="/beneficiary/support"
-                startIcon={<SupportAgentTwoToneIcon />}
-              >
-                Contact Support
-              </Button>
-            </ListItem>
+       
+           
             <ListItem component="div">
               <Button
                 disableRipple

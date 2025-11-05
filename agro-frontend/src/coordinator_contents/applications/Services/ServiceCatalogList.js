@@ -1,3 +1,5 @@
+/* eslint-disable no-alert */
+/* eslint-disable no-unused-vars */
 import { useState, forwardRef, useImperativeHandle } from 'react';
 import {
   Card,

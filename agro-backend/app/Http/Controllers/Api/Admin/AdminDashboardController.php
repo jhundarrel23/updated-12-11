@@ -5,23 +5,31 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Sector;
 use App\Models\SubsidyProgram;
-use App\Models\User; 
+use App\Models\User;
+use Illuminate\Support\Facades\DB; 
 
 class AdminDashboardController extends Controller
 {
     /**
      * Return total beneficiaries grouped by sector.
+     * Counts approved RSBSA enrollments based on their farm commodities.
      */
     public function sectorBeneficiaries()
     {
-        $sectors = Sector::with(['users' => function ($q) {
-            $q->where('role', 'coordinator');
-        }, 'users.beneficiaries'])->get();
+        $sectors = Sector::active()->get();
 
         $data = $sectors->map(function ($sector) {
-            $totalBeneficiaries = $sector->users->sum(function ($coordinator) {
-                return $coordinator->beneficiaries->count();
-            });
+            // Count approved RSBSA enrollments that have commodities in this sector
+            $totalBeneficiaries = DB::table('rsbsa_enrollments')
+                ->join('beneficiary_details', 'rsbsa_enrollments.beneficiary_id', '=', 'beneficiary_details.id')
+                ->join('farm_profiles', 'rsbsa_enrollments.farm_profile_id', '=', 'farm_profiles.id')
+                ->join('farm_parcels', 'farm_profiles.id', '=', 'farm_parcels.farm_profile_id')
+                ->join('parcel_commodities', 'farm_parcels.id', '=', 'parcel_commodities.farm_parcel_id')
+                ->join('commodities', 'parcel_commodities.commodity_id', '=', 'commodities.id')
+                ->where('rsbsa_enrollments.application_status', 'approved')
+                ->where('commodities.sector_id', $sector->id)
+                ->distinct('rsbsa_enrollments.id')
+                ->count();
 
             return [
                 'sector' => $sector->sector_name,
@@ -29,9 +37,16 @@ class AdminDashboardController extends Controller
             ];
         });
 
+        // Calculate total unique beneficiaries across all sectors
+        $totalUniqueBeneficiaries = DB::table('rsbsa_enrollments')
+            ->where('application_status', 'approved')
+            ->distinct('id')
+            ->count();
+
         return response()->json([
             'status' => 'success',
-            'data'   => $data
+            'data'   => $data,
+            'total_unique_beneficiaries' => $totalUniqueBeneficiaries
         ]);
     }
 

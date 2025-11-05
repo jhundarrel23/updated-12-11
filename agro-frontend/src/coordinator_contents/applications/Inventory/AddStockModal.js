@@ -1,3 +1,4 @@
+/* eslint-disable no-alert */
 /* eslint-disable eqeqeq */
 /* eslint-disable no-unused-vars */
 /* eslint-disable no-case-declarations */
@@ -48,7 +49,8 @@ import {
   CheckCircle,
   Error,
   ExpandMore,
-  ExpandLess
+  ExpandLess,
+  Delete as Trash2
 } from '@mui/icons-material';
 import axiosInstance from '../../../api/axiosInstance';
 import { useBeneficiaries } from "../Program/useBeneficiaries"; // Adjust path as needed
@@ -213,15 +215,18 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
   };
 
   // Source/Destination suggestions
-  const commonSources = [
-    'Main Warehouse',
-    'Agricultural Supply Store',
-    'Donation Center',
-    'Regional Office',
-    'Partner Organization',
-    'Field Collection',
-    'Return Processing'
-  ];
+const commonSources = [
+  'DA Regional Field Office 10 (CDO)',    
+  'Provincial Agriculture Office - Misamis Oriental',
+  'City Agriculture Office - Cagayan de Oro', 
+  'BFAR 10 Provincial Fishery Office',       
+  'PhilRice Agusan Station (via DA RFO 10)', 
+  'ATI Regional Training Center 10',        
+  'Local Agri Supply Store / Accredited Supplier', 
+  'Farmer Cooperative or Association Partner',     
+  'Returned / Recovered Stock (LGU Inventory)',  
+];
+
 
   const commonDestinations = [
     'Distribution Center',
@@ -541,21 +546,66 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
   const handleAttachmentsChange = (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
-    const next = [...attachments, ...files];
-    setAttachments(next);
-    const newPreviews = files.map((file) => ({
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      url: file.type.startsWith('image/') ? URL.createObjectURL(file) : null
-    }));
-    setAttachmentPreviews((prev) => [...prev, ...newPreviews]);
+    
+    // Validate file types and sizes
+    const validFiles = [];
+    const invalidFiles = [];
+    
+    files.forEach(file => {
+      const isValidType = file.type.startsWith('image/') || file.type === 'application/pdf';
+      const isValidSize = file.size <= 5 * 1024 * 1024; // 5MB limit
+      
+      if (isValidType && isValidSize) {
+        validFiles.push(file);
+      } else {
+        invalidFiles.push({
+          name: file.name,
+          reason: !isValidType ? 'Invalid file type (only images and PDFs allowed)' : 'File too large (max 5MB)'
+        });
+      }
+    });
+    
+    if (invalidFiles.length > 0) {
+      alert(`Some files were rejected:\n${invalidFiles.map(f => `• ${f.name}: ${f.reason}`).join('\n')}`);
+    }
+    
+    if (validFiles.length > 0) {
+      const next = [...attachments, ...validFiles];
+      setAttachments(next);
+      const newPreviews = validFiles.map((file) => ({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        url: file.type.startsWith('image/') ? URL.createObjectURL(file) : null
+      }));
+      setAttachmentPreviews((prev) => [...prev, ...newPreviews]);
+    }
+    
+    // Reset the input
+    e.target.value = '';
   };
 
   const removeAttachmentAt = (idx) => {
+    // Clean up object URL to prevent memory leaks
+    const preview = attachmentPreviews[idx];
+    if (preview && preview.url) {
+      URL.revokeObjectURL(preview.url);
+    }
+    
     setAttachments((prev) => prev.filter((_, i) => i !== idx));
     setAttachmentPreviews((prev) => prev.filter((_, i) => i !== idx));
   };
+
+  // Cleanup object URLs on component unmount
+  useEffect(() => {
+    return () => {
+      attachmentPreviews.forEach(preview => {
+        if (preview.url) {
+          URL.revokeObjectURL(preview.url);
+        }
+      });
+    };
+  }, [attachmentPreviews]);
 
   const handleChange = (field) => (event) => {
     const value = event.target ? event.target.value : event;
@@ -665,24 +715,71 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
         // If there are attachments, send multipart/form-data
         if (attachments.length > 0) {
           const form = new FormData();
-          Object.entries(submitData).forEach(([k, v]) => {
-            if (v !== undefined && v !== null) form.append(k, v);
+          // Map keys to backend expectations where needed
+          const mapped = {
+            inventory_id: submitData.inventory_id,
+            inventory_batch_id: submitData.inventory_batch_id || null,
+            quantity: submitData.quantity,
+            movement_type: submitData.movement_type,
+            transaction_type: submitData.transaction_type,
+            unit_cost: submitData.unit_cost,
+            total_value: submitData.total_value,
+            reference_number: submitData.reference || null,
+            source: submitData.source,
+            destination: submitData.destination,
+            transaction_date: submitData.transaction_date,
+            date_received: submitData.date_received,
+            expiry_date: submitData.expiry_date,
+            remarks: submitData.remarks,
+            status: submitData.status,
+            transacted_by: submitData.transacted_by
+          };
+          Object.entries(mapped).forEach(([k, v]) => {
+            if (v !== undefined && v !== null) {
+              form.append(k, v);
+            }
           });
           attachments.forEach((file) => form.append('attachments[]', file));
+          
+          console.log('Sending form data with attachments:', attachments.length, 'files');
+          
           try {
-            await axiosInstance.post('/api/inventory-stocks', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-            return;
+            const response = await axiosInstance.post('/api/inventory/stocks', form, { 
+              headers: { 'Content-Type': 'multipart/form-data' } 
+            });
+            console.log('Successfully created stock with attachments:', response.data);
+            return response.data;
           } catch (err) {
-            // fallback to alternate endpoint
-            await axiosInstance.post('/api/inventory/stocks', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-            return;
+            console.error('Error creating stock with attachments:', err);
+            throw err;
           }
         }
         // Otherwise, send JSON
         try {
-          await axiosInstance.post('/api/inventory-stocks', submitData);
+          const jsonData = {
+            inventory_id: submitData.inventory_id,
+            inventory_batch_id: submitData.inventory_batch_id || null,
+            quantity: submitData.quantity,
+            movement_type: submitData.movement_type,
+            transaction_type: submitData.transaction_type,
+            unit_cost: submitData.unit_cost,
+            total_value: submitData.total_value,
+            reference_number: submitData.reference || null,
+            source: submitData.source,
+            destination: submitData.destination,
+            transaction_date: submitData.transaction_date,
+            date_received: submitData.date_received,
+            expiry_date: submitData.expiry_date,
+            remarks: submitData.remarks,
+            status: submitData.status,
+            transacted_by: submitData.transacted_by
+          };
+          const response = await axiosInstance.post('/api/inventory/stocks', jsonData);
+          console.log('Successfully created stock without attachments:', response.data);
+          return response.data;
         } catch (error) {
-          await axiosInstance.post('/api/inventory/stocks', submitData);
+          console.error('Error creating stock:', error);
+          throw error;
         }
       };
 
@@ -716,7 +813,7 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
   };
 
   const getItemDisplayName = (item) => item?.item_name || item?.name || 'Unknown Item';
-  const getItemUnit = (item) => item?.unit || 'unit';
+  const getItemUnit = (item) => item?.unit_of_measure || item?.unit || 'unit';
 
   const renderStockStatusAlert = () => {
     if (!formData.inventory_id || !isStockReductionTransaction(formData.movement_type, formData.transaction_type)) {
@@ -1300,33 +1397,64 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
                   <input type="file" hidden multiple accept="image/*,application/pdf" onChange={handleAttachmentsChange} />
                 </Button>
                 {attachmentPreviews.length > 0 && (
-                  <Box sx={{ mt: 2, display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-                    {attachmentPreviews.map((f, idx) => (
-                      <Box key={`${f.name}-${idx}`} sx={{ width: 120 }}>
-                        <Box sx={{
-                          width: 120,
-                          height: 80,
-                          borderRadius: 1,
-                          border: '1px solid',
-                          borderColor: 'grey.300',
-                          overflow: 'hidden',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          backgroundColor: 'grey.50'
-                        }}>
-                          {f.url ? (
-                            <img src={f.url} alt={f.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                          ) : (
-                            <Typography variant="caption">{f.type === 'application/pdf' ? 'PDF' : 'File'}</Typography>
-                          )}
-                        </Box>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 0.5 }}>
-                          <Typography variant="caption" sx={{ maxWidth: 90, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</Typography>
-                          <Button color="error" size="small" onClick={() => removeAttachmentAt(idx)}>Remove</Button>
-                        </Box>
-                      </Box>
-                    ))}
+                  <Box sx={{ mt: 2 }}>
+                    <Typography variant="subtitle2" gutterBottom>
+                      Attached Files ({attachmentPreviews.length})
+                    </Typography>
+                    <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                      {attachmentPreviews.map((f, idx) => (
+                        <Card key={`${f.name}-${idx}`} sx={{ width: 150, p: 1 }}>
+                          <Box sx={{
+                            width: '100%',
+                            height: 80,
+                            borderRadius: 1,
+                            border: '1px solid',
+                            borderColor: 'grey.300',
+                            overflow: 'hidden',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: 'grey.50',
+                            mb: 1
+                          }}>
+                            {f.url ? (
+                              <img src={f.url} alt={f.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            ) : (
+                              <Box sx={{ textAlign: 'center' }}>
+                                <Typography variant="h6" color="primary">
+                                  {f.type === 'application/pdf' ? '📄' : '📎'}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  {f.type === 'application/pdf' ? 'PDF' : 'File'}
+                                </Typography>
+                              </Box>
+                            )}
+                          </Box>
+                          <Typography variant="caption" sx={{ 
+                            display: 'block',
+                            overflow: 'hidden', 
+                            textOverflow: 'ellipsis', 
+                            whiteSpace: 'nowrap',
+                            mb: 0.5
+                          }}>
+                            {f.name}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                            {(f.size / 1024).toFixed(1)} KB
+                          </Typography>
+                          <Button 
+                            color="error" 
+                            size="small" 
+                            variant="outlined"
+                            fullWidth
+                            onClick={() => removeAttachmentAt(idx)}
+                            startIcon={<Trash2 size={14} />}
+                          >
+                            Remove
+                          </Button>
+                        </Card>
+                      ))}
+                    </Box>
                   </Box>
                 )}
               </Paper>

@@ -100,13 +100,13 @@ const ProgramTable = ({ programs, onEdit, onDelete, onView }) => {
   const handleStatusChange = (event) => {
     const value = event.target.value === 'all' ? null : event.target.value;
     setFilters((prev) => ({ ...prev, status: value }));
-    setPage(0); // Reset to first page when filtering
+    setPage(0);
   };
 
   const handleApprovalStatusChange = (event) => {
     const value = event.target.value === 'all' ? null : event.target.value;
     setFilters((prev) => ({ ...prev, approvalStatus: value }));
-    setPage(0); // Reset to first page when filtering
+    setPage(0);
   };
 
   const handleSelectAll = (event) => {
@@ -183,8 +183,8 @@ const ProgramTable = ({ programs, onEdit, onDelete, onView }) => {
 
       <Divider />
 
-      <TableContainer>
-        <Table>
+      <TableContainer sx={{ overflowX: 'auto' }}>
+        <Table sx={{ minWidth: 1200 }}>
           <TableHead>
             <TableRow>
               <TableCell padding="checkbox">
@@ -195,14 +195,14 @@ const ProgramTable = ({ programs, onEdit, onDelete, onView }) => {
                   onChange={handleSelectAll}
                 />
               </TableCell>
-              <TableCell>Program Title</TableCell>
-              <TableCell>Description</TableCell>
-              <TableCell>Start Date</TableCell>
-              <TableCell>End Date</TableCell>
-              <TableCell>Created By</TableCell>
-              <TableCell align="center">Status</TableCell>
-              <TableCell align="center">Approval</TableCell>
-              <TableCell align="right">Actions</TableCell>
+              <TableCell sx={{ minWidth: 120 }}>Program Title</TableCell>
+              <TableCell sx={{ minWidth: 150 }}>Description</TableCell>
+              <TableCell sx={{ minWidth: 100 }}>Start Date</TableCell>
+              <TableCell sx={{ minWidth: 100 }}>End Date</TableCell>
+              <TableCell sx={{ minWidth: 120 }}>Created By</TableCell>
+              <TableCell align="center" sx={{ minWidth: 80 }}>Status</TableCell>
+              <TableCell align="center" sx={{ minWidth: 110 }}>Approval</TableCell>
+              <TableCell align="center" sx={{ minWidth: 140, px: 1 }}>Actions</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -253,55 +253,57 @@ const ProgramTable = ({ programs, onEdit, onDelete, onView }) => {
                     <TableCell align="center">
                       {getApprovalStatusLabel(program.approval_status)}
                     </TableCell>
-                    <TableCell align="right">
-                      <Tooltip title="View Details" arrow>
-                        <IconButton
-                          size="small"
-                          sx={{
-                            color: theme.palette.info.main,
-                            '&:hover': {
-                              background: theme.palette.info.lighter || theme.palette.info.main + '10'
-                            }
-                          }}
-                          onClick={() => onView?.(program)}
-                        >
-                          <VisibilityTwoToneIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Edit" arrow>
-                        <span>
+                    <TableCell align="center" sx={{ px: 1 }}>
+                      <Box display="flex" gap={0.5} justifyContent="center">
+                        <Tooltip title="View Details" arrow>
                           <IconButton
                             size="small"
-                            disabled={program.approval_status === 'approved'}
                             sx={{
-                              color: theme.palette.primary.main,
+                              color: theme.palette.info.main,
                               '&:hover': {
-                                background: theme.palette.primary.lighter || theme.palette.primary.main + '10'
+                                background: theme.palette.info.lighter || theme.palette.info.main + '10'
                               }
                             }}
-                            onClick={() => onEdit?.(program)}
+                            onClick={() => onView?.(program)}
                           >
-                            <EditTwoToneIcon fontSize="small" />
+                            <VisibilityTwoToneIcon fontSize="small" />
                           </IconButton>
-                        </span>
-                      </Tooltip>
-                      <Tooltip title="Delete" arrow>
-                        <span>
-                          <IconButton
-                            size="small"
-                            disabled={program.approval_status === 'approved'}
-                            sx={{
-                              color: theme.palette.error.main,
-                              '&:hover': {
-                                background: theme.palette.error.lighter || theme.palette.error.main + '10'
-                              }
-                            }}
-                            onClick={() => onDelete?.(program)}
-                          >
-                            <DeleteTwoToneIcon fontSize="small" />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
+                        </Tooltip>
+                        <Tooltip title="Edit" arrow>
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={program.approval_status === 'approved'}
+                              sx={{
+                                color: theme.palette.primary.main,
+                                '&:hover': {
+                                  background: theme.palette.primary.lighter || theme.palette.primary.main + '10'
+                                }
+                              }}
+                              onClick={() => onEdit?.(program)}
+                            >
+                              <EditTwoToneIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <Tooltip title="Delete" arrow>
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={program.approval_status === 'approved'}
+                              sx={{
+                                color: theme.palette.error.main,
+                                '&:hover': {
+                                  background: theme.palette.error.lighter || theme.palette.error.main + '10'
+                                }
+                              }}
+                              onClick={() => onDelete?.(program)}
+                            >
+                              <DeleteTwoToneIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      </Box>
                     </TableCell>
                   </TableRow>
                 );

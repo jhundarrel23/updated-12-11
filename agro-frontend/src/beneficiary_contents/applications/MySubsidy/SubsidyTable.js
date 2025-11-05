@@ -52,6 +52,7 @@ import StarIcon from '@mui/icons-material/Star';
 import CloseIcon from '@mui/icons-material/Close';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import HistoryIcon from '@mui/icons-material/History';
+import LocationOnIcon from '@mui/icons-material/LocationOn';
 
 // Helper: compute actual status from dates + backend status
 const getActualStatus = (program) => {
@@ -203,6 +204,22 @@ const BeneficiaryModal = ({ open, onClose, program }) => {
 					</Typography>
 				</Alert>
 
+				{program.barangay && (
+					<Paper sx={{ p: 2, mb: 3, bgcolor: '#fef3c7', borderRadius: 2, border: '1px solid #fde68a' }}>
+						<Stack direction="row" spacing={1} alignItems="center">
+							<LocationOnIcon sx={{ color: '#92400e', fontSize: 20 }} />
+							<Box>
+								<Typography variant="caption" fontWeight={700} color="#92400e">
+									TARGET BARANGAY
+								</Typography>
+								<Typography variant="body2" fontWeight={700} color="#78350f">
+									{program.barangay}
+								</Typography>
+							</Box>
+						</Stack>
+					</Paper>
+				)}
+
 				{program.description && (
 					<Box sx={{ mb: 3 }}>
 						<Typography variant="subtitle1" fontWeight={700} gutterBottom sx={{ color: '#0f172a' }}>
@@ -337,11 +354,26 @@ const ProgramRow = ({ program, onToggleExpand, isExpanded, onShowBeneficiaryInfo
 						<Typography variant="caption" color="#6b7280">
 							{program.programID || `SP-${program.id}`}
 						</Typography>
+						{program.barangay && (
+							<Chip
+								icon={<LocationOnIcon sx={{ fontSize: 12 }} />}
+								label={program.barangay}
+								size="small"
+								sx={{
+									height: 20,
+									fontSize: '0.7rem',
+									bgcolor: '#fef3c7',
+									color: '#92400e',
+									fontWeight: 600,
+									'& .MuiChip-icon': { color: '#92400e' }
+								}}
+							/>
+						)}
 					</Stack>
 				</TableCell>
 
 				<TableCell>
-						<Stack direction="row" spacing={1.5} alignItems="center">
+					<Stack direction="row" spacing={1.5} alignItems="center">
 						<Avatar sx={{ bgcolor: '#6366f1', width: 32, height: 32 }}>
 							<PersonIcon fontSize="small" />
 						</Avatar>
@@ -353,14 +385,14 @@ const ProgramRow = ({ program, onToggleExpand, isExpanded, onShowBeneficiaryInfo
 								{program.creatorRole}
 							</Typography>
 						</Box>
-							{unclaimedCount > 0 && (
-								<Chip
-									label={`Unclaimed ${unclaimedCount}`}
-									color="error"
-									size="small"
-									sx={{ height: 20, fontSize: '0.7rem' }}
-								/>
-							)}
+						{unclaimedCount > 0 && (
+							<Chip
+								label={`Unclaimed ${unclaimedCount}`}
+								color="error"
+								size="small"
+								sx={{ height: 20, fontSize: '0.7rem' }}
+							/>
+						)}
 					</Stack>
 				</TableCell>
 
@@ -451,6 +483,19 @@ const ProgramRow = ({ program, onToggleExpand, isExpanded, onShowBeneficiaryInfo
 										</Typography>
 									</Alert>
 
+									{program.barangay && (
+										<Box sx={{ mt: 2 }}>
+											<Paper sx={{ p: 2, bgcolor: '#fef3c7', borderRadius: 2, border: '1px solid #fde68a' }}>
+												<Stack direction="row" spacing={1} alignItems="center">
+													<LocationOnIcon sx={{ color: '#92400e', fontSize: 18 }} />
+													<Typography variant="body2" color="#78350f" fontWeight={600}>
+														Target Barangay: {program.barangay}
+													</Typography>
+												</Stack>
+											</Paper>
+										</Box>
+									)}
+
 									{program.approver && (
 										<Box sx={{ mt: 2 }}>
 											<Paper sx={{ p: 2, bgcolor: '#eff6ff', borderRadius: 2, border: '1px solid #bfdbfe' }}>
@@ -483,8 +528,8 @@ const ProgramRow = ({ program, onToggleExpand, isExpanded, onShowBeneficiaryInfo
 };
 
 const hasUnclaimedItems = (program) => {
-  const items = Array.isArray(program.items) ? program.items : [];
-  return items.some((i) => i.status === 'unclaimed');
+	const items = Array.isArray(program.items) ? program.items : [];
+	return items.some((i) => i.status === 'unclaimed');
 };
 
 const applyFilters = (programs, filters) => {
@@ -496,6 +541,12 @@ const applyFilters = (programs, filters) => {
 
 		if (filters.hasUnclaimed === 'yes' && !hasUnclaimedItems(program)) matches = false;
 		if (filters.hasUnclaimed === 'no' && hasUnclaimedItems(program)) matches = false;
+
+		if (filters.barangay) {
+			const programBarangay = (program.barangay || '').toLowerCase();
+			const filterBarangay = filters.barangay.toLowerCase();
+			if (!programBarangay.includes(filterBarangay)) matches = false;
+		}
 
 		if (filters.search) {
 			const s = filters.search.toLowerCase();
@@ -511,7 +562,7 @@ const applyFilters = (programs, filters) => {
 const SubsidyTable = ({ subsidyPrograms }) => {
 	const navigate = useNavigate();
 	const [expandedPrograms, setExpandedPrograms] = useState([]);
-	const [filters, setFilters] = useState({ status: '', search: '', hasUnclaimed: '' });
+	const [filters, setFilters] = useState({ status: '', search: '', hasUnclaimed: '', barangay: '' });
 	const [selectedProgram, setSelectedProgram] = useState(null);
 	const [showBeneficiaryModal, setShowBeneficiaryModal] = useState(false);
 	const [showWelcomeMessage, setShowWelcomeMessage] = useState(false);
@@ -541,8 +592,8 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 	};
 
 	const handleCloseModal = () => {
-	 setShowBeneficiaryModal(false);
-	 setSelectedProgram(null);
+		setShowBeneficiaryModal(false);
+		setSelectedProgram(null);
 	};
 
 	const handleViewHistory = () => navigate('/beneficiary/beneficiary-subsidy-history');
@@ -561,16 +612,23 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 	const statusCounts = getStatusCounts();
 
 	useEffect(() => {
+		// Debug: Check what data is being passed to SubsidyTable
+		console.log('🎨 SubsidyTable - Received subsidyPrograms:', subsidyPrograms);
+		if (subsidyPrograms.length > 0) {
+			console.log('🎨 First program in SubsidyTable:', subsidyPrograms[0]);
+			console.log('🏘️ Barangay in first program:', subsidyPrograms[0]?.barangay);
+		}
+		
 		if (activePrograms && activePrograms.length > 0) {
 			const timer = setTimeout(() => setShowWelcomeMessage(true), 600);
 			const notificationTimer = setTimeout(() => setShowInitialNotification(true), 300);
 			return () => { clearTimeout(timer); clearTimeout(notificationTimer); };
 		}
-	}, [activePrograms]);
+	}, [activePrograms, subsidyPrograms]);
 
 	return (
 		<Box sx={{ bgcolor: '#ffffff', minHeight: '100vh' }}>
-			{/* Initial Notification (does not hide header actions) */}
+			{/* Initial Notification */}
 			<Snackbar
 				open={showInitialNotification}
 				autoHideDuration={4000}
@@ -620,7 +678,7 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 			</Snackbar>
 
 			<Box sx={{ p: 4 }}>
-				{/* Header (View History is ALWAYS visible) */}
+				{/* Header */}
 				<Box mb={3}>
 					<Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
 						<Box>
@@ -664,9 +722,9 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 							<Typography variant="h3" fontWeight={900} sx={{ color: '#b45309', lineHeight: 1 }}>
 								{statusCounts.pending}
 							</Typography>
-								<Typography variant="body2" color="#64748b" fontWeight={700}>
-									Upcoming Programs
-								</Typography>
+							<Typography variant="body2" color="#64748b" fontWeight={700}>
+								Upcoming Programs
+							</Typography>
 						</Paper>
 					</Grid>
 					<Grid item xs={12} sm={6}>
@@ -685,11 +743,11 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 				<Card sx={{ mb: 3, borderRadius: 2, border: '1px solid #e5e7eb' }}>
 					<CardContent sx={{ p: 3 }}>
 						<Grid container spacing={3} alignItems="center">
-							<Grid item xs={12} md={5}>
+							<Grid item xs={12} md={4}>
 								<TextField
 									fullWidth
 									size="small"
-									placeholder="Search active programs (title, creator)..."
+									placeholder="Search programs..."
 									value={filters.search}
 									onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
 									InputProps={{
@@ -702,7 +760,7 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 									sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
 								/>
 							</Grid>
-							<Grid item xs={12} md={3}>
+							<Grid item xs={12} md={2}>
 								<FormControl fullWidth size="small">
 									<InputLabel>Status</InputLabel>
 									<Select
@@ -719,7 +777,24 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 									</Select>
 								</FormControl>
 							</Grid>
-							<Grid item xs={12} md={4}>
+							<Grid item xs={12} md={3}>
+								<TextField
+									fullWidth
+									size="small"
+									placeholder="Filter by barangay..."
+									value={filters.barangay}
+									onChange={(e) => setFilters(prev => ({ ...prev, barangay: e.target.value }))}
+									InputProps={{
+										startAdornment: (
+											<InputAdornment position="start">
+												<LocationOnIcon color="action" />
+											</InputAdornment>
+										)
+									}}
+									sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
+								/>
+							</Grid>
+							<Grid item xs={12} md={3}>
 								<FormControl fullWidth size="small">
 									<InputLabel>Has Unclaimed</InputLabel>
 									<Select
@@ -734,11 +809,11 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 									</Select>
 								</FormControl>
 							</Grid>
-							<Grid item xs={12} md={4}>
+							<Grid item xs={12}>
 								<Stack direction="row" spacing={1} alignItems="center">
 									<FilterListIcon color="action" />
 									<Typography variant="body2" color="#64748b" fontWeight={700}>
-										{applyFilters(activePrograms, filters).length} program{applyFilters(activePrograms, filters).length !== 1 ? 's' : ''} found
+										{filteredPrograms.length} program{filteredPrograms.length !== 1 ? 's' : ''} found
 									</Typography>
 								</Stack>
 							</Grid>
@@ -746,8 +821,8 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 					</CardContent>
 				</Card>
 
-				{/* Programs Table or Empty State (History button always available in header) */}
-				{applyFilters(activePrograms, filters).length > 0 ? (
+				{/* Programs Table or Empty State */}
+				{filteredPrograms.length > 0 ? (
 					<Paper sx={{ borderRadius: 2, border: '1px solid #e5e7eb' }}>
 						<TableContainer>
 							<Table>
@@ -764,13 +839,13 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 									</TableRow>
 								</TableHead>
 								<TableBody>
-									{applyFilters(activePrograms, filters).map((program) => (
+									{filteredPrograms.map((program) => (
 										<ProgramRow
 											key={program.id}
-										 program={program}
-										 onToggleExpand={handleToggleExpand}
-										 onShowBeneficiaryInfo={handleShowBeneficiaryInfo}
-										 isExpanded={expandedPrograms.includes(program.id)}
+											program={program}
+											onToggleExpand={handleToggleExpand}
+											onShowBeneficiaryInfo={handleShowBeneficiaryInfo}
+											isExpanded={expandedPrograms.includes(program.id)}
 										/>
 									))}
 								</TableBody>
@@ -784,7 +859,7 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 							No Active Programs Found
 						</Typography>
 						<Typography variant="body1" color="#6b7280" sx={{ mb: 2 }}>
-							{filters.status || filters.search
+							{filters.status || filters.search || filters.barangay
 								? 'No active programs match your current filters.'
 								: 'You currently have no active subsidies.'}
 						</Typography>

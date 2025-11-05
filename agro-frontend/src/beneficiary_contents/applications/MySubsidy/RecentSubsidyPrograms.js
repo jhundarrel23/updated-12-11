@@ -66,29 +66,6 @@ function RecentSubsidyPrograms() {
     );
   }
 
-  // Transform the subsidy data to match the table format
-  const transformedPrograms = subsidyPrograms.map(program => ({
-    id: program.id,
-    programTitle: program.title,
-    programDate: new Date(program.created_at).getTime(),
-    status: determineStatus(program),
-    programID: `SP-${program.id}`,
-    creatorName: program.creator?.name || 'Unknown',
-    creatorRole: program.creator?.role || 'Unknown',
-    totalItems: program.items_summary?.total_items || 0,
-    totalValue: program.items_summary?.total_value || 0,
-    sector: program.creator?.sector || 'N/A',
-    currency: '₱',
-    startDate: program.start_date,
-    endDate: program.end_date,
-    approver: program.approver?.name || null,
-    items: program.my_items || [],
-    title: program.title,
-    description: program.description,
-    start_date: program.start_date,
-    end_date: program.end_date
-  }));
-
   // Helper function to determine status based on dates and current status
   function determineStatus(program) {
     const now = new Date();
@@ -108,6 +85,30 @@ function RecentSubsidyPrograms() {
 
     return program.status || 'pending';
   }
+
+  // Transform the subsidy data to match the table format
+  const transformedPrograms = subsidyPrograms.map(program => ({
+    id: program.id,
+    programTitle: program.title,
+    programDate: new Date(program.created_at).getTime(),
+    status: determineStatus(program),
+    programID: `SP-${program.id}`,
+    creatorName: program.creator?.name || 'Unknown',
+    creatorRole: program.creator?.role || 'Unknown',
+    totalItems: program.items_summary?.total_items || 0,
+    totalValue: program.items_summary?.total_value || 0,
+    sector: program.creator?.sector || 'N/A',
+    currency: '₱',
+    startDate: program.start_date,
+    endDate: program.end_date,
+    barangay: program.barangay, // ✅ ADDED THIS LINE
+    approver: program.approver?.name || null,
+    items: program.my_items || [],
+    title: program.title,
+    description: program.description,
+    start_date: program.start_date,
+    end_date: program.end_date
+  }));
 
   return (
     <Card>

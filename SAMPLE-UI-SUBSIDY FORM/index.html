@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subsidy Program Manager</title>
+    <meta name="description" content="Manage subsidy programs and distribute items to beneficiaries">
+    <meta name="keywords" content="subsidy, program, beneficiary, distribution, inventory">
+    
+    <meta property="og:title" content="Subsidy Program Manager">
+    <meta property="og:description" content="Manage subsidy programs and distribute items to beneficiaries">
+    
+    <meta name="twitter:title" content="Subsidy Program Manager">
+    <meta name="twitter:description" content="Manage subsidy programs and distribute items to beneficiaries">
+
+    <script src="https://resource.trickle.so/vendor_lib/unpkg/react@18/umd/react.production.min.js"></script>
+    <script src="https://resource.trickle.so/vendor_lib/unpkg/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://resource.trickle.so/vendor_lib/unpkg/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://resource.trickle.so/vendor_lib/unpkg/lucide-static@0.516.0/font/lucide.css" rel="stylesheet">
+
+    <style type="text/tailwindcss">
+    @layer theme {
+        :root {
+            --primary-color: #2563eb;
+            --secondary-color: #f59e0b;
+            --success-color: #10b981;
+            --danger-color: #ef4444;
+            --text-primary: #111827;
+            --text-secondary: #6b7280;
+            --bg-primary: #ffffff;
+            --bg-secondary: #f9fafb;
+            --border-color: #e5e7eb;
+        }
+    }
+
+    @layer base {
+        body {
+            @apply bg-[var(--bg-secondary)] text-[var(--text-primary)];
+        }
+    }
+
+    @layer components {
+        .btn-primary {
+            @apply px-4 py-2 bg-[var(--primary-color)] text-white rounded-lg hover:opacity-90 transition-opacity;
+        }
+        
+        .btn-secondary {
+            @apply px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors;
+        }
+        
+        .input-field {
+            @apply w-full px-3 py-2 border border-[var(--border-color)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] focus:border-transparent;
+        }
+        
+        .card {
+            @apply bg-white rounded-lg shadow-sm border border-[var(--border-color)] p-4;
+        }
+    }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel" src="components/Header.js"></script>
+    <script type="text/babel" src="components/Modal.js"></script>
+    <script type="text/babel" src="components/Alert.js"></script>
+    <script type="text/babel" src="components/CreateProgramModal.js"></script>
+    <script type="text/babel" src="components/StepIndicator.js"></script>
+    <script type="text/babel" src="components/BeneficiarySelector.js"></script>
+    <script type="text/babel" src="components/ItemBatchAllocator.js"></script>
+    <script type="text/babel" src="utils/mockData.js"></script>
+    <script type="text/babel" src="app.js"></script>
+</body>
+</html>

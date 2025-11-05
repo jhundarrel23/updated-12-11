@@ -75,9 +75,9 @@ const EditItemModal = ({ open, onClose, onSubmit, item }) => {
       setFormData({
         item_name: item.item_name || '',
         description: item.description || '',
-        assistance_category: item.assistance_category || 'aid',
+        assistance_category: item.category || item.assistance_category || 'aid',
         item_type: item.item_type || 'seed',
-        unit: item.unit || 'kg',
+        unit: item.unit_of_measure || item.unit || 'kg',
         unit_value: item.unit_value || '',
         is_trackable_stock: item.is_trackable_stock ?? true,
         available: item.available ?? item.available_stock ?? item.current_stock ?? item.on_hand ?? 0
@@ -122,17 +122,15 @@ const EditItemModal = ({ open, onClose, onSubmit, item }) => {
       // Prepare data for API
       const submitData = {
         item_name: formData.item_name.trim(),
-        description: formData.description.trim(),
-        assistance_category: formData.assistance_category,
-        item_type: formData.item_type,
-        unit: formData.unit,
-        unit_value: formData.unit_value ? parseFloat(formData.unit_value) : null,
-        is_trackable_stock: formData.is_trackable_stock,
-        available: formData.is_trackable_stock ? parseFloat(formData.available) || 0 : 0
+        description: formData.description.trim() || null,
+        category: formData.assistance_category,
+        item_type: formData.item_type || null,
+        unit_of_measure: formData.unit || null,
+        is_trackable_stock: !!formData.is_trackable_stock
       };
 
       // Make API call to update item
-      const response = await axiosInstance.put(`/api/inventories/${item.id}`, submitData);
+      const response = await axiosInstance.put(`/api/inventory/items/${item.id}`, submitData);
       
       console.log('✅ Item Updated:', response.data);
       
@@ -142,7 +140,12 @@ const EditItemModal = ({ open, onClose, onSubmit, item }) => {
       
     } catch (err) {
       console.error('❌ Error updating item:', err);
-      setError(err.response?.data?.error || err.message || 'Failed to update item');
+      setError(
+        err.response?.data?.message ||
+        (err.response?.data?.errors ? JSON.stringify(err.response.data.errors) : null) ||
+        err.message ||
+        'Failed to update item'
+      );
     } finally {
       setLoading(false);
     }

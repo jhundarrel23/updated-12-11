@@ -1,6 +1,6 @@
-import { useState } from 'react'; 
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import axiosInstance from '../../api/axiosInstance'; // ✅ Use centralized axios instance
 
 const useRegister = () => {
   const [form, setForm] = useState({
@@ -18,7 +18,6 @@ const useRegister = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-
     setForm((prev) => ({
       ...prev,
       [name]: value,
@@ -71,20 +70,18 @@ const useRegister = () => {
       email,
       password,
       password_confirmation: confirmPassword,
-      role: 'admin',  // Always set role to admin
+      role: 'admin', // Always register as admin
     };
 
     setLoading(true);
 
     try {
-      // Registering the admin
-      const response = await axios.post(
-        'http://localhost:8000/api/admin/register', // Registration route for admin
-        payload
-      );
+      // ✅ Use centralized axios instance here
+      const response = await axiosInstance.post('/api/admin/register', payload);
 
-      console.log('✅ API Response:', response.data);
+      console.log('✅ Registration successful:', response.data);
 
+      // Reset form fields
       setForm({
         username: '',
         email: '',
@@ -93,10 +90,13 @@ const useRegister = () => {
       });
 
       setSuccessMessage('Admin registered successfully!');
-      navigate('/login'); // Redirect to login after successful registration
+      navigate('/login'); // Redirect to login after registration
     } catch (err) {
-      console.error('Registration Error:', err);
-      const errorMessage = err.response?.data?.message || err.message || 'Registration failed';
+      console.error('❌ Registration error:', err);
+      const errorMessage =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        'Registration failed. Please try again.';
       setError(errorMessage);
     } finally {
       setLoading(false);

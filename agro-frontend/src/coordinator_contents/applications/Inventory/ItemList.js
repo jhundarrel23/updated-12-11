@@ -12,24 +12,40 @@ import {
   MenuItem,
   Button
 } from '@mui/material';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import IconButton from '@mui/material/IconButton';
+import CloseIcon from '@mui/icons-material/Close';
 import AddTwoToneIcon from '@mui/icons-material/AddTwoTone';
 import axiosInstance from '../../../api/axiosInstance';
 import InventoryTable from './InventoryTable';
+import ItemOverviewModal from './components/ItemOverviewModal';
 import AddItemModal from './AddItemModal';
-import EditItemModal from './EditItemModal'; // Import the new EditItemModal
+import EditItemModal from './EditItemModal';
+import SearchFilter from './components/SearchFilter';
 
 function ItemList() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [editModalOpen, setEditModalOpen] = useState(false); // New state for edit modal
-  const [selectedItem, setSelectedItem] = useState(null); // New state for selected item
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
   const [filters, setFilters] = useState({
-    assistance_category: 'all',
+    category: 'all',
     item_type: 'all', 
     is_trackable_stock: 'all'
   });
+
+  // Modal state for viewing item overview (matching sample-inventory pattern)
+  const [selectedItemForView, setSelectedItemForView] = useState(null);
 
   const assistanceCategoryOptions = [
     { id: 'all', name: 'All Categories' },
@@ -88,14 +104,13 @@ function ItemList() {
     }));
   };
 
-  const applyFilters = (items, filters) => {
+  // Simplified filter - match sample-inventory pattern (only category filter)
+  const applyFilters = (items, filters, searchTerm) => {
     return items.filter((item) => {
-      if (filters.assistance_category !== 'all' && item.assistance_category !== filters.assistance_category) return false;
-      if (filters.item_type !== 'all' && item.item_type !== filters.item_type) return false;
-      if (filters.is_trackable_stock !== 'all') {
-        const isTracked = filters.is_trackable_stock === 'tracked';
-        if (item.is_trackable_stock !== isTracked) return false;
-      }
+      // Search filter (handled in InventoryTable)
+      // Category filter
+      if (filters.category !== 'all' && item.category !== filters.category) return false;
+      
       return true;
     });
   };
@@ -145,7 +160,8 @@ function ItemList() {
 
   const handleAddItemSubmit = (newItem) => {
     console.log('Item Created:', newItem);
-    setItems((prev) => [newItem, ...prev]);
+    // Refresh from backend to avoid duplicate/flicker and ensure casts/defaults
+    fetchItems();
   };
 
   // New function to handle edit item submit
@@ -156,6 +172,16 @@ function ItemList() {
         item.id === updatedItem.id ? updatedItem : item
       )
     );
+    // Sync with backend to reflect any server-side transformations
+    fetchItems();
+  };
+
+  const handleViewItem = (item) => {
+    setSelectedItemForView(item);
+  };
+
+  const handleCloseViewModal = () => {
+    setSelectedItemForView(null);
   };
 
   // Function to close edit modal
@@ -164,7 +190,7 @@ function ItemList() {
     setSelectedItem(null);
   };
 
-  const filteredItems = applyFilters(items, filters);
+  const filteredItems = applyFilters(items, filters, searchTerm);
 
   if (loading) {
     return (
@@ -193,97 +219,72 @@ function ItemList() {
 
   return (
     <Box>
-      {/* Filter Controls with Add Button */}
+      {/* Header Section - Match sample-inventory */}
       <Box 
         display="flex" 
-        gap={2} 
+        justifyContent="space-between" 
         alignItems="center" 
-        justifyContent="space-between"
-        sx={{ 
-          mb: 2, 
-          p: 2, 
-          backgroundColor: 'background.paper',
-          borderRadius: 1,
-          border: '1px solid',
-          borderColor: 'divider'
-        }}
+        sx={{ mb: 3 }}
       >
-        <Box display="flex" gap={2} alignItems="center">
-          <FormControl size="small" sx={{ minWidth: 140 }}>
-            <InputLabel>All Categories</InputLabel>
-            <Select
-              value={filters.assistance_category}
-              onChange={handleFilterChange('assistance_category')}
-              label="All Categories"
-            >
-              {assistanceCategoryOptions.map((option) => (
-                <MenuItem key={option.id} value={option.id}>
-                  {option.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <FormControl size="small" sx={{ minWidth: 120 }}>
-            <InputLabel>All Types</InputLabel>
-            <Select
-              value={filters.item_type}
-              onChange={handleFilterChange('item_type')}
-              label="All Types"
-            >
-              {itemTypeOptions.map((option) => (
-                <MenuItem key={option.id} value={option.id}>
-                  {option.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <FormControl size="small" sx={{ minWidth: 130 }}>
-            <InputLabel>All Items</InputLabel>
-            <Select
-              value={filters.is_trackable_stock}
-              onChange={handleFilterChange('is_trackable_stock')}
-              label="All Items"
-            >
-              {stockTrackingOptions.map((option) => (
-                <MenuItem key={option.id} value={option.id}>
-                  {option.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+        <Box>
+          <Typography variant="h4" fontWeight="bold" sx={{ mb: 0.5, fontSize: { xs: '1.5rem', sm: '2rem' } }}>
+            Inventory List
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.875rem' }}>
+            Manage and track all inventory items
+          </Typography>
         </Box>
-
         <Button
           variant="contained"
-          startIcon={<AddTwoToneIcon fontSize="small" />}
+          startIcon={<AddTwoToneIcon />}
           onClick={handleAddItem}
           sx={{
-            borderRadius: '8px',
+            borderRadius: 2,
             px: 3,
             py: 1.5,
             textTransform: 'none',
             fontWeight: 500,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+            backgroundColor: '#2563eb',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+            '&:hover': {
+              backgroundColor: '#1d4ed8',
+              opacity: 0.9
+            },
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1
           }}
         >
-          Add New Item
+          Add Item
         </Button>
       </Box>
 
-      <Box sx={{ mb: 2, px: 1 }}>
-        <Typography variant="body2" color="text.secondary">
-          Inventory Items ({filteredItems.length} items found)
-        </Typography>
-      </Box>
+      {/* Search Filter - Match sample-inventory structure */}
+      <SearchFilter 
+        searchTerm={searchTerm}
+        setSearchTerm={setSearchTerm}
+        categoryFilter={filters.category}
+        setCategoryFilter={(value) => setFilters(prev => ({ ...prev, category: value }))}
+      />
 
+      {/* Inventory Table - Match sample-inventory */}
       <InventoryTable
         items={filteredItems}
-        onEdit={handleEdit} // Pass the edit handler
+        searchTerm={searchTerm}
+        categoryFilter={filters.category}
+        onView={handleViewItem}
+        onEdit={handleEdit}
         onDelete={handleDelete}
       />
       
+      {/* Item Overview Modal - Match sample-inventory pattern */}
+      {selectedItemForView && (
+        <ItemOverviewModal
+          item={selectedItemForView}
+          onClose={handleCloseViewModal}
+        />
+      )}
+
       {/* Add Item Modal */}
       <AddItemModal
         open={addModalOpen}

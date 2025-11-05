@@ -1,3 +1,4 @@
+/* eslint-disable no-alert */
 import { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { 
   Card, 
@@ -5,30 +6,30 @@ import {
   Box, 
   Typography,
   Button,
-  Tabs,
-  Tab
+  Alert
 } from '@mui/material';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useServiceEvents } from './useServiceManagement';
 import ServiceEventTable from './ServiceEventTable';
 import ServiceEventHistoryTable from './ServiceEventHistoryTable';
 import ServiceDetailsModal from './ServiceDetailsModal';
 
-const ServiceList = forwardRef(({ onOperation }, ref) => {
-  const [activeTab, setActiveTab] = useState('active');
+const ServiceList = forwardRef(({ onOperation, viewMode = 'active' }, ref) => {
   const [viewEvent, setViewEvent] = useState(null);
   const [filteredEvents, setFilteredEvents] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
 
   const { data: events, loading, error, refresh } = useServiceEvents();
 
-  // Filter events based on active tab
+  // Filter events based on viewMode prop
   useEffect(() => {
     if (events && events.length > 0) {
-      if (activeTab === 'active') {
+      if (viewMode === 'active') {
         // Active events: pending, ongoing, or scheduled
         setFilteredEvents(events.filter(e => 
           ['pending', 'ongoing', 'scheduled'].includes(e.status?.toLowerCase())
         ));
-      } else if (activeTab === 'history') {
+      } else if (viewMode === 'history') {
         // History: completed or cancelled
         setFilteredEvents(events.filter(e => 
           ['completed', 'cancelled'].includes(e.status?.toLowerCase())
@@ -37,15 +38,11 @@ const ServiceList = forwardRef(({ onOperation }, ref) => {
     } else {
       setFilteredEvents([]);
     }
-  }, [events, activeTab]);
+  }, [events, viewMode]);
 
   useImperativeHandle(ref, () => ({
     refreshEvents: refresh
   }));
-
-  const handleTabChange = (event, newValue) => {
-    setActiveTab(newValue);
-  };
 
   const handleView = (event) => {
     setViewEvent(event);
@@ -57,14 +54,17 @@ const ServiceList = forwardRef(({ onOperation }, ref) => {
       return;
     }
     
-    console.log('Edit event:', event);
-    onOperation?.('Edit functionality available in event details', 'info');
+    if (event.status === 'cancelled') {
+      onOperation?.('Cannot edit cancelled events', 'warning');
+      return;
+    }
+    
     setViewEvent(event);
   };
 
   const handleComplete = async (event) => {
-    if (event.status !== 'ongoing' && event.status !== 'pending') {
-      onOperation?.('Only ongoing or pending events can be completed', 'warning');
+    if (!['pending', 'scheduled'].includes(event.status?.toLowerCase())) {
+      onOperation?.('Only pending or scheduled events can be completed', 'warning');
       return;
     }
 
@@ -75,11 +75,8 @@ const ServiceList = forwardRef(({ onOperation }, ref) => {
     }
 
     try {
-      // Update event status to completed
       const axiosInstance = (await import('../../../api/axiosInstance')).default;
-      await axiosInstance.put(`/api/service-events/${event.id}`, {
-        status: 'completed'
-      });
+      await axiosInstance.post(`/api/service-events/${event.id}/mark-completed`);
       onOperation?.(`Service event completed successfully`, 'success');
       refresh();
     } catch (error) {
@@ -89,8 +86,8 @@ const ServiceList = forwardRef(({ onOperation }, ref) => {
   };
 
   const handleDelete = async (event) => {
-    if (event.status === 'completed') {
-      onOperation?.('Cannot delete completed events', 'warning');
+    if (event.status !== 'pending') {
+      onOperation?.('Only pending events can be deleted', 'warning');
       return;
     }
 
@@ -111,57 +108,52 @@ const ServiceList = forwardRef(({ onOperation }, ref) => {
     }
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+      onOperation?.('Events refreshed successfully', 'success');
+    } catch (error) {
+      onOperation?.('Failed to refresh events', 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const handleCloseModal = () => {
     setViewEvent(null);
   };
 
-  const isHistoryView = activeTab === 'history';
+  const isHistoryView = viewMode === 'history';
 
   return (
     <>
       <Card>
-        {/* Tabs Navigation */}
-        <Box sx={{ borderBottom: 1, borderColor: 'divider', px: 2 }}>
-          <Tabs 
-            value={activeTab} 
-            onChange={handleTabChange}
-            aria-label="service events tabs"
-          >
-            <Tab 
-              label="Active Events" 
-              value="active"
-              sx={{ textTransform: 'none' }}
-            />
-            <Tab 
-              label="Event History" 
-              value="history"
-              sx={{ textTransform: 'none' }}
-            />
-          </Tabs>
-        </Box>
-
-        {/* Tab Content */}
         {loading ? (
           <Box display="flex" justifyContent="center" alignItems="center" height={300}>
             <CircularProgress size={40} />
             <Typography variant="body2" sx={{ ml: 2 }}>
-              Loading {activeTab === 'active' ? 'active events' : 'event history'}...
+              Loading {isHistoryView ? 'event history' : 'active events'}...
             </Typography>
           </Box>
         ) : error ? (
           <Box p={3} textAlign="center">
-            <Typography color="error" variant="h6" gutterBottom>
-              Error Loading Events
-            </Typography>
-            <Typography color="text.secondary" paragraph>
-              {error}
-            </Typography>
+            <Alert severity="error" icon={<AlertCircle size={20} />} sx={{ mb: 2 }}>
+              <Typography variant="subtitle2" gutterBottom>
+                Error Loading Events
+              </Typography>
+              <Typography variant="body2">
+                {error}
+              </Typography>
+            </Alert>
             <Button 
               variant="contained" 
-              onClick={refresh}
+              onClick={handleRefresh}
+              disabled={refreshing}
+              startIcon={refreshing ? <CircularProgress size={16} /> : <RefreshCw size={16} />}
               sx={{ mt: 2 }}
             >
-              Retry
+              {refreshing ? 'Refreshing...' : 'Retry'}
             </Button>
           </Box>
         ) : isHistoryView ? (
@@ -169,6 +161,7 @@ const ServiceList = forwardRef(({ onOperation }, ref) => {
             events={filteredEvents}
             onView={handleView}
             loading={loading}
+            error={error}
           />
         ) : (
           <ServiceEventTable 
@@ -178,6 +171,7 @@ const ServiceList = forwardRef(({ onOperation }, ref) => {
             onView={handleView}
             onComplete={handleComplete}
             loading={loading}
+            error={error}
           />
         )}
       </Card>

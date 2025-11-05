@@ -19,24 +19,29 @@ export const useInventory = () => {
       const response = await axiosInstance.get('/api/inventory/items');
       console.log('[useInventory] API response (raw):', response.data);
 
-      if (isMounted.current && Array.isArray(response.data)) {
-        const transformedInventory = response.data.map(item => {
+      // ✅ FIX: Backend returns { data: [...] }, so access response.data.data
+      const inventoryData = response.data?.data || response.data;
+      
+      if (isMounted.current && Array.isArray(inventoryData)) {
+        const transformedInventory = inventoryData.map(item => {
           const onHand = parseFloat(item.on_hand) || 0;
           const reserved = parseFloat(item.reserved) || 0;
           const available = Math.max(0, onHand - reserved); 
 
+          // ✅ FIX: Map unit_of_measure to unit for frontend compatibility
+          // ✅ Note: Inventory doesn't have assistance_category, default to 'aid'
           const transformed = {
             id: item.id,
             item_name: item.item_name,
-            unit: item.unit,
-            unit_value: item.unit_value,
+            unit: item.unit_of_measure || item.unit || '', // Map unit_of_measure to unit
+            unit_of_measure: item.unit_of_measure || item.unit || '',
             item_type: item.item_type,
-            assistance_category: item.assistance_category,
+            category: item.category,
+            assistance_category: item.assistance_category || 'aid', // Default to 'aid' if not set
             is_trackable_stock: item.is_trackable_stock,
             on_hand: onHand,
             reserved: reserved,
             available: available,
-          
             available_stock: available,
             current_stock: available
           };
@@ -51,43 +56,34 @@ export const useInventory = () => {
         console.log('[useInventory] Transformed inventory list:', transformedInventory);
         setInventoryOptions(transformedInventory);
       } else if (isMounted.current) {
-        console.warn('[useInventory] Response data is not an array:', response.data);
+        console.warn('[useInventory] Unexpected response shape:', response.data);
         setInventoryOptions([]);
       }
     } catch (error) {
-      if (isMounted.current) {
-        console.error('[useInventory] Error fetching inventory:', error);
-        setInventoryError('Failed to load inventory items. Please try again.');
-        setInventoryOptions([]);
-      }
-    } finally {
-      if (isMounted.current) {
-        console.log('[useInventory] Fetch complete');
-        setInventoryLoading(false);
-      }
-    }
-  }, []);
-
-  const resetInventoryState = useCallback(() => {
-    if (isMounted.current) {
-      console.log('[useInventory] Resetting state...');
+      if (!isMounted.current) return;
+      console.error('[useInventory] Error fetching inventory items:', error);
+      setInventoryError('Failed to load inventory items');
       setInventoryOptions([]);
-      setInventoryLoading(false);
-      setInventoryError(null);
+    } finally {
+      if (isMounted.current) setInventoryLoading(false);
     }
   }, []);
 
+  // ✅ Hook manages its own lifecycle with isMounted ref
+  // No need for manual reset - component unmounts and remounts handle cleanup
   useEffect(() => {
+    isMounted.current = true;
+    fetchInventoryItems();
     return () => {
       isMounted.current = false;
     };
-  }, []);
+  }, [fetchInventoryItems]);
 
   return {
     inventoryOptions,
     inventoryLoading,
     inventoryError,
     fetchInventoryItems,
-    resetInventoryState,
+    refreshInventory: fetchInventoryItems
   };
 };

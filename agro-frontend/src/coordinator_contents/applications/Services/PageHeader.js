@@ -1,17 +1,26 @@
-/* eslint-disable no-unused-vars */
-/* eslint-disable react/jsx-no-duplicate-props */
-import { useState } from 'react';
-import { Typography, Button, Grid, Stack } from '@mui/material';
-import { Zap } from 'lucide-react';
+import { useState, useCallback } from 'react';
+import { Typography, Button, Grid } from '@mui/material';
+import { Plus } from 'lucide-react';
 import ComprehensiveServiceEventModal from './ComprehensiveServiceEventModal';
 
 function PageHeader({ onEventAdded }) {
   const [modalOpen, setModalOpen] = useState(false);
 
-  const handleEventCreated = (newEvent) => {
+  // FIXED: Ensure these are stable callbacks
+  const handleOpenModal = useCallback(() => {
+    setModalOpen(true);
+  }, []);
+
+  const handleCloseModal = useCallback(() => {
     setModalOpen(false);
-    onEventAdded?.(newEvent);
-  };
+  }, []);
+
+  const handleEventCreated = useCallback((newEvent) => {
+    setModalOpen(false);
+    if (onEventAdded) {
+      onEventAdded(newEvent);
+    }
+  }, [onEventAdded]);
 
   return (
     <>
@@ -20,18 +29,23 @@ function PageHeader({ onEventAdded }) {
           <Typography variant="h3" component="h3" gutterBottom>
             Agricultural Service Management
           </Typography>
-          <Typography variant="subtitle2">Create events, manage beneficiaries, and track inventory.</Typography>
+          <Typography variant="subtitle2">
+            Create events, manage beneficiaries, and track inventory.
+          </Typography>
         </Grid>
         <Grid item>
           <Button
             variant="contained"
             size="large"
-            startIcon={<Zap fontSize="small" />}
-            onClick={() => setModalOpen(true)}
+            startIcon={<Plus size={20} />}
+            onClick={handleOpenModal}
             sx={{
-              px: 4, py: 1.5,
+              px: 4,
+              py: 1.5,
               background: 'linear-gradient(135deg, #2d5016 0%, #4a7c59 100%)',
-              '&:hover': { background: 'linear-gradient(135deg, #1a3409 0%, #2d5016 100%)' },
+              '&:hover': {
+                background: 'linear-gradient(135deg, #1a3409 0%, #2d5016 100%)'
+              },
               fontWeight: 600
             }}
           >
@@ -40,7 +54,13 @@ function PageHeader({ onEventAdded }) {
         </Grid>
       </Grid>
 
-      <ComprehensiveServiceEventModal open={modalOpen} onClose={() => setModalOpen(false)} onSubmit={handleEventCreated} />
+      {modalOpen && (
+        <ComprehensiveServiceEventModal
+          open={modalOpen}
+          onClose={handleCloseModal}
+          onSubmit={handleEventCreated}
+        />
+      )}
     </>
   );
 }

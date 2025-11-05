@@ -63,7 +63,7 @@ class SubsidyProgramController extends Controller
             'beneficiaries.*.items.*.item_name' => 'required|string|max:150',
             'beneficiaries.*.items.*.quantity' => 'required|numeric|min:1',
             'beneficiaries.*.items.*.unit' => 'required|string|max:50',
-            'beneficiaries.*.items.*.assistance_type' => 'required|in:aid,cash,gasoline,voucher,service', // ✅ FIXED: Changed 'grant' to 'aid'
+            'beneficiaries.*.items.*.assistance_type' => 'required|in:aid,cash,gasoline,voucher,service', 
             'beneficiaries.*.items.*.inventory_id' => 'nullable|integer|exists:inventories,id',
         ]);
 
@@ -189,53 +189,71 @@ class SubsidyProgramController extends Controller
 
     public function confirmDistribution(Request $request, $itemId)
     {
-        $item = ProgramBeneficiaryItem::with('inventory', 'programBeneficiary.program')->findOrFail($itemId);
+        $item = ProgramBeneficiaryItem::with(['inventory', 'programBeneficiary.program'])->findOrFail($itemId);
 
         if ($item->status === 'distributed') {
             return response()->json(['error' => 'Item already distributed'], 400);
         }
 
+        // Optional multi-batch allocations from request
+        $validated = $request->validate([
+            'allocations' => 'nullable|array|min:1',
+            'allocations.*.inventory_batch_id' => 'required_with:allocations|integer|exists:inventory_batches,id',
+            'allocations.*.quantity' => 'required_with:allocations|numeric|min:0.01',
+        ]);
+
         try {
-            DB::transaction(function () use ($item) {
+            DB::transaction(function () use ($item, $validated) {
                 if ($item->inventory_id) {
                     $inventory = $item->inventory;
 
                     $lastBalance = $inventory->stocks()->latest('id')->value('running_balance') ?? 0;
 
-                    if ($lastBalance < $item->quantity) {
+                    // Build allocation plan (either from request or single-shot)
+                    $allocations = [];
+                    if (!empty($validated['allocations'])) {
+                        $sum = collect($validated['allocations'])->sum(function ($row) { return (float) $row['quantity']; });
+                        if ((float) $sum !== (float) $item->quantity) {
+                            throw new \Exception('Allocation quantities must sum exactly to the item quantity.');
+                        }
+                        $allocations = $validated['allocations'];
+                    } else {
+                        // Single allocation without batch split
+                        $allocations = [[
+                            'inventory_batch_id' => null,
+                            'quantity' => (float) $item->quantity,
+                        ]];
+                    }
+
+                    // Check total availability
+                    if ($lastBalance < (float) $item->quantity) {
                         throw new \Exception("Not enough stock available. Available: {$lastBalance}, Required: {$item->quantity}");
                     }
 
-                    $currentBalance = $lastBalance - $item->quantity;
+                    $runningBalance = $lastBalance;
 
-                    if ($inventory && $inventory->assistance_category === 'monetary') {
+                    foreach ($allocations as $alloc) {
+                        $allocQty = (float) $alloc['quantity'];
+                        $batchId = $alloc['inventory_batch_id'] ?? null;
+
+                        // Create stock movement per allocation
+                        $runningBalance = $runningBalance - $allocQty;
+
+                        $unitCost = $item->unit_value ?? $inventory->unit_value ?? 0;
+                        $totalValue = $unitCost * $allocQty;
+
                         InventoryStock::create([
                             'inventory_id'     => $inventory->id,
-                            'quantity'         => -abs($item->quantity),
+                            'inventory_batch_id' => $batchId,
+                            'quantity'         => -$allocQty,
                             'movement_type'    => 'distribution',
                             'transaction_type' => 'distribution',
-                            'running_balance'  => $currentBalance,
-                            'unit_cost'        => 1,
-                            'total_value'      => abs($item->quantity),
-                            'reference'        => 'PROG-' . $item->programBeneficiary->subsidy_program_id . '-ITEM-' . $item->id,
-                            'transaction_date' => now(),
-                            'remarks'          => 'Cash assistance distribution',
-                            'status'           => 'approved',
-                            'is_verified'      => true,
-                            'verified_by'      => auth()->id(),
-                            'transacted_by'    => auth()->id(),
-                            'approved_at'      => now(),
-                        ]);
-                    } else {
-                        InventoryStock::create([
-                            'inventory_id'     => $inventory->id,
-                            'quantity'         => -$item->quantity,
-                            'movement_type'    => 'distribution',
-                            'transaction_type' => 'distribution',
-                            'running_balance'  => $currentBalance,
-                            'unit_cost'        => $item->unit_value ?? $inventory->unit_value ?? 0,
-                            'total_value'      => ($item->unit_value ?? $inventory->unit_value ?? 0) * $item->quantity,
-                            'reference'        => 'PROG-' . $item->programBeneficiary->subsidy_program_id . '-ITEM-' . $item->id,
+                            'running_balance'  => $runningBalance,
+                            'unit_cost'        => $unitCost,
+                            'total_value'      => $totalValue,
+                            'reference_number' => 'PROG-' . $item->programBeneficiary->subsidy_program_id . '-ITEM-' . $item->id,
+                            'program_id'       => $item->programBeneficiary->subsidy_program_id,
+                            'program_beneficiary_item_id' => $item->id,
                             'transaction_date' => now(),
                             'remarks'          => 'Program distribution',
                             'status'           => 'approved',
@@ -244,6 +262,19 @@ class SubsidyProgramController extends Controller
                             'transacted_by'    => auth()->id(),
                             'approved_at'      => now(),
                         ]);
+
+                        // Record allocation mapping if batch provided
+                        if (!is_null($batchId)) {
+                            \App\Models\ProgramItemBatch::updateOrCreate(
+                                [
+                                    'program_beneficiary_item_id' => $item->id,
+                                    'inventory_batch_id' => $batchId,
+                                ],
+                                [
+                                    'quantity' => DB::raw('COALESCE(quantity,0) + ' . $allocQty),
+                                ]
+                            );
+                        }
                     }
                 }
 
@@ -256,7 +287,7 @@ class SubsidyProgramController extends Controller
 
             return response()->json([
                 'message' => 'Item distributed successfully.',
-                'item'    => $item->fresh('inventory')
+                'item'    => $item->fresh(['inventory'])
             ]);
 
         } catch (\Exception $e) {
@@ -467,7 +498,7 @@ class SubsidyProgramController extends Controller
 
         $stockDistributions = InventoryStock::with('inventory:id,item_name,unit,assistance_category')
             ->where('transaction_type', 'distribution')
-            ->where('reference', 'like', 'PROG-' . $program->id . '%')
+            ->where('reference_number', 'like', 'PROG-' . $program->id . '%')
             ->orderBy('transaction_date', 'desc')
             ->get()
             ->map(function ($s) {
@@ -481,7 +512,7 @@ class SubsidyProgramController extends Controller
                     ],
                     'quantity' => (float) $s->quantity,
                     'total_value' => (float) ($s->total_value ?? 0),
-                    'reference' => $s->reference,
+                    'reference_number' => $s->reference_number,
                     'transaction_date' => $s->transaction_date,
                     'remarks' => $s->remarks,
                 ];
@@ -584,6 +615,7 @@ class SubsidyProgramController extends Controller
             return [
                 'id' => $program->id,
                 'title' => $program->title,
+             'barangay' => $program->barangay,
                 'description' => $program->description,
                 'start_date' => $program->start_date,
                 'end_date' => $program->end_date,
@@ -672,6 +704,7 @@ class SubsidyProgramController extends Controller
             'program' => [
                 'id' => $program->id,
                 'title' => $program->title,
+                'barangay' => $program->barangay,
                 'description' => $program->description,
                 'start_date' => $program->start_date,
                 'end_date' => $program->end_date,

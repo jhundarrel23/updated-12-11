@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useAuth } from './AuthContext';
+import axiosInstance from '../api/axiosInstance';
 
 const NotificationContext = createContext();
 
@@ -11,12 +13,19 @@ export const useNotifications = () => {
 };
 
 export const NotificationProvider = ({ children, userRole = 'coordinator' }) => {
+  const { isAuthenticated, user } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
   // Fetch notifications based on user type
   const fetchNotifications = async () => {
+    // Don't fetch if user is not authenticated
+    if (!isAuthenticated || !user) {
+      console.log('User not authenticated, skipping notification fetch');
+      return;
+    }
+
     setLoading(true);
     try {
       // Try to fetch from API first
@@ -25,109 +34,162 @@ export const NotificationProvider = ({ children, userRole = 'coordinator' }) => 
         throw new Error('No authentication token found');
       }
 
-      const response = await fetch('http://localhost:8000/api/notifications', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      });
+      // Use axiosInstance from api/axiosInstance instead of hardcoded localhost
+      const response = await axiosInstance.get('/api/notifications');
+      const data = response.data;
 
-      if (response.ok) {
-        const contentType = response.headers.get('content-type');
-        if (contentType && contentType.includes('application/json')) {
-          const data = await response.json();
-          const notifications = data.data.map(notification => ({
+      const isUnreadFromApi = (n) => {
+        // Normalize unread state from various possible API fields
+        // Prefer explicit flags if present, otherwise use read_at null semantics
+        if (typeof n.unread === 'boolean') return n.unread;
+        if (typeof n.read === 'boolean') return !n.read;
+        if ('is_read' in n) return !n.is_read;
+        if ('read_at' in n) return n.read_at === null || n.read_at === undefined;
+        return true; // default to unread when unknown
+      };
+
+      const apiNotifications = (data.data || data || []).map(notification => ({
+        ...notification,
+        timestamp: new Date(notification.timestamp || notification.created_at || Date.now()),
+        unread: isUnreadFromApi(notification)
+      }));
+      
+      // Merge with existing notifications, preserving read status
+      setNotifications(prev => {
+        const merged = [...prev];
+        
+        apiNotifications.forEach(apiNotif => {
+          const existingIndex = merged.findIndex(n => n.id === apiNotif.id);
+          
+          if (existingIndex === -1) {
+            // New notification - use API-provided unread state
+            merged.unshift(apiNotif);
+          } else {
+            // Existing notification - preserve its read status
+            const existing = merged[existingIndex];
+            merged[existingIndex] = {
+              ...apiNotif,
+              // Keep existing unread state if defined, else use API-derived unread
+              unread: (typeof existing.unread === 'boolean') ? existing.unread : apiNotif.unread
+            };
+          }
+        });
+        
+        // Sort by timestamp (newest first)
+        merged.sort((a, b) => b.timestamp - a.timestamp);
+        
+        setUnreadCount(merged.filter(n => n.unread).length);
+        
+        // Save merged notifications
+        localStorage.setItem(`notifications_${userRole}`, JSON.stringify(merged));
+        sessionStorage.setItem(`notifications_${userRole}`, JSON.stringify(merged));
+        localStorage.setItem(`notifications_${userRole}_timestamp`, Date.now().toString());
+        
+        return merged;
+      });
+    } catch (error) {
+      console.error('Error fetching notifications from API:', error);
+      
+      // Enhanced fallback: try sessionStorage first, then localStorage
+      try {
+        let storedNotifications = sessionStorage.getItem(`notifications_${userRole}`);
+        
+        // If sessionStorage is empty, try localStorage
+        if (!storedNotifications) {
+          storedNotifications = localStorage.getItem(`notifications_${userRole}`);
+        }
+        
+        if (storedNotifications) {
+          const notifications = JSON.parse(storedNotifications).map(notification => ({
             ...notification,
             timestamp: new Date(notification.timestamp)
           }));
-          
-          // Notifications fetched from API
+          // Loaded from storage fallback
           setNotifications(notifications);
           setUnreadCount(notifications.filter(n => n.unread).length);
-          
-      // Save to both localStorage and sessionStorage for better persistence
-      localStorage.setItem(`notifications_${userRole}`, JSON.stringify(notifications));
-      sessionStorage.setItem(`notifications_${userRole}`, JSON.stringify(notifications));
-      
-      // Save timestamp for cleanup
-      localStorage.setItem(`notifications_${userRole}_timestamp`, Date.now().toString());
         } else {
-          throw new Error('API returned non-JSON response');
-        }
-      } else {
-        throw new Error(`API responded with status: ${response.status}`);
-      }
-      } catch (error) {
-        console.error('Error fetching notifications from API:', error);
-        
-        // Enhanced fallback: try sessionStorage first, then localStorage
-        try {
-          let storedNotifications = sessionStorage.getItem(`notifications_${userRole}`);
-          
-          // If sessionStorage is empty, try localStorage
-          if (!storedNotifications) {
-            storedNotifications = localStorage.getItem(`notifications_${userRole}`);
-          }
-          
-          if (storedNotifications) {
-            const notifications = JSON.parse(storedNotifications).map(notification => ({
-              ...notification,
-              timestamp: new Date(notification.timestamp)
-            }));
-            // Loaded from storage fallback
-            setNotifications(notifications);
-            setUnreadCount(notifications.filter(n => n.unread).length);
-          } else {
-            // No notifications available
-            setNotifications([]);
-            setUnreadCount(0);
-          }
-        } catch (storageError) {
-          console.error('Error with storage fallback:', storageError);
+          // No notifications available
           setNotifications([]);
           setUnreadCount(0);
         }
-      } finally {
+      } catch (storageError) {
+        console.error('Error with storage fallback:', storageError);
+        setNotifications([]);
+        setUnreadCount(0);
+      }
+    } finally {
       setLoading(false);
     }
   };
 
-
   // Mark notification as read
-  const markAsRead = (notificationId) => {
+  const markAsRead = async (notificationId) => {
+    // Optimistic UI update
     setNotifications(prev => {
       const updated = prev.map(n => 
-        n.id === notificationId ? { ...n, unread: false } : n
+        n.id === notificationId ? { ...n, unread: false, read_at: n.read_at || new Date().toISOString() } : n
       );
       setUnreadCount(updated.filter(n => n.unread).length);
-      
-      // Save to localStorage
       localStorage.setItem(`notifications_${userRole}`, JSON.stringify(updated));
       sessionStorage.setItem(`notifications_${userRole}`, JSON.stringify(updated));
-      
       return updated;
     });
+
+    // Sync with backend; if it fails, re-fetch to realign
+    try {
+      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+      if (token) {
+        const resp = await fetch(`http://localhost:8000/api/notifications/${notificationId}/read`, {
+          method: 'PATCH',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+        });
+        if (!resp.ok) throw new Error(`Backend responded ${resp.status}`);
+      }
+    } catch (error) {
+      console.log('Could not sync read status to backend, refetching:', error.message);
+      fetchNotifications();
+    }
   };
 
   // Mark all notifications as read
-  const markAllAsRead = () => {
+  const markAllAsRead = async () => {
+    // Optimistic UI update
     setNotifications(prev => {
-      const updated = prev.map(n => ({ ...n, unread: false }));
+      const updated = prev.map(n => ({ ...n, unread: false, read_at: n.read_at || new Date().toISOString() }));
       setUnreadCount(0);
-      
-      // Save to localStorage
       localStorage.setItem(`notifications_${userRole}`, JSON.stringify(updated));
       sessionStorage.setItem(`notifications_${userRole}`, JSON.stringify(updated));
-      
       return updated;
     });
+
+    // Sync with backend; if it fails, re-fetch to realign
+    try {
+      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+      if (token) {
+        const resp = await fetch('http://localhost:8000/api/notifications/mark-all-read', {
+          method: 'PATCH',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+        });
+        if (!resp.ok) throw new Error(`Backend responded ${resp.status}`);
+      }
+    } catch (error) {
+      console.log('Could not sync mark-all-read to backend, refetching:', error.message);
+      fetchNotifications();
+    }
   };
 
   // Add new notification
   const addNotification = (notification) => {
     const newNotification = {
-      id: Date.now(),
+      id: notification.id || Date.now(),
       timestamp: new Date(),
       unread: true,
       priority: 'medium',
@@ -135,32 +197,28 @@ export const NotificationProvider = ({ children, userRole = 'coordinator' }) => 
     };
     
     setNotifications(prev => {
-      // Check for duplicate notifications (same type and message)
+      // Check for duplicate notifications using ID first, then type and message
       const isDuplicate = prev.some(existing => 
-        existing.type === newNotification.type && 
+        existing.id === newNotification.id ||
+        (existing.type === newNotification.type && 
         existing.message === newNotification.message &&
-        (Date.now() - existing.timestamp.getTime()) < 60000 // Within last minute
+        (Date.now() - existing.timestamp.getTime()) < 300000) // Within last 5 minutes
       );
       
       if (isDuplicate) {
-        // Duplicate notification prevented
+        console.log('Duplicate notification prevented:', newNotification.id);
         return prev;
       }
       
       const updated = [newNotification, ...prev];
       setUnreadCount(updated.filter(n => n.unread).length);
       
-      // Save to localStorage
+      // Save to storage
       localStorage.setItem(`notifications_${userRole}`, JSON.stringify(updated));
       sessionStorage.setItem(`notifications_${userRole}`, JSON.stringify(updated));
       
       return updated;
     });
-    
-    // Also refresh from API to get the latest dynamic notifications (but with delay)
-    setTimeout(() => {
-      fetchNotifications();
-    }, 2000);
   };
 
   // Remove notification
@@ -168,9 +226,16 @@ export const NotificationProvider = ({ children, userRole = 'coordinator' }) => 
     setNotifications(prev => {
       const notification = prev.find(n => n.id === notificationId);
       if (notification && notification.unread) {
-        setUnreadCount(prev => Math.max(0, prev - 1));
+        setUnreadCount(prevCount => Math.max(0, prevCount - 1));
       }
-      return prev.filter(n => n.id !== notificationId);
+      
+      const updated = prev.filter(n => n.id !== notificationId);
+      
+      // Save to storage
+      localStorage.setItem(`notifications_${userRole}`, JSON.stringify(updated));
+      sessionStorage.setItem(`notifications_${userRole}`, JSON.stringify(updated));
+      
+      return updated;
     });
   };
 
@@ -212,16 +277,25 @@ export const NotificationProvider = ({ children, userRole = 'coordinator' }) => 
     }
   }, [userRole]);
 
-  // Auto-refresh notifications every 2 minutes (but only if user is active)
+  // Auto-refresh notifications every 5 minutes
   useEffect(() => {
-    console.log('NotificationProvider: Fetching notifications for role:', userRole);
+    // Don't set up notification fetching if user is not authenticated
+    if (!isAuthenticated || !user) {
+      console.log('NotificationProvider: User not authenticated, clearing notifications');
+      setNotifications([]);
+      setUnreadCount(0);
+      return () => {}; // Return empty cleanup function
+    }
+
+    console.log('NotificationProvider: Setting up notifications for role:', userRole);
     
     // Check if this is a page refresh and restore notifications immediately
-    const isPageRefresh = performance.navigation.type === 1 || performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    const performance = window.performance;
+    const isPageRefresh = performance.navigation?.type === 1 || 
+                         performance.getEntriesByType?.('navigation')[0]?.type === 'reload';
     
     if (isPageRefresh) {
-      console.log('NotificationProvider: Page refresh detected, restoring notifications from storage');
-      // Try to restore from sessionStorage first (most recent)
+      console.log('NotificationProvider: Page refresh detected, restoring from storage');
       const sessionNotifications = sessionStorage.getItem(`notifications_${userRole}`);
       if (sessionNotifications) {
         try {
@@ -231,9 +305,9 @@ export const NotificationProvider = ({ children, userRole = 'coordinator' }) => 
           }));
           setNotifications(notifications);
           setUnreadCount(notifications.filter(n => n.unread).length);
-          console.log('NotificationProvider: Restored', notifications.length, 'notifications from sessionStorage');
+          console.log(`NotificationProvider: Restored ${notifications.length} notifications`);
         } catch (error) {
-          console.error('Error restoring notifications from sessionStorage:', error);
+          console.error('Error restoring notifications:', error);
           fetchNotifications();
         }
       } else {
@@ -245,17 +319,19 @@ export const NotificationProvider = ({ children, userRole = 'coordinator' }) => 
     
     // Only auto-refresh if the page is visible and user is active
     const handleVisibilityChange = () => {
-      if (!document.hidden) {
+      if (!document.hidden && isAuthenticated && user) {
+        console.log('NotificationProvider: Page visible, fetching notifications');
         fetchNotifications();
       }
     };
     
+    // Set up interval for auto-refresh every 5 minutes
     const interval = setInterval(() => {
-      // Only fetch if page is visible and user hasn't been idle for too long
-      if (!document.hidden) {
+      if (!document.hidden && isAuthenticated && user) {
+        console.log('NotificationProvider: Auto-refresh triggered');
         fetchNotifications();
       }
-    }, 120000); // 2 minutes instead of 30 seconds
+    }, 300000); // 5 minutes = 300000ms
     
     document.addEventListener('visibilitychange', handleVisibilityChange);
     
@@ -263,7 +339,16 @@ export const NotificationProvider = ({ children, userRole = 'coordinator' }) => 
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [userRole]);
+  }, [userRole, isAuthenticated, user]);
+
+  // Clear notifications when user logs out
+  useEffect(() => {
+    if (!isAuthenticated || !user) {
+      console.log('NotificationProvider: User logged out, clearing notifications');
+      setNotifications([]);
+      setUnreadCount(0);
+    }
+  }, [isAuthenticated, user]);
 
   // Clear all notifications (for testing/debugging)
   const clearAllNotifications = () => {
@@ -272,7 +357,7 @@ export const NotificationProvider = ({ children, userRole = 'coordinator' }) => 
     localStorage.removeItem(`notifications_${userRole}`);
     sessionStorage.removeItem(`notifications_${userRole}`);
     localStorage.removeItem(`notifications_${userRole}_timestamp`);
-    // All notifications cleared
+    console.log('NotificationProvider: All notifications cleared');
   };
 
   // Clean up old notifications (older than 7 days) and action notifications (older than 1 day)

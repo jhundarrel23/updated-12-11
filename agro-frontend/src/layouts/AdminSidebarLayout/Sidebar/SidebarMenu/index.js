@@ -285,6 +285,19 @@ function SidebarMenu() {
                 </Button>
               </ListItem>
 
+                    <ListItem component="div">
+                <Button
+                  disableRipple
+                  component={RouterLink}
+                  onClick={closeSidebar}
+                  to="/management/service"
+                  startIcon={<DescriptionTwoToneIcon />}
+                >
+                  Services
+                </Button>
+              </ListItem>
+
+
               <ListItem component="div">
                 <Button
                   disableRipple
@@ -350,7 +363,7 @@ function SidebarMenu() {
                   disableRipple
                   component={RouterLink}
                   onClick={closeSidebar}
-                  to="/management/profile/details"
+                  to="/status/coming-soon"
                   startIcon={<AccountCircleTwoToneIcon />}
                 >
                   User Profile

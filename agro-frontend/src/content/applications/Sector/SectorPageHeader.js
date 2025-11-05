@@ -30,20 +30,6 @@ function SectorPageHeader({ user }) {
           </Box>
         </Box>
       </Grid>
-      <Grid item>
-        <Button
-          variant="outlined"
-          startIcon={<Download size={20} />}
-          sx={{
-            textTransform: 'none',
-            borderRadius: 2,
-            px: 3,
-            py: 1
-          }}
-        >
-          Export Report
-        </Button>
-      </Grid>
     </Grid>
   );
 }

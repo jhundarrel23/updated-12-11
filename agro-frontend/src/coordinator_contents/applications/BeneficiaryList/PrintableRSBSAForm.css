@@ -1,0 +1,729 @@
+/* PrintableRSBSAForm.css */
+
+/* General Reset */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Page Setup */
+@page {
+  margin: 0.5in;
+  size: A4;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #000;
+  background: white;
+}
+
+/* Form Container */
+.printable-form {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.page {
+  max-width: 900px;
+  margin: 0 auto 30px auto;
+  background: white;
+  border: 3px solid #000;
+  position: relative;
+  page-break-after: always;
+}
+
+.page:last-child {
+  page-break-after: auto;
+}
+
+/* Revised Tag */
+.revised-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 10px;
+  font-weight: normal;
+}
+
+/* Header Section */
+.header,
+.form-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px;
+  border-bottom: 3px solid #000;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  flex: 1;
+}
+
+.logo,
+.da-logo {
+  width: 60px;
+  height: 60px;
+  border: 2px solid #000;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.logo img,
+.da-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.header-center,
+.title-section {
+  text-align: center;
+  flex: 1;
+}
+
+.form-title,
+.title-section h1 {
+  font-size: 28px;
+  font-weight: bold;
+  margin: 0;
+  line-height: 1.1;
+}
+
+.title-section h2 {
+  font-size: 24px;
+  font-weight: bold;
+  margin: 0;
+}
+
+.form-subtitle,
+.title-section p {
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.header-right,
+.photo-box {
+  width: 120px;
+  height: 140px;
+  border: 2px solid #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px;
+}
+
+.photo-box-title {
+  font-weight: bold;
+  font-size: 14px;
+  margin-bottom: 5px;
+}
+
+/* Enrollment Section */
+.enrollment-section,
+.reference-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 15px;
+  background: white;
+  border-bottom: 2px solid #000;
+}
+
+.enrollment-type,
+.reference {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ref-boxes,
+.reference-boxes {
+  display: flex;
+  gap: 3px;
+}
+
+.ref-box {
+  width: 25px;
+  height: 30px;
+  border: 1px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+/* Section Headers */
+.section-header {
+  background: #000;
+  color: white;
+  padding: 8px 15px;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+/* Form Content */
+.form-content {
+  padding: 15px;
+}
+
+.form-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.form-group {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.form-group label,
+.field-label {
+  font-size: 11px;
+  font-weight: bold;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+}
+
+.form-group input[type="text"] {
+  border: none;
+  border-bottom: 1px solid #000;
+  padding: 5px 0;
+  font-size: 12px;
+  background: transparent;
+}
+
+/* Checkboxes */
+.checkbox,
+input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  border: 1px solid #000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  margin-right: 5px;
+}
+
+.checkbox-group {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Input Boxes */
+.input-boxes {
+  display: flex;
+  gap: 3px;
+}
+
+.input-box {
+  width: 25px;
+  height: 25px;
+  border: 1px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+/* Date Inputs */
+.date-inputs,
+.date-boxes {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.date-input,
+.date-box {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #000;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+}
+
+.date-label {
+  font-size: 9px;
+  text-align: center;
+  margin-top: 2px;
+}
+
+/* Two Columns Layout */
+.two-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+
+.full-width {
+  grid-column: 1 / -1;
+}
+
+/* Address Row */
+.address-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.sublabel,
+.sub-label {
+  font-size: 10px;
+  text-align: center;
+  margin-top: 2px;
+  font-weight: normal;
+}
+
+/* Field Values */
+.field-value {
+  border-bottom: 1px solid #000;
+  min-height: 20px;
+  padding: 2px 5px;
+  font-size: 12px;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9px;
+}
+
+table th,
+table td {
+  border: 1px solid #000;
+  padding: 6px;
+  vertical-align: top;
+  text-align: left;
+}
+
+table th {
+  text-align: center;
+  font-weight: bold;
+  background-color: #f0f0f0;
+}
+
+.farm-table {
+  margin-bottom: 20px;
+}
+
+.parcel-num {
+  text-align: center;
+  font-weight: bold;
+  font-size: 12px;
+  width: 40px;
+}
+
+/* Livelihood Boxes */
+.livelihood-boxes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.livelihood-box {
+  border: 1px solid #000;
+  padding: 10px;
+  font-size: 9px;
+}
+
+.livelihood-title {
+  font-weight: bold;
+  font-size: 11px;
+  margin-bottom: 10px;
+  display: block;
+}
+
+.livelihood-section {
+  padding: 15px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+
+/* Underlines */
+.underline {
+  display: inline-block;
+  border-bottom: 1px solid #000;
+  min-width: 150px;
+  margin: 0 3px;
+}
+
+.short-underline {
+  display: inline-block;
+  border-bottom: 1px solid #000;
+  min-width: 40px;
+  margin: 0 3px;
+}
+
+.indent {
+  margin-left: 15px;
+}
+
+/* Scissor Line */
+.scissor-line {
+  border-top: 2px dashed #000;
+  margin: 20px 0;
+  position: relative;
+}
+
+.scissor-line::after {
+  content: '✂';
+  position: absolute;
+  right: 10px;
+  top: -15px;
+  font-size: 20px;
+}
+
+/* Client Copy */
+.client-copy {
+  padding: 20px;
+  background: white;
+}
+
+.client-copy-header {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.client-copy-title {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.client-copy-subtitle {
+  font-size: 16px;
+  font-weight: bold;
+}
+
+/* Signatures */
+.signature-row,
+.signature-section {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 15px 10px;
+  margin-bottom: 15px;
+}
+
+.sig-box,
+.signature-box {
+  text-align: center;
+}
+
+.sig-line,
+.signature-line {
+  border-bottom: 1px solid #000;
+  height: 60px;
+  margin-bottom: 5px;
+}
+
+.sig-label {
+  font-size: 9px;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+/* Verification */
+.verifier-row,
+.verification-section {
+  padding: 15px 10px;
+  border-top: 1px solid #000;
+}
+
+.verification-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.verification-box {
+  text-align: center;
+}
+
+.verification-title {
+  font-weight: bold;
+  font-size: 10px;
+  margin-bottom: 10px;
+  display: block;
+}
+
+/* Data Privacy */
+.data-privacy,
+.privacy-section {
+  padding: 10px 15px;
+  font-size: 8px;
+  line-height: 1.4;
+  background-color: #f5f5f5;
+  border: 1px solid #000;
+  margin-top: 20px;
+}
+
+.footer-title,
+.privacy-title {
+  font-weight: bold;
+  text-align: center;
+  margin-bottom: 5px;
+  font-size: 11px;
+}
+
+.privacy-text {
+  margin: 8px 0;
+  text-align: justify;
+}
+
+/* Not For Sale */
+.not-for-sale,
+.footer-note {
+  text-align: center;
+  font-weight: bold;
+  font-size: 14px;
+  margin-top: 30px;
+  padding: 10px;
+  border: 2px solid #000;
+}
+
+/* Footer */
+.form-footer {
+  padding: 15px;
+  text-align: center;
+  border-top: 2px solid #000;
+}
+
+.footer-text {
+  display: block;
+  margin: 5px 0;
+  font-size: 11px;
+}
+
+/* Legend Section */
+.legend-section {
+  padding: 10px 15px;
+  font-size: 9px;
+  background-color: #f9f9f9;
+  border: 1px solid #000;
+  margin-bottom: 15px;
+}
+
+.legend-title {
+  font-weight: bold;
+  font-size: 10px;
+  margin-bottom: 5px;
+  display: block;
+}
+
+.legend-list {
+  margin-left: 20px;
+  line-height: 1.6;
+}
+
+.note {
+  font-style: italic;
+  margin-top: 5px;
+  display: block;
+}
+
+/* Page 2 Specific */
+.page-header {
+  padding: 10px 15px;
+  border-bottom: 1px solid #000;
+  font-size: 11px;
+}
+
+.farm-description {
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.farm-detail {
+  margin-bottom: 8px;
+}
+
+.detail-line {
+  border-bottom: 1px solid #000;
+  min-height: 15px;
+  margin: 2px 0;
+}
+
+.commodity-entry {
+  border-bottom: 1px dotted #ccc;
+  padding: 3px 0;
+  min-height: 20px;
+}
+
+.household-table {
+  margin: 10px 0;
+}
+
+.household-table table {
+  width: 100%;
+  border: 1px solid #000;
+}
+
+.household-table th,
+.household-table td {
+  padding: 10px;
+  text-align: center;
+}
+
+/* Print Styles */
+@media print {
+  body {
+    background: white;
+    padding: 0;
+    margin: 0;
+  }
+
+  .page {
+    margin: 0;
+    border: none;
+    page-break-after: always;
+  }
+
+  .page:last-child {
+    page-break-after: auto;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  /* Ensure colors print */
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* Remove MUI Dialog padding */
+  .MuiDialog-paper {
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+
+  .MuiDialogContent-root {
+    padding: 0 !important;
+  }
+}
+
+/* Display for Print Preview */
+@media screen {
+  .printable-form {
+    display: block !important;
+  }
+}
+
+/* Hide in normal view, show in print */
+.print-only {
+  display: none;
+}
+
+@media print {
+  .print-only {
+    display: block;
+  }
+}
+
+/* Grid System */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+}
+
+.form-field {
+  padding: 5px;
+  border-right: 1px solid #ddd;
+  border-bottom: 1px solid #ddd;
+}
+
+.form-field:last-child {
+  border-right: none;
+}
+
+/* Responsive adjustments for print */
+@media print {
+  .form-grid {
+    font-size: 10px;
+  }
+
+  .livelihood-boxes {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+
+  .two-columns {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+}
+
+/* Additional utility classes */
+.text-center {
+  text-align: center;
+}
+
+.text-bold {
+  font-weight: bold;
+}
+
+.mb-1 {
+  margin-bottom: 5px;
+}
+
+.mb-2 {
+  margin-bottom: 10px;
+}
+
+.mb-3 {
+  margin-bottom: 15px;
+}
+
+.p-1 {
+  padding: 5px;
+}
+
+.p-2 {
+  padding: 10px;
+}
+
+.border-bottom {
+  border-bottom: 1px solid #000;
+}
+
+.border-top {
+  border-top: 1px solid #000;
+}

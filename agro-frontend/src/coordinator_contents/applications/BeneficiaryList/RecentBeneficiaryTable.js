@@ -34,31 +34,27 @@ import {
   Paper,
   TextField,
   InputAdornment,
-  Button,
   Tooltip,
   Chip
 } from '@mui/material';
 import Snackbar from '@mui/material/Snackbar';
 import Alert from '@mui/material/Alert';
-import { styled } from '@mui/material/styles';
 
 import pdfReportGenerator from './pdfReportGenerator';
 import RsbsaNumberEditModal from './RsbsaNumberEditModal';
+import BeneficiaryDetailsModal from './BeneficiaryDetailsModal';
 import EditTwoToneIcon from '@mui/icons-material/EditTwoTone';
 import DeleteTwoToneIcon from '@mui/icons-material/DeleteTwoTone';
 import MoreVertTwoToneIcon from '@mui/icons-material/MoreVertTwoTone';
 import AssignmentTwoToneIcon from '@mui/icons-material/AssignmentTwoTone';
 import PrintTwoToneIcon from '@mui/icons-material/PrintTwoTone';
 import PictureAsPdfTwoToneIcon from '@mui/icons-material/PictureAsPdfTwoTone';
-import AgricultureIcon from '@mui/icons-material/Agriculture';
+import VisibilityTwoToneIcon from '@mui/icons-material/VisibilityTwoTone';
 import GroupIcon from '@mui/icons-material/Group';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import BadgeTwoToneIcon from '@mui/icons-material/BadgeTwoTone';
-import GrainIcon from '@mui/icons-material/Grain';
-import PetsIcon from '@mui/icons-material/Pets';
-import WaterIcon from '@mui/icons-material/Water';
-import LocalFloristIcon from '@mui/icons-material/LocalFlorist';
+import { Wheat, Sprout, Flower2, Beef, Fish, Tractor, MapPin, Users, TrendingUp } from 'lucide-react';
 
 /* ----------------- Helpers ------------------ */
 const formatDate = (dateValue, formatString = 'MMM dd, yyyy') => {
@@ -103,52 +99,78 @@ const exportToPDF = (beneficiaries, options = {}) => {
   });
 };
 
-/* ----------------- Styled Components ------------------ */
-const StatsCard = styled(Paper)(({ theme }) => ({
-  padding: theme.spacing(2),
-  display: 'flex',
-  alignItems: 'center',
-  gap: theme.spacing(2),
-  height: '100%',
-  transition: 'all 0.3s ease',
-  '&:hover': {
-    transform: 'translateY(-2px)',
-    boxShadow: theme.shadows[4]
-  }
-}));
-
-const IconWrapper = styled(Box)(({ theme }) => ({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  width: 48,
-  height: 48,
-  borderRadius: '50%',
-  backgroundColor: theme.palette.primary.main,
-  color: theme.palette.primary.contrastText
-}));
-
-const SectorCard = styled(Paper)(({ theme }) => ({
-  padding: theme.spacing(2),
-  height: '100%',
-  transition: 'all 0.3s ease',
-  '&:hover': {
-    transform: 'translateY(-2px)',
-    boxShadow: theme.shadows[4]
-  }
-}));
-
-const SectorIcon = styled(Box)(({ theme, bgcolor }) => ({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  width: 56,
-  height: 56,
-  borderRadius: '12px',
-  backgroundColor: bgcolor || theme.palette.primary.main,
-  color: '#fff',
-  marginBottom: theme.spacing(1)
-}));
+/* ----------------- Glassmorphic Stat Card ------------------ */
+function GlassmorphicStatCard({ icon: Icon, value, label, subValue, gradient, iconColor }) {
+  return (
+    <Box
+      sx={{
+        position: 'relative',
+        background: 'rgba(255, 255, 255, 0.95)',
+        backdropFilter: 'blur(20px)',
+        borderRadius: 3,
+        border: '1px solid rgba(0, 0, 0, 0.08)',
+        boxShadow: '0 4px 20px 0 rgba(0, 0, 0, 0.06)',
+        overflow: 'hidden',
+        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+        '&:hover': {
+          transform: 'translateY(-4px)',
+          boxShadow: '0 8px 30px 0 rgba(0, 0, 0, 0.1)',
+        },
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: '3px',
+          background: gradient,
+        }
+      }}
+    >
+      <Box sx={{ p: 3 }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
+          <Box
+            sx={{
+              width: 56,
+              height: 56,
+              borderRadius: 2,
+              background: gradient,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 16px 0 rgba(0, 0, 0, 0.1)',
+            }}
+          >
+            <Icon size={28} color="white" />
+          </Box>
+          <Box sx={{ 
+            width: 40, 
+            height: 40, 
+            borderRadius: 2,
+            background: `${iconColor}15`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            <TrendingUp size={20} color={iconColor} />
+          </Box>
+        </Box>
+        
+        <Typography variant="h3" sx={{ fontWeight: 800, color: '#1a1a1a', mb: 0.5, letterSpacing: '-0.02em' }}>
+          {value}
+        </Typography>
+        <Typography variant="body2" sx={{ color: '#64748b', fontWeight: 600, mb: 1 }}>
+          {label}
+        </Typography>
+        {subValue && (
+          <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 500 }}>
+            {subValue}
+          </Typography>
+        )}
+      </Box>
+    </Box>
+  );
+}
 
 /* ----------------- Bulk Actions ------------------ */
 function BulkActions({ selectedCount = 0, onBulkAction }) {
@@ -162,11 +184,28 @@ function BulkActions({ selectedCount = 0, onBulkAction }) {
 
   return (
     <>
-      <Box display="flex" alignItems="center" justifyContent="space-between" p={2} sx={{ bgcolor: 'grey.50' }}>
-        <Typography variant="h6" fontSize="14px" color="text.secondary">
-          {selectedCount} beneficiar{selectedCount === 1 ? 'y' : 'ies'} selected
+      <Box 
+        display="flex" 
+        alignItems="center" 
+        justifyContent="space-between" 
+        sx={{ 
+          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          mx: 3,
+          my: 2,
+          px: 3,
+          py: 2,
+          borderRadius: 2,
+          boxShadow: '0 4px 20px 0 rgba(102, 126, 234, 0.3)',
+        }}
+      >
+        <Typography variant="body1" sx={{ color: 'white', fontWeight: 600 }}>
+          <strong>{selectedCount}</strong> items selected
         </Typography>
-        <IconButton color="primary" onClick={() => setMenuOpen(true)} ref={moreRef}>
+        <IconButton 
+          sx={{ color: 'white', '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' } }} 
+          onClick={() => setMenuOpen(true)} 
+          ref={moreRef}
+        >
           <MoreVertTwoToneIcon />
         </IconButton>
       </Box>
@@ -177,29 +216,36 @@ function BulkActions({ selectedCount = 0, onBulkAction }) {
         onClose={() => setMenuOpen(false)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        PaperProps={{
+          sx: {
+            borderRadius: 2,
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.12)',
+            mt: 1
+          }
+        }}
       >
         <List sx={{ p: 1 }}>
-          <ListItem button onClick={() => handleBulkAction('edit')}>
+          <ListItem button onClick={() => handleBulkAction('edit')} sx={{ borderRadius: 1, mb: 0.5 }}>
             <ListItemIcon><EditTwoToneIcon fontSize="small"/></ListItemIcon>
-            <ListItemText primary="Bulk Edit Information" secondary="Update multiple beneficiaries"/>
+            <ListItemText primary="Bulk Edit" />
           </ListItem>
-          <ListItem button onClick={() => handleBulkAction('generate-rsbsa')}>
+          <ListItem button onClick={() => handleBulkAction('generate-rsbsa')} sx={{ borderRadius: 1, mb: 0.5 }}>
             <ListItemIcon><AssignmentTwoToneIcon fontSize="small"/></ListItemIcon>
-            <ListItemText primary="Generate RSBSA Numbers" secondary="Auto-assign RSBSA numbers"/>
+            <ListItemText primary="Generate RSBSA" />
           </ListItem>
-          <Divider />
-          <ListItem button onClick={() => handleBulkAction('print')}>
+          <Divider sx={{ my: 1 }} />
+          <ListItem button onClick={() => handleBulkAction('print')} sx={{ borderRadius: 1, mb: 0.5 }}>
             <ListItemIcon><PrintTwoToneIcon fontSize="small"/></ListItemIcon>
-            <ListItemText primary="Print Selected" secondary="Print beneficiary records"/>
+            <ListItemText primary="Print" />
           </ListItem>
-          <ListItem button onClick={() => handleBulkAction('export-pdf')}>
+          <ListItem button onClick={() => handleBulkAction('export-pdf')} sx={{ borderRadius: 1, mb: 0.5 }}>
             <ListItemIcon><PictureAsPdfTwoToneIcon fontSize="small"/></ListItemIcon>
-            <ListItemText primary="Export to PDF" secondary="Generate PDF table report"/>
+            <ListItemText primary="Export PDF" />
           </ListItem>
-          <Divider />
-          <ListItem button onClick={() => handleBulkAction('delete')} sx={{ color: 'error.main' }}>
+          <Divider sx={{ my: 1 }} />
+          <ListItem button onClick={() => handleBulkAction('delete')} sx={{ borderRadius: 1, color: 'error.main' }}>
             <ListItemIcon><DeleteTwoToneIcon fontSize="small" color="error"/></ListItemIcon>
-            <ListItemText primary="Delete Selected" secondary="Permanently remove records"/>
+            <ListItemText primary="Delete" />
           </ListItem>
         </List>
       </Menu>
@@ -209,7 +255,7 @@ function BulkActions({ selectedCount = 0, onBulkAction }) {
 BulkActions.propTypes = { selectedCount: PropTypes.number, onBulkAction: PropTypes.func };
 
 /* ----------------- Main Table Component ------------------ */
-export default function RecentBeneficiaryTable({ beneficiaries = [], statistics = null }) {
+export default function RecentBeneficiaryTable({ beneficiaries = [], statistics = null, coordinatorInfo = null }) {
   const [selected, setSelected] = useState([]);
   const [list, setList] = useState(beneficiaries);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
@@ -218,14 +264,13 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
   const [barangayFilter, setBarangayFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   
-  // RSBSA Modal state
   const [rsbsaModalOpen, setRsbsaModalOpen] = useState(false);
   const [selectedBeneficiary, setSelectedBeneficiary] = useState(null);
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
+  const [selectedBeneficiaryForDetails, setSelectedBeneficiaryForDetails] = useState(null);
 
-  // Sync local list when props change
   useEffect(() => { setList(beneficiaries); }, [beneficiaries]);
 
-  // ✅ FIXED: Filtered data with both field name variations
   const filteredData = useMemo(() => {
     return list.filter(b => {
       if (barangayFilter && b.streetPurokBarangay !== barangayFilter) return false;
@@ -242,51 +287,43 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
     });
   }, [list, searchQuery, barangayFilter]);
 
-  // Pagination slice
   const paginatedData = filteredData.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
-
-  // Calculate statistics from filtered data if not provided by API
-  const totalBeneficiaries = filteredData.length;
-  const totalFarmArea = filteredData.reduce((sum, b) => sum + (b.totalParcelArea || 0), 0);
-
-  // Count farm types
-  const farmTypeCounts = useMemo(() => {
-    const counts = {};
-    filteredData.forEach(b => {
-      if (b.farmTypes) {
-        b.farmTypes.forEach(ft => {
-          counts[ft] = (counts[ft] || 0) + 1;
-        });
-      }
-    });
-    return counts;
-  }, [filteredData]);
-
   const barangays = [...new Set(list.map(b => b.streetPurokBarangay).filter(Boolean))].sort();
 
-  // Sector icon and color mapping
   const getSectorIcon = (sectorKey) => {
     const icons = {
-      rice: <GrainIcon />,
-      corn: <GrainIcon />,
-      hvc: <LocalFloristIcon />,
-      livestock: <PetsIcon />,
-      fisheries: <WaterIcon />,
-      other: <AgricultureIcon />
+      rice: Wheat,
+      corn: Sprout,
+      hvc: Flower2,
+      livestock: Beef,
+      fisheries: Fish,
+      other: Tractor
     };
-    return icons[sectorKey] || <AgricultureIcon />;
+    return icons[sectorKey] || Tractor;
   };
 
   const getSectorColor = (sectorKey) => {
     const colors = {
-      rice: '#4caf50',
-      corn: '#ff9800',
-      hvc: '#e91e63',
-      livestock: '#9c27b0',
-      fisheries: '#2196f3',
-      other: '#757575'
+      rice: '#10b981',
+      corn: '#f59e0b',
+      hvc: '#a855f7',
+      livestock: '#8b5cf6',
+      fisheries: '#06b6d4',
+      other: '#6366f1'
     };
-    return colors[sectorKey] || '#1976d2';
+    return colors[sectorKey] || '#6366f1';
+  };
+
+  const getSectorGradient = (sectorKey) => {
+    const gradients = {
+      rice: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+      corn: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+      hvc: 'linear-gradient(135deg, #a855f7 0%, #9333ea 100%)',
+      livestock: 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)',
+      fisheries: 'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)',
+      other: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)'
+    };
+    return gradients[sectorKey] || gradients.other;
   };
 
   // Handlers
@@ -302,7 +339,6 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
   const handleSearchChange = (e) => { setSearchQuery(e.target.value); setPage(0); setSelected([]); };
   const handleClearSearch = () => { setSearchQuery(''); setPage(0); setSelected([]); };
 
-  // RSBSA Modal handlers
   const handleEditRsbsa = (beneficiary) => {
     setSelectedBeneficiary(beneficiary);
     setRsbsaModalOpen(true);
@@ -311,6 +347,16 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
   const handleCloseRsbsaModal = () => {
     setRsbsaModalOpen(false);
     setSelectedBeneficiary(null);
+  };
+
+  const handleViewDetails = (beneficiary) => {
+    setSelectedBeneficiaryForDetails(beneficiary);
+    setDetailsModalOpen(true);
+  };
+
+  const handleCloseDetailsModal = () => {
+    setDetailsModalOpen(false);
+    setSelectedBeneficiaryForDetails(null);
   };
 
   const handleRsbsaSuccess = (updatedBeneficiary) => {
@@ -338,8 +384,22 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
       case 'generate-rsbsa':
         alert(`Bulk action: ${action} on ${selected.length} records`);
         break;
-      case 'print': printRecords(selectedBeneficiaries, { title: 'Selected Beneficiaries Report' }); break;
-      case 'export-pdf': exportToPDF(selectedBeneficiaries, { title: 'Selected Beneficiaries PDF Export' }); break;
+      case 'print': printRecords(selectedBeneficiaries, { 
+        title: 'Selected Beneficiaries Report',
+        coordinatorName: coordinatorInfo?.name,
+        coordinatorSector: coordinatorInfo?.sector,
+        coordinatorDesignation: coordinatorInfo?.designation || '',
+        municipality: 'OPOL',
+        province: 'MISAMIS ORIENTAL'
+      }); break;
+      case 'export-pdf': exportToPDF(selectedBeneficiaries, { 
+        title: 'Selected Beneficiaries PDF Export',
+        coordinatorName: coordinatorInfo?.name,
+        coordinatorSector: coordinatorInfo?.sector,
+        coordinatorDesignation: coordinatorInfo?.designation || '',
+        municipality: 'OPOL',
+        province: 'MISAMIS ORIENTAL'
+      }); break;
       case 'delete':
         if (window.confirm(`Delete ${selected.length} selected records?`)) alert('Deleted (simulate)');
         break;
@@ -349,12 +409,30 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
 
   const handlePrintAll = () => {
     if (filteredData.length === 0) { alert('No data available for printing'); return; }
-    printRecords(filteredData, { title: 'RSBSA Beneficiaries Complete Report' });
+    printRecords(filteredData, { 
+      title: 'RSBSA Beneficiaries List Report',
+      coordinatorName: coordinatorInfo?.name,
+      coordinatorSector: coordinatorInfo?.sector,
+      coordinatorDesignation: coordinatorInfo?.designation || '',
+      municipality: 'OPOL',
+      province: 'MISAMIS ORIENTAL',
+      daLogoUrl: `${window.location.origin}/static/images/logo/logo.png`,
+      municipalLogoUrl: `${window.location.origin}/static/images/logo/opol_logo.png`
+    });
   };
 
   const handleExportAllToPDF = () => {
     if (filteredData.length === 0) { alert('No data available for export'); return; }
-    exportToPDF(filteredData, { title: 'RSBSA Beneficiaries Complete PDF Export' });
+    exportToPDF(filteredData, { 
+      title: 'RSBSA Beneficiaries Complete PDF Export',
+      coordinatorName: coordinatorInfo?.name,
+      coordinatorSector: coordinatorInfo?.sector,
+      coordinatorDesignation: coordinatorInfo?.designation || '',
+      municipality: 'OPOL',
+      province: 'MISAMIS ORIENTAL',
+      daLogoUrl: `${window.location.origin}/static/images/logo/logo.png`,
+      municipalLogoUrl: `${window.location.origin}/static/images/logo/opol_logo.png`
+    });
   };
 
   return (
@@ -365,118 +443,116 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
         onClose={() => setToast(prev => ({ ...prev, open: false }))}
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
       >
-        <Alert onClose={() => setToast(prev => ({ ...prev, open: false }))} severity={toast.severity} variant="filled" sx={{ width: '100%' }}>
+        <Alert onClose={() => setToast(prev => ({ ...prev, open: false }))} severity={toast.severity} variant="filled">
           {toast.message}
         </Alert>
       </Snackbar>
 
-      {/* Sector Statistics from API (if available) */}
-      {statistics && statistics.sectors && (
-        <Grid container spacing={2} sx={{ mb: 3 }}>
-          {Object.entries(statistics.sectors)
-            .filter(([_, sector]) => sector.count > 0)
-            .map(([key, sector]) => (
-              <Grid item xs={12} sm={6} md={4} lg={2} key={key}>
-                <SectorCard elevation={2}>
-                  <SectorIcon bgcolor={getSectorColor(key)}>
-                    {getSectorIcon(key)}
-                  </SectorIcon>
-                  <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 0.5 }}>
-                    {sector.label}
-                  </Typography>
-                  <Typography variant="h4" sx={{ fontWeight: 'bold', color: getSectorColor(key), mb: 1 }}>
-                    {sector.count}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {sector.unit === 'heads' ? (
-                      `${sector.total_heads?.toLocaleString() || 0} ${sector.unit}`
-                    ) : (
-                      `${sector.total_area?.toFixed(2) || 0} ${sector.unit}`
-                    )}
-                  </Typography>
-                  
-                  {/* Farm types for rice/corn */}
-                  {sector.farm_types && Object.keys(sector.farm_types).length > 0 && (
-                    <Box sx={{ mt: 1, pt: 1, borderTop: '1px solid #e0e0e0' }}>
-                      {Object.entries(sector.farm_types).map(([type, count]) => (
-                        count > 0 && (
-                          <Typography key={type} variant="caption" display="block" color="text.secondary">
-                            {type}: {count}
-                          </Typography>
-                        )
-                      ))}
-                    </Box>
-                  )}
-                </SectorCard>
-              </Grid>
-            ))}
+      {/* Glassmorphic Statistics Cards */}
+      <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid item xs={12} sm={6} md={4}>
+          <GlassmorphicStatCard
+            icon={Users}
+            value={statistics?.total_beneficiaries?.toLocaleString() || list.length.toLocaleString()}
+            label="Total Beneficiaries"
+            gradient="linear-gradient(135deg, #667eea 0%, #764ba2 100%)"
+            iconColor="#667eea"
+          />
         </Grid>
-      )}
 
-      {/* Summary Statistics (fallback or filtered view) */}
-      <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={4}>
-          <StatsCard>
-            <IconWrapper>
-              <GroupIcon />
-            </IconWrapper>
-            <Box>
-              <Typography variant="h4" sx={{ fontWeight: 'bold' }}>{totalBeneficiaries}</Typography>
-              <Typography variant="body2" color="text.secondary">
-                {searchQuery || barangayFilter ? 'Filtered' : 'Total'} Beneficiaries
-              </Typography>
-            </Box>
-          </StatsCard>
+        <Grid item xs={12} sm={6} md={4}>
+          <GlassmorphicStatCard
+            icon={MapPin}
+            value={(statistics?.total_farm_area?.toFixed(2) || '0.00')}
+            label="Total Farm Area"
+            subValue="hectares"
+            gradient="linear-gradient(135deg, #f093fb 0%, #f5576c 100%)"
+            iconColor="#f5576c"
+          />
         </Grid>
-        <Grid item xs={12} sm={4}>
-          <StatsCard>
-            <IconWrapper sx={{ bgcolor: 'success.main' }}>
-              <AgricultureIcon />
-            </IconWrapper>
-            <Box>
-              <Typography variant="h4" sx={{ fontWeight: 'bold' }}>
-                {totalFarmArea.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ha
-              </Typography>
-              <Typography variant="body2" color="text.secondary">Total Farm Area</Typography>
-            </Box>
-          </StatsCard>
-        </Grid>
-        <Grid item xs={12} sm={4}>
-          <StatsCard>
-            <IconWrapper sx={{ bgcolor: 'warning.main' }}>
-              <AgricultureIcon />
-            </IconWrapper>
-            <Box>
-              <Typography variant="h6" sx={{ fontWeight: 'bold' }}>Farm Types</Typography>
-              {Object.keys(farmTypeCounts).length > 0 ? (
-                Object.entries(farmTypeCounts).map(([type, count]) => (
-                  <Typography key={type} variant="body2">{type}: {count}</Typography>
-                ))
-              ) : (
-                <Typography variant="body2" color="text.secondary">N/A</Typography>
-              )}
-            </Box>
-          </StatsCard>
-        </Grid>
+
+        {statistics && statistics.sectors && Object.entries(statistics.sectors)
+          .filter(([_, sector]) => sector.count > 0)
+          .slice(0, 1)
+          .map(([key, sector]) => {
+            const Icon = getSectorIcon(key);
+            return (
+              <Grid item xs={12} sm={6} md={4} key={key}>
+                <GlassmorphicStatCard
+                  icon={Icon}
+                  value={sector.count.toLocaleString()}
+                  label={sector.label}
+                  subValue={sector.unit === 'heads' 
+                    ? `${sector.total_heads?.toLocaleString() || 0} ${sector.unit}`
+                    : `${sector.total_area?.toFixed(2) || 0} ${sector.unit}`
+                  }
+                  gradient={getSectorGradient(key)}
+                  iconColor={getSectorColor(key)}
+                />
+              </Grid>
+            );
+          })}
       </Grid>
 
-      {/* Main Table */}
-      <Card>
-        <CardHeader 
-          title={`My Beneficiaries (${list.length})`}
-          action={
-            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+      {/* Main Table Card - Glassmorphic */}
+      <Card
+        sx={{
+          background: 'rgba(255, 255, 255, 0.95)',
+          backdropFilter: 'blur(20px)',
+          borderRadius: 3,
+          border: '1px solid rgba(255, 255, 255, 0.3)',
+          boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.08)',
+          overflow: 'hidden',
+        }}
+      >
+        {/* Table Header */}
+        <Box sx={{ 
+          p: 3, 
+          borderBottom: '1px solid rgba(0,0,0,0.08)',
+        }}>
+          <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: { lg: 'center' }, justifyContent: 'space-between', gap: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <Typography variant="h5" sx={{ fontWeight: 700, color: '#1a1a1a' }}>
+                My Beneficiaries
+              </Typography>
+              <Chip 
+                label={filteredData.length} 
+                sx={{ 
+                  fontWeight: 700,
+                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                  color: 'white',
+                  fontSize: '0.875rem'
+                }} 
+              />
+            </Box>
+            
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
               <TextField
                 size="small"
-                placeholder="Search by name, ref code, RSBSA, or barangay..."
+                placeholder="Search by name, RSBSA, barangay..."
                 value={searchQuery}
                 onChange={handleSearchChange}
-                sx={{ minWidth: 300 }}
+                sx={{ 
+                  minWidth: 280,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    borderRadius: 2,
+                    '&:hover': {
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        borderColor: '#667eea',
+                      }
+                    }
+                  }
+                }}
                 InputProps={{
-                  startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>,
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon fontSize="small" sx={{ color: '#94a3b8' }} />
+                    </InputAdornment>
+                  ),
                   endAdornment: searchQuery && (
                     <InputAdornment position="end">
-                      <IconButton size="small" onClick={handleClearSearch} edge="end">
+                      <IconButton size="small" onClick={handleClearSearch}>
                         <ClearIcon fontSize="small" />
                       </IconButton>
                     </InputAdornment>
@@ -484,153 +560,321 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
                 }}
               />
               <FormControl size="small" sx={{ minWidth: 160 }}>
-                <InputLabel>Barangay Filter</InputLabel>
-                <Select value={barangayFilter} label="Barangay Filter" onChange={handleBarangayFilterChange}>
+                <InputLabel>Barangay</InputLabel>
+                <Select 
+                  value={barangayFilter} 
+                  label="Barangay" 
+                  onChange={handleBarangayFilterChange}
+                  sx={{
+                    background: 'white',
+                    borderRadius: 2,
+                  }}
+                >
                   <MenuItem value="">All Barangays</MenuItem>
                   {barangays.map(barangay => <MenuItem key={barangay} value={barangay}>{barangay}</MenuItem>)}
                 </Select>
               </FormControl>
               
-              <Tooltip title="Print All Records">
-                <Button variant="outlined" size="small" onClick={handlePrintAll} startIcon={<PrintTwoToneIcon />}>Print</Button>
+              <Tooltip title="Print All">
+                <IconButton 
+                  size="small" 
+                  onClick={handlePrintAll}
+                  sx={{ 
+                    background: 'white',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 2,
+                    '&:hover': { 
+                      background: '#f8fafc',
+                      borderColor: '#667eea'
+                    }
+                  }}
+                >
+                  <PrintTwoToneIcon />
+                </IconButton>
               </Tooltip>
-              <Tooltip title="Export All to PDF">
-                <Button variant="outlined" size="small" onClick={handleExportAllToPDF} startIcon={<PictureAsPdfTwoToneIcon />} color="secondary">PDF</Button>
+              <Tooltip title="Export PDF">
+                <IconButton 
+                  size="small" 
+                  onClick={handleExportAllToPDF}
+                  sx={{ 
+                    background: 'white',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 2,
+                    '&:hover': { 
+                      background: '#f8fafc',
+                      borderColor: '#f5576c'
+                    }
+                  }}
+                >
+                  <PictureAsPdfTwoToneIcon sx={{ color: '#f5576c' }} />
+                </IconButton>
               </Tooltip>
             </Box>
-          }
-        />
+          </Box>
+        </Box>
 
         {selected.length > 0 && <BulkActions selectedCount={selected.length} onBulkAction={handleBulkAction} />}
 
-        <TableContainer sx={{ overflowX: 'auto' }}>
-          <Table size="small" sx={{ minWidth: 1200 }}>
+        <TableContainer>
+          <Table>
             <TableHead>
-              <TableRow>
-                <TableCell padding="checkbox" sx={{ width: 50 }}>
+              <TableRow sx={{ background: 'rgba(0,0,0,0.02)' }}>
+                <TableCell padding="checkbox">
                   <Checkbox
                     checked={selected.length === paginatedData.length && paginatedData.length > 0}
                     indeterminate={selected.length > 0 && selected.length < paginatedData.length}
                     onChange={handleSelectAll}
+                    sx={{
+                      color: '#667eea',
+                      '&.Mui-checked': { color: '#667eea' },
+                      '&.MuiCheckbox-indeterminate': { color: '#667eea' }
+                    }}
                   />
                 </TableCell>
-                <TableCell sx={{ width: 150 }}>REFERENCE CODE</TableCell>
-                <TableCell sx={{ width: 150 }}>RSBSA NUMBER</TableCell>
-                <TableCell sx={{ minWidth: 180 }}>NAME</TableCell>
-                <TableCell sx={{ minWidth: 200 }}>ADDRESS</TableCell>
-                <TableCell sx={{ width: 60 }}>SEX</TableCell>
-                <TableCell sx={{ width: 120 }}>CONTACT</TableCell>
-                <TableCell sx={{ width: 100 }}>FARM TYPE</TableCell>
-                <TableCell sx={{ minWidth: 200 }}>COMMODITY / AREA</TableCell>
-                <TableCell sx={{ width: 120 }}>DATE ASSIGNED</TableCell>
-                <TableCell sx={{ width: 80 }}>ACTIONS</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Reference Code</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>RSBSA Number</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Name</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Address</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sex</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Contact</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Farm Type</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Commodity / Area</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Date Assigned</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {paginatedData.length > 0 ? (
                 paginatedData.map(b => (
-                  <TableRow key={b.id} hover selected={selected.includes(b.id)}>
+                  <TableRow 
+                    key={b.id} 
+                    hover 
+                    selected={selected.includes(b.id)}
+                    sx={{
+                      '&:hover': { background: 'rgba(102, 126, 234, 0.04)' },
+                      '&.Mui-selected': { 
+                        background: 'rgba(102, 126, 234, 0.08)',
+                        '&:hover': { background: 'rgba(102, 126, 234, 0.12)' }
+                      }
+                    }}
+                  >
                     <TableCell padding="checkbox">
-                      <Checkbox checked={selected.includes(b.id)} onChange={() => handleSelectOne(b.id)} />
+                      <Checkbox 
+                        checked={selected.includes(b.id)} 
+                        onChange={() => handleSelectOne(b.id)}
+                        sx={{
+                          color: '#667eea',
+                          '&.Mui-checked': { color: '#667eea' }
+                        }}
+                      />
                     </TableCell>
-                    
-                    {/* ✅ REFERENCE CODE - Check both field names */}
                     <TableCell>
-                      <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.85rem', color: 'primary.main' }}>
-                        {b.systemGeneratedRsbaNumber || b.reference_code || 'N/A'}
-                      </Typography>
-                    </TableCell>
-                    
-                    {/* ✅ RSBSA NUMBER - Check both field names */}
-                    <TableCell>
-                      <Typography 
-                        variant="body2" 
+                      <Chip 
+                        label={b.systemGeneratedRsbaNumber || b.reference_code || 'N/A'}
+                        size="small"
                         sx={{ 
                           fontFamily: 'monospace', 
-                          fontSize: '0.85rem',
-                          fontWeight: (b.rsbsaNumber || b.rsbsa_number) ? 600 : 400,
-                          color: (b.rsbsaNumber || b.rsbsa_number) ? 'success.main' : 'text.secondary'
+                          fontSize: '0.75rem',
+                          background: 'rgba(0,0,0,0.05)',
+                          fontWeight: 600
                         }}
-                      >
-                        {b.rsbsaNumber || b.rsbsa_number || 'Not Set'}
-                      </Typography>
+                      />
                     </TableCell>
-                    
                     <TableCell>
-                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                      {b.rsbsaNumber || b.rsbsa_number ? (
+                        <Chip 
+                          label={b.rsbsaNumber || b.rsbsa_number}
+                          size="small"
+                          sx={{ 
+                            fontFamily: 'monospace', 
+                            fontSize: '0.75rem',
+                            background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                            color: 'white',
+                            fontWeight: 600
+                          }}
+                        />
+                      ) : (
+                        <Typography variant="caption" sx={{ color: '#94a3b8', fontStyle: 'italic' }}>
+                          Not Set
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" sx={{ fontWeight: 600, color: '#1e293b' }}>
                         {formatFullName(b)}
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{ color: '#64748b' }}>
                         {formatFullAddress(b)}
                       </Typography>
                     </TableCell>
-                    <TableCell>{b.sex || 'N/A'}</TableCell>
-                    <TableCell>{b.contactNo || 'N/A'}</TableCell>
                     <TableCell>
-                      {b.farmTypes && b.farmTypes.length > 0 ? (
-                        b.farmTypes.map((ft, idx) => (
-                          <Chip key={idx} label={ft} size="small" sx={{ m: 0.25, fontSize: '0.7rem' }} />
-                        ))
-                      ) : 'N/A'}
+                      <Typography variant="body2" sx={{ color: '#64748b' }}>
+                        {b.sex || 'N/A'}
+                      </Typography>
                     </TableCell>
                     <TableCell>
-                      {b.commodities && b.commodities.length > 0 ? (
-                        <Box sx={{ maxWidth: 200 }}>
-                          {b.commodities.map((c, idx) => (
-                            <Chip
-                              key={idx}
-                              size="small"
-                              label={`${c.category}: ${c.name} (${c.parcelArea} ha)`}
-                              sx={{ m: 0.25, fontSize: '0.7rem' }}
+                      <Typography variant="body2" sx={{ color: '#64748b' }}>
+                        {b.contactNo || 'N/A'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      {b.farmTypes && b.farmTypes.length > 0 ? (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                          {b.farmTypes.map((ft, idx) => (
+                            <Chip 
+                              key={idx} 
+                              label={ft} 
+                              size="small" 
+                              sx={{ 
+                                fontSize: '0.7rem',
+                                background: 'rgba(102, 126, 234, 0.1)',
+                                color: '#667eea',
+                                fontWeight: 600
+                              }} 
                             />
                           ))}
                         </Box>
                       ) : (
-                        <Typography variant="body2" color="text.secondary">N/A</Typography>
+                        <Typography variant="caption" sx={{ color: '#94a3b8' }}>N/A</Typography>
                       )}
                     </TableCell>
-                    <TableCell>{formatDate(b.createdAt)}</TableCell>
                     <TableCell>
-                      <Tooltip title="Edit RSBSA Number">
-                        <IconButton
-                          size="small"
-                          color="primary"
-                          onClick={() => handleEditRsbsa(b)}
-                        >
-                          <BadgeTwoToneIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                      {b.commodities && b.commodities.length > 0 ? (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                          {b.commodities.map((c, idx) => (
+                            <Chip
+                              key={idx}
+                              size="small"
+                              label={
+                                c.numberOfHeads > 0 
+                                  ? `${c.name} (${c.numberOfHeads} heads)` 
+                                  : `${c.name} (${c.parcelArea} ha)`
+                              }
+                              sx={{ 
+                                fontSize: '0.7rem',
+                                background: 'rgba(245, 87, 108, 0.1)',
+                                color: '#f5576c',
+                                fontWeight: 600
+                              }}
+                            />
+                          ))}
+                        </Box>
+                      ) : (
+                        <Typography variant="caption" sx={{ color: '#94a3b8' }}>N/A</Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" sx={{ color: '#64748b' }}>
+                        {formatDate(b.createdAt)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Box display="flex" gap={1}>
+                        <Tooltip title="View Details">
+                          <IconButton 
+                            size="small" 
+                            onClick={() => handleViewDetails(b)}
+                            sx={{
+                              '&:hover': {
+                                background: 'rgba(16, 185, 129, 0.1)',
+                                color: '#10b981'
+                              }
+                            }}
+                          >
+                            <VisibilityTwoToneIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Edit RSBSA">
+                          <IconButton 
+                            size="small" 
+                            onClick={() => handleEditRsbsa(b)}
+                            sx={{
+                              '&:hover': {
+                                background: 'rgba(102, 126, 234, 0.1)',
+                                color: '#667eea'
+                              }
+                            }}
+                          >
+                            <BadgeTwoToneIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Box>
                     </TableCell>
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={11} align="center" sx={{ py: 4 }}>
-                    <Typography variant="body1" color="text.secondary">
-                      {searchQuery || barangayFilter 
-                        ? 'No beneficiaries match your search criteria' 
-                        : 'No beneficiaries assigned yet'}
-                    </Typography>
+                  <TableCell colSpan={11} align="center" sx={{ py: 8 }}>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                      <Box
+                        sx={{
+                          width: 80,
+                          height: 80,
+                          borderRadius: '50%',
+                          background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Users size={40} style={{ color: '#667eea' }} />
+                      </Box>
+                      <Typography variant="h6" sx={{ color: '#475569', fontWeight: 600 }}>
+                        {searchQuery || barangayFilter 
+                          ? 'No beneficiaries match your search' 
+                          : 'No beneficiaries assigned yet'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ color: '#94a3b8' }}>
+                        {searchQuery || barangayFilter 
+                          ? 'Try adjusting your filters or search terms' 
+                          : 'Start by adding beneficiaries to your registry'}
+                      </Typography>
+                    </Box>
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
         </TableContainer>
-        <TablePagination
-          component="div"
-          count={filteredData.length}
-          page={page}
-          onPageChange={handleChangePage}
-          rowsPerPage={rowsPerPage}
-          onRowsPerPageChange={handleChangeRowsPerPage}
-          rowsPerPageOptions={[5, 10, 25, 50, 100]}
-        />
+        
+        {/* Glassmorphic Pagination */}
+        <Box
+          sx={{
+            p: 2,
+            borderTop: '1px solid rgba(0,0,0,0.08)',
+          }}
+        >
+          <TablePagination
+            component="div"
+            count={filteredData.length}
+            page={page}
+            onPageChange={handleChangePage}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={handleChangeRowsPerPage}
+            rowsPerPageOptions={[5, 10, 25, 50, 100]}
+            sx={{
+              '& .MuiTablePagination-select': {
+                borderRadius: 1,
+                border: '1px solid rgba(0,0,0,0.1)',
+                background: 'white'
+              },
+              '& .MuiTablePagination-actions button': {
+                borderRadius: 1,
+                '&:hover': {
+                  background: 'rgba(102, 126, 234, 0.1)',
+                  color: '#667eea'
+                },
+                '&.Mui-disabled': {
+                  opacity: 0.3
+                }
+              }
+            }}
+          />
+        </Box>
       </Card>
 
-      {/* RSBSA Number Edit Modal */}
       <RsbsaNumberEditModal
         open={rsbsaModalOpen}
         onClose={handleCloseRsbsaModal}
@@ -638,11 +882,19 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
         onSuccess={handleRsbsaSuccess}
         onError={handleRsbsaError}
       />
+
+      <BeneficiaryDetailsModal
+        open={detailsModalOpen}
+        onClose={handleCloseDetailsModal}
+        beneficiaryId={selectedBeneficiaryForDetails?.id}
+        beneficiaryData={selectedBeneficiaryForDetails}
+      />
     </Box>
   );
 }
 
 RecentBeneficiaryTable.propTypes = { 
   beneficiaries: PropTypes.array,
-  statistics: PropTypes.object
+  statistics: PropTypes.object,
+  coordinatorInfo: PropTypes.object
 };

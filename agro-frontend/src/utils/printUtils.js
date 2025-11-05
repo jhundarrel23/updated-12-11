@@ -1,24 +1,32 @@
 /* eslint-disable no-alert */
 // Shared print utilities to produce reliable, consistent print output across the app
+// - Uses hidden iframe to avoid popup blockers
 // - Ensures linked stylesheets and web fonts finish loading before triggering print
 // - Hides non-print UI via provided stylesheets (e.g., professional-print-styles.css)
-// - Closes the print window after the print dialog when appropriate
+// - Automatically cleans up after printing
 
 export function printHtmlDocument(title, bodyHtml, options = {}) {
-  const { stylesheets = [], inlineHeadCss = '', width = 1200, height = 800, printDelayMs = 100 } = options;
-  const features = `width=${width},height=${height},noopener,noreferrer`;
-  const printWindow = window.open('', '_blank', features);
-  if (!printWindow) {
-    console.error('Could not open print window. Popup may be blocked.');
-    alert('Please allow popups to print.');
-    return null;
-  }
+  const { stylesheets = [], inlineHeadCss = '', printDelayMs = 500 } = options;
 
+  // Create hidden iframe
+  const iframe = document.createElement('iframe');
+  iframe.id = 'print-iframe-' + Date.now();
+  iframe.style.position = 'absolute';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = 'none';
+  iframe.style.visibility = 'hidden';
+  
+  document.body.appendChild(iframe);
+
+  const iframeDoc = iframe.contentWindow.document;
+  
   const linksHtml = stylesheets
     .map((href) => `<link rel="stylesheet" href="${href}" media="all">`)
     .join('');
 
-  printWindow.document.write(`<!DOCTYPE html>
+  iframeDoc.open();
+  iframeDoc.write(`<!DOCTYPE html>
   <html>
   <head>
     <meta charset="utf-8">
@@ -31,16 +39,18 @@ export function printHtmlDocument(title, bodyHtml, options = {}) {
     ${bodyHtml || ''}
   </body>
   </html>`);
-  printWindow.document.close();
+  iframeDoc.close();
 
   const waitForAssets = async () => {
-    // Wait for DOM ready in the print window
-    if (printWindow.document.readyState !== 'complete') {
-      await new Promise((resolve) => printWindow.addEventListener('load', resolve, { once: true }));
+    // Wait for iframe to load
+    if (iframeDoc.readyState !== 'complete') {
+      await new Promise((resolve) => {
+        iframe.addEventListener('load', resolve, { once: true });
+      });
     }
 
     // Wait for stylesheets to finish loading
-    const linkElements = Array.from(printWindow.document.querySelectorAll('link[rel="stylesheet"]'));
+    const linkElements = Array.from(iframeDoc.querySelectorAll('link[rel="stylesheet"]'));
     await Promise.all(
       linkElements.map((link) => {
         if (link.sheet) return Promise.resolve();
@@ -53,8 +63,8 @@ export function printHtmlDocument(title, bodyHtml, options = {}) {
 
     // Wait for fonts (if supported)
     try {
-      if (printWindow.document.fonts && printWindow.document.fonts.ready) {
-        await printWindow.document.fonts.ready;
+      if (iframeDoc.fonts && iframeDoc.fonts.ready) {
+        await iframeDoc.fonts.ready;
       }
     } catch (_) {
       // ignore font readiness errors
@@ -65,27 +75,41 @@ export function printHtmlDocument(title, bodyHtml, options = {}) {
   };
 
   const triggerPrint = async () => {
-    await waitForAssets();
-    printWindow.focus();
-    const closeAfterPrint = () => {
-      try { printWindow.close(); } catch (err) { console.debug('Failed to close print window', err); }
-    };
-    // Best effort close after printing
-    printWindow.addEventListener('afterprint', closeAfterPrint, { once: true });
     try {
-      printWindow.print();
-      // Fallback in case afterprint is not fired
-      setTimeout(closeAfterPrint, 1500);
-    } catch (e) {
-      // As a fallback, attempt again shortly
-      setTimeout(() => {
-        try { printWindow.print(); } finally { setTimeout(closeAfterPrint, 1500); }
-      }, 250);
+      await waitForAssets();
+      
+      // Focus the iframe and trigger print
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      
+      // Cleanup after print
+      const cleanup = () => {
+        setTimeout(() => {
+          if (iframe && iframe.parentNode) {
+            document.body.removeChild(iframe);
+          }
+        }, 1000);
+      };
+
+      // Listen for afterprint event
+      iframe.contentWindow.addEventListener('afterprint', cleanup, { once: true });
+      
+      // Fallback cleanup in case afterprint doesn't fire
+      setTimeout(cleanup, 5000);
+      
+    } catch (error) {
+      console.error('Print failed:', error);
+      alert('An error occurred while trying to print. Please try again.');
+      
+      // Cleanup on error
+      if (iframe && iframe.parentNode) {
+        document.body.removeChild(iframe);
+      }
     }
   };
 
   triggerPrint();
-  return printWindow;
+  return iframe;
 }
 
 export function printElementContent(title, element, options = {}) {
@@ -95,5 +119,3 @@ export function printElementContent(title, element, options = {}) {
   }
   return printHtmlDocument(title, element.innerHTML, options);
 }
-
-

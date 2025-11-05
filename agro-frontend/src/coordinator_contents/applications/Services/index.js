@@ -1,7 +1,7 @@
 import { Helmet } from 'react-helmet-async';
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { Snackbar, Alert, Box, Tabs, Tab, Stack } from '@mui/material';
-import { Calendar, Package } from 'lucide-react';
+import { Calendar, History, Package } from 'lucide-react';
 import PageTitleWrapper from 'src/components/PageTitleWrapper';
 import { Grid, Container } from '@mui/material';
 import Footer from 'src/components/Footer';
@@ -18,35 +18,37 @@ function ServicesProgramManagement() {
     message: '', 
     severity: 'success' 
   });
-  const [activeTab, setActiveTab] = useState('events');
+  const [activeTab, setActiveTab] = useState('active-events');
 
-  const handleEventAdded = (newEvent) => {
+  // Handle event creation success
+  const handleEventAdded = useCallback((newEvent) => {
     setSnackbar({
       open: true,
       message: `Service event created! ${newEvent.beneficiariesCount || 0} beneficiaries, ${newEvent.inventoryCount || 0} items.`,
       severity: 'success'
     });
-    // Refresh lists
+    // Refresh the service list and switch to active events tab
     serviceListRef.current?.refreshEvents?.();
-  };
+    setActiveTab('active-events'); // Automatically switch to active events to show the new event
+  }, []);
 
-  const handleOperation = (message, severity = 'success') => {
+  const handleOperation = useCallback((message, severity = 'success') => {
     setSnackbar({ open: true, message, severity });
     // Refresh active tab
-    if (activeTab === 'events') {
+    if (activeTab === 'active-events' || activeTab === 'event-history') {
       serviceListRef.current?.refreshEvents?.();
     } else if (activeTab === 'catalogs') {
       serviceCatalogRef.current?.refreshCatalogs?.();
     }
-  };
+  }, [activeTab]);
 
-  const handleTabChange = (event, newValue) => {
+  const handleTabChange = useCallback((event, newValue) => {
     setActiveTab(newValue);
-  };
+  }, []);
 
-  const handleCloseSnackbar = () => {
+  const handleCloseSnackbar = useCallback(() => {
     setSnackbar(prev => ({ ...prev, open: false }));
-  };
+  }, []);
 
   return (
     <>
@@ -82,10 +84,19 @@ function ServicesProgramManagement() {
                   label={
                     <Stack direction="row" alignItems="center" spacing={1}>
                       <Calendar size={18} />
-                      <span>Service Events</span>
+                      <span>Active Events</span>
                     </Stack>
                   } 
-                  value="events" 
+                  value="active-events" 
+                />
+                <Tab 
+                  label={
+                    <Stack direction="row" alignItems="center" spacing={1}>
+                      <History size={18} />
+                      <span>Event History</span>
+                    </Stack>
+                  } 
+                  value="event-history" 
                 />
                 <Tab 
                   label={
@@ -99,10 +110,19 @@ function ServicesProgramManagement() {
               </Tabs>
             </Box>
             
-            {activeTab === 'events' && (
+            {activeTab === 'active-events' && (
               <ServiceList 
                 ref={serviceListRef} 
                 onOperation={handleOperation}
+                viewMode="active"
+              />
+            )}
+            
+            {activeTab === 'event-history' && (
+              <ServiceList 
+                ref={serviceListRef} 
+                onOperation={handleOperation}
+                viewMode="history"
               />
             )}
             

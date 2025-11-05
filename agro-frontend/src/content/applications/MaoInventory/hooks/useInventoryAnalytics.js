@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import axiosInstance from '../../../../api/axiosInstance';
 
 /**
- * Corrected admin analytics hook that matches your controller methods exactly
+ * Enhanced admin analytics hook with graph data support
  * @param {number} period - Number of days for analytics (default: 30)
  * @param {string|null} itemType - Optional filter for inventory analytics
  * @param {string|null} status - Optional filter for program analytics
@@ -18,13 +18,12 @@ const useAdminAnalytics = (period = 30, itemType = null, status = null) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Fetch all analytics in parallel - matching your controller endpoints
+  // Fetch all analytics in parallel
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
-      // Build query parameters for each endpoint
       const inventoryParams = new URLSearchParams({ period: period.toString() });
       if (itemType) inventoryParams.append('item_type', itemType);
 
@@ -34,7 +33,6 @@ const useAdminAnalytics = (period = 30, itemType = null, status = null) => {
       const beneficiaryParams = new URLSearchParams({ period: period.toString() });
       const financialParams = new URLSearchParams({ period: period.toString() });
 
-      // Call the correct endpoints that match your controller methods
       const [
         overviewRes,
         inventoryRes,
@@ -96,13 +94,85 @@ const useAdminAnalytics = (period = 30, itemType = null, status = null) => {
     };
   }, [fetchAnalytics]);
 
-  // Public API
+  // ========== NEW GRAPH DATA METHODS ==========
+
+  /**
+   * Fetch stock movement trends for graphs
+   * @param {Object} options - { period, groupBy, itemType, inventoryId }
+   * @returns {Promise} Stock movement trends data
+   */
+  const fetchStockMovementTrends = useCallback(async (options = {}) => {
+    try {
+      const params = new URLSearchParams({
+        period: (options.period || period).toString(),
+        group_by: options.groupBy || 'daily'
+      });
+      
+      if (options.itemType) params.append('item_type', options.itemType);
+      if (options.inventoryId) params.append('inventory_id', options.inventoryId);
+
+      const response = await axiosInstance.get(
+        `api/admin/analytics/stock-movement-trends?${params.toString()}`
+      );
+      
+      return response.data;
+    } catch (err) {
+      console.error('Failed to fetch stock movement trends:', err);
+      throw err;
+    }
+  }, [period]);
+
+  /**
+   * Fetch individual item stock movement graph data
+   * @param {number} inventoryId - Inventory item ID
+   * @param {number} periodDays - Period in days (default: 30)
+   * @returns {Promise} Item stock movement data
+   */
+  const fetchItemStockMovement = useCallback(async (inventoryId, periodDays = 30) => {
+    try {
+      const params = new URLSearchParams({ period: periodDays.toString() });
+      
+      const response = await axiosInstance.get(
+        `api/admin/analytics/item-stock-movement/${inventoryId}?${params.toString()}`
+      );
+      
+      return response.data;
+    } catch (err) {
+      console.error('Failed to fetch item stock movement:', err);
+      throw err;
+    }
+  }, []);
+
+  /**
+   * Fetch comparison data for multiple items
+   * @param {Array} inventoryIds - Array of inventory IDs to compare
+   * @param {number} periodDays - Period in days (default: 30)
+   * @returns {Promise} Comparison data
+   */
+  const fetchCompareItemsStockMovement = useCallback(async (inventoryIds = [], periodDays = 30) => {
+    try {
+      const params = new URLSearchParams({ period: periodDays.toString() });
+      
+      // Add multiple inventory_ids as array
+      inventoryIds.forEach(id => params.append('inventory_ids[]', id));
+
+      const response = await axiosInstance.get(
+        `api/admin/analytics/compare-items-stock-movement?${params.toString()}`
+      );
+      
+      return response.data;
+    } catch (err) {
+      console.error('Failed to fetch compare items stock movement:', err);
+      throw err;
+    }
+  }, []);
+
+  // ========== EXISTING HELPER METHODS ==========
+
   const refresh = useCallback(() => {
     loadAnalytics();
   }, [loadAnalytics]);
 
-  // -------- Computed helpers based on your controller structure --------
-  
   // Overview helpers
   const getInventorySummary = useCallback(
     () => data?.overview?.inventory_summary || null,
@@ -305,6 +375,11 @@ const useAdminAnalytics = (period = 30, itemType = null, status = null) => {
     // Actions
     refresh,
     fetchAnalytics,
+
+    // ===== NEW GRAPH DATA METHODS =====
+    fetchStockMovementTrends,
+    fetchItemStockMovement,
+    fetchCompareItemsStockMovement,
 
     // Overview helpers
     getInventorySummary,

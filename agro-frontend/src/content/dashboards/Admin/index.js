@@ -7,7 +7,7 @@ import { Grid, Container } from '@mui/material';
 import Footer from 'src/components/Footer';
 
 import SectorBeneficiariesCard from './SectorBeneficiariesCard';
-import SectorPrograms from './SectorPrograms';
+
 import ProgramProgressTracker from './ProgramProgressTracker';
 import PerformanceTracker from './PerformanceTracker';
 import useAdminDashboard from './hooks/useAdminDashboard';
@@ -63,9 +63,7 @@ function AdminDashboard() {
           <Grid item xs={12}>
             <SectorBeneficiariesCard />
           </Grid>
-          <Grid item lg={8} xs={12}>
-            <SectorPrograms />
-          </Grid>
+    
           <Grid item xs={12}>
             <ProgramProgressTracker
               ongoingProgramsProgress={ongoingProgramsProgress}

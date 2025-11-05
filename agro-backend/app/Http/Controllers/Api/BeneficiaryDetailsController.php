@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
 
 class BeneficiaryDetailsController extends Controller
 {
@@ -307,10 +308,12 @@ class BeneficiaryDetailsController extends Controller
         }
     }
 
+    /**
+     * Check Enrollment Status.
+     */
     public function checkEnrollmentStatus($userId): JsonResponse
     {
         try {
-            // Find beneficiary details using user_id
             $beneficiaryDetails = BeneficiaryDetail::where('user_id', $userId)->first();
             
             if (!$beneficiaryDetails) {
@@ -321,7 +324,6 @@ class BeneficiaryDetailsController extends Controller
                 ]);
             }
 
-            // Get latest enrollment record
             $latestEnrollment = RsbsaEnrollment::where('beneficiary_id', $beneficiaryDetails->id)
                 ->latest('created_at')
                 ->first();
@@ -345,5 +347,82 @@ class BeneficiaryDetailsController extends Controller
                 'data' => ['application_status' => 'error']
             ], 500);
         }
+    }
+
+    /**
+     * Get profile details of a beneficiary.
+     */
+    public function getProfile($id = null)
+    {
+        $user = Auth::user();
+
+        $beneficiary = BeneficiaryDetail::with([
+            'user',
+            'farmProfiles.farmParcels',
+            'beneficiaryLivelihoods',
+            'rsbsaEnrollments' => function ($q) {
+                $q->latest('id')->limit(1);
+            },
+        ])
+        ->when($id, fn($q) => $q->where('id', $id))
+        ->when(!$id, fn($q) => $q->where('user_id', $user->id))
+        ->first();
+
+        if (!$beneficiary) {
+            return response()->json([
+                'status' => 'not_registered',
+                'message' => 'You are not registered as a beneficiary. Please complete your RSBSA application.',
+            ], 404);
+        }
+
+        $latestEnrollment = $beneficiary->rsbsaEnrollments->first();
+        $enrollmentStatus = $latestEnrollment?->application_status ?? 'not_enrolled';
+
+        if ($enrollmentStatus !== 'approved') {
+            return response()->json([
+                'status' => $enrollmentStatus,
+                'message' => 'Your RSBSA application is currently ' . $enrollmentStatus . '.',
+                'beneficiary_id' => $beneficiary->id,
+                'application_status' => $enrollmentStatus,
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'approved',
+            'beneficiary_id' => $beneficiary->id,
+            'rsbsa_number' => $beneficiary->rsbsa_number,
+            'barangay' => $beneficiary->barangay,
+            'municipality' => $beneficiary->municipality,
+            'province' => $beneficiary->province,
+            'region' => $beneficiary->region,
+            'email' => $beneficiary->user?->email,
+            'contact_number' => $beneficiary->contact_number,
+            'emergency_contact_number' => $beneficiary->emergency_contact_number,
+            'birth_date' => $beneficiary->birth_date,
+            'place_of_birth' => $beneficiary->place_of_birth,
+            'sex' => $beneficiary->sex,
+            'civil_status' => $beneficiary->civil_status,
+            'name_of_spouse' => $beneficiary->name_of_spouse,
+            'mothers_maiden_name' => $beneficiary->mothers_maiden_name,
+            'highest_education' => $beneficiary->highest_education,
+            'religion' => $beneficiary->religion,
+            'is_pwd' => $beneficiary->is_pwd,
+            'has_government_id' => $beneficiary->has_government_id,
+            'gov_id_type' => $beneficiary->gov_id_type,
+            'gov_id_number' => $beneficiary->gov_id_number,
+            'is_association_member' => $beneficiary->is_association_member,
+            'association_name' => $beneficiary->association_name,
+            'is_household_head' => $beneficiary->is_household_head,
+            'household_head_name' => $beneficiary->household_head_name,
+            'total_farm_parcels' => $beneficiary->farmProfiles->sum(fn($fp) => $fp->farmParcels->count()),
+            'total_livelihoods' => $beneficiary->beneficiaryLivelihoods->count(),
+            'enrollment_status' => [
+                'application_status' => $latestEnrollment->application_status,
+                'application_reference_code' => $latestEnrollment->application_reference_code,
+                'enrollment_year' => $latestEnrollment->enrollment_year,
+                'enrollment_type' => $latestEnrollment->enrollment_type,
+                'approved_at' => $latestEnrollment->approved_at,
+            ],
+        ]);
     }
 }

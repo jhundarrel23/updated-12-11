@@ -189,10 +189,10 @@ const StockViewModal = ({ open, onClose, stock }) => {
               {stock.inventory?.item_name || stock.inventory?.name || 'Unknown Item'}
             </Typography>
           </Box>
-          {stock.reference && (
+          {stock.reference_number && (
             <Box>
               <Typography variant="caption" color="text.secondary">Reference</Typography>
-              <Typography variant="body2">Ref: {stock.reference}</Typography>
+              <Typography variant="body2">Ref: {stock.reference_number}</Typography>
             </Box>
           )}
           <Box>
@@ -206,7 +206,7 @@ const StockViewModal = ({ open, onClose, stock }) => {
           <Box>
             <Typography variant="caption" color="text.secondary">Quantity</Typography>
             <Typography variant="body2">
-              {getQuantityDisplay(stock.quantity, stock.movement_type, stock.inventory?.unit)} {stock.inventory?.unit || 'unit'}
+              {getQuantityDisplay(stock.quantity, stock.movement_type, stock.inventory?.unit_of_measure)} {stock.inventory?.unit_of_measure || 'unit'}
             </Typography>
           </Box>
           <Box>
@@ -263,7 +263,7 @@ const StockViewModal = ({ open, onClose, stock }) => {
           )}
           <Box>
             <Typography variant="caption" color="text.secondary">Transacted By</Typography>
-            <Typography variant="body2">{getUserFullName(stock.transactor)}</Typography>
+            <Typography variant="body2">{getUserFullName(stock.transactedBy)}</Typography>
           </Box>
           {stock.verified_by && (
             <Box>
@@ -284,26 +284,48 @@ const StockViewModal = ({ open, onClose, stock }) => {
               <Box sx={{ mt: 1, display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                 {stock.attachments.map((file, idx) => (
                   <Box key={idx} sx={{ width: 140 }}>
-                    <a href={file.file_path || file.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
-                      <Box sx={{
-                        width: 140,
-                        height: 90,
-                        borderRadius: 1,
-                        border: '1px solid',
-                        borderColor: 'grey.300',
-                        overflow: 'hidden',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: 'grey.50'
-                      }}>
-                        {String(file.file_type || '').startsWith('image/') ? (
-                          <img src={file.file_path || file.url} alt={file.file_name || 'attachment'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        ) : (
-                          <Typography variant="caption">{file.file_name || 'Document'}</Typography>
-                        )}
-                      </Box>
-                    </a>
+                    {(() => {
+                      let fileUrl = file.url || file.file_path;
+                      // Fix URL if it uses localhost
+                      if (fileUrl && fileUrl.includes('localhost') && !fileUrl.includes('192.168.254.101')) {
+                        fileUrl = fileUrl.replace(/http:\/\/localhost:8000/g, 'http://192.168.254.101:8000');
+                      }
+                      // If relative path, make absolute
+                      if (fileUrl && !fileUrl.startsWith('http')) {
+                        fileUrl = `http://192.168.254.101:8000/${fileUrl.replace(/^\//, '')}`;
+                      }
+                      
+                      return (
+                        <a href={fileUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
+                          <Box sx={{
+                            width: 140,
+                            height: 90,
+                            borderRadius: 1,
+                            border: '1px solid',
+                            borderColor: 'grey.300',
+                            overflow: 'hidden',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: 'grey.50'
+                          }}>
+                            {String(file.file_type || '').startsWith('image/') ? (
+                              <img 
+                                src={fileUrl} 
+                                alt={file.file_name || 'attachment'} 
+                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                onError={(e) => {
+                                  console.error('Failed to load image:', fileUrl);
+                                  e.target.style.display = 'none';
+                                }}
+                              />
+                            ) : (
+                              <Typography variant="caption">{file.file_name || 'Document'}</Typography>
+                            )}
+                          </Box>
+                        </a>
+                      );
+                    })()}
                     <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }} noWrap>
                       {file.file_name || 'Attachment'}
                     </Typography>
@@ -387,7 +409,7 @@ const StockDetailsRow = ({ stock, isOpen }) => {
                   Transacted By
                 </Typography>
                 <Typography variant="body2" fontWeight={500}>
-                  {getUserFullName(stock.transactor)}
+                  {getUserFullName(stock.transactedBy)}
                 </Typography>
               </Box>
               {stock.verified_by && (
@@ -629,9 +651,9 @@ const InventoryStockTable = ({
                       <TableCell>{getTransactionTypeLabel(stock.transaction_type)}</TableCell>
                       <TableCell align="right">
                         <Box>
-                          {getQuantityDisplay(stock.quantity, stock.movement_type, stock.inventory?.unit)}
+                          {getQuantityDisplay(stock.quantity, stock.movement_type, stock.inventory?.unit_of_measure)}
                           <Typography variant="caption" color="text.secondary">
-                            {stock.inventory?.unit || 'unit'}
+                            {stock.inventory?.unit_of_measure || 'unit'}
                           </Typography>
                         </Box>
                       </TableCell>

@@ -9,6 +9,7 @@ import BaseLayout from 'src/layouts/BaseLayout';
 
 import SuspenseLoader from 'src/components/SuspenseLoader';
 import ProtectedRoute from 'src/hooks-auth/components/ProtectedRoute';
+import AuthPageGuard from 'src/hooks-auth/components/AuthPageGuard';
 
 const Loader = (Component) => (props) => (
   <Suspense fallback={<SuspenseLoader />}>
@@ -37,7 +38,9 @@ const EnrollementBeneficiariesManagement = Loader(lazy(() => import('src/content
 const CoordinatorSettings = Loader(lazy(() => import('src/content/applications/Coordinator')));
 const EnrollmentHistory = Loader(lazy(() => import('src/content/applications/Enrollement_Beneficiary_Management/EnrollmentHistory')));
 const AdminProgramManagement = Loader(lazy(() => import('src/content/applications/Program_Management')));
+const AdminServicesManagement = Loader(lazy(() => import('src/content/applications/Services_Management')));
 const ProgramHistory = Loader(lazy(() => import('src/content/applications/Program_Management/ProgramHistory'))); 
+const ServicesHistory = Loader(lazy(() => import('src/content/applications/Services_Management/ServicesHistory'))); 
 const MaoInventory = Loader(lazy(() => import('src/content/applications/MaoInventory'))); 
 const BeneficaryManagement  = Loader(lazy(() => import('src/content/applications/Beneficiary_Management')));
 
@@ -97,13 +100,13 @@ const routes = [
     element: <BaseLayout />,
     children: [
       { path: '', element: <HomePage /> },
-      { path: 'admin-login', element: <AdminLogin /> },
-      { path: 'coordinator-login', element: <CoordinatorLogin /> },
+      { path: 'admin-login', element: <AuthPageGuard><AdminLogin /></AuthPageGuard> },
+      { path: 'coordinator-login', element: <AuthPageGuard><CoordinatorLogin /></AuthPageGuard> },
       { path: 'coordinator/force-reset-password', element: <CoordinatorForcePasswordReset /> },
       { path: 'coordinator/reset-password', element: <CoordinatorPasswordReset /> },
-      { path: 'beneficiary-login', element: <BeneficiaryLogin /> },
-      { path: 'register', element: <CoordinatorRegister /> },
-      { path: 'beneficiary-register', element: <BeneficiaryRegister /> },
+      { path: 'beneficiary-login', element: <AuthPageGuard><BeneficiaryLogin /></AuthPageGuard> },
+      { path: 'register', element: <AuthPageGuard><CoordinatorRegister /></AuthPageGuard> },
+      { path: 'beneficiary-register', element: <AuthPageGuard><BeneficiaryRegister /></AuthPageGuard> },
       { path: 'beneficiary-password-reset', element: <BeneficiaryPasswordReset /> },
       
 
@@ -149,7 +152,9 @@ const routes = [
       { path: 'enrollement-beneficary-management', element: <EnrollementBeneficiariesManagement /> },
       { path: 'enrollment-history', element: <EnrollmentHistory /> },
       { path: 'Program', element: <AdminProgramManagement /> },
+      { path: 'service', element: <AdminServicesManagement /> },
       { path: 'program-history', element: <ProgramHistory /> },
+      { path: 'services-history', element: <ServicesHistory /> },
       { path: 'mao-inventory', element: <MaoInventory /> },
       { path: 'beneficiary-management', element: <BeneficaryManagement /> },
 

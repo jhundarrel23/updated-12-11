@@ -14,6 +14,9 @@ class Kernel extends ConsoleKernel
     {
         // Run status updates every minute
         $schedule->command('programs:update-statuses')->everyMinute();
+        
+        // Auto-schedule service events daily at 6:00 AM
+        $schedule->command('services:auto-schedule')->dailyAt('06:00');
     }
 
     /**

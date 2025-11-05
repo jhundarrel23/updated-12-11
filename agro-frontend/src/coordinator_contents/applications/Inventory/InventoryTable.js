@@ -7,14 +7,12 @@ import {
   Tooltip,
   Box,
   Card,
-  Checkbox,
   IconButton,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableRow,
-  TableContainer,
   TablePagination,
   Typography,
   useTheme,
@@ -29,10 +27,26 @@ import {
 
 import EditTwoToneIcon from '@mui/icons-material/EditTwoTone';
 import DeleteTwoToneIcon from '@mui/icons-material/DeleteTwoTone';
+import VisibilityIcon from '@mui/icons-material/Visibility';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import BuildIcon from '@mui/icons-material/Build';
-import BulkActions from './BulkActions';
+
+const getItemImageUrl = (item) => {
+  // Preferred fields if backend includes resolved URL
+  if (item.photo_url) return item.photo_url;
+  if (item.image_url) return item.image_url;
+
+  // From attachment relations (common shapes)
+  if (Array.isArray(item.attachments) && item.attachments.length > 0) {
+    return item.attachments[0].url || item.attachments[0].file_path;
+  }
+  if (item.primary_attachment) {
+    return item.primary_attachment.url || item.primary_attachment.file_path;
+  }
+
+  return null;
+};
 
 const formatStockValue = (value, unit) => {
   if (value === null || value === undefined) return '0';
@@ -148,10 +162,9 @@ const applyPagination = (items, page, limit) => {
   return items.slice(page * limit, page * limit + limit);
 };
 
-const InventoryTable = ({ items: propItems, onEdit, onDelete }) => {
+const InventoryTable = ({ items: propItems, onEdit, onDelete, onView, searchTerm, categoryFilter }) => {
   const theme = useTheme();
 
-  const [selected, setSelected] = useState([]);
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(5);
   
@@ -164,18 +177,21 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete }) => {
   const [successMessage, setSuccessMessage] = useState('');
 
   const items = propItems || [];
-
-  const handleSelectAll = (event) => {
-    setSelected(event.target.checked ? items.map((i) => i.id) : []);
-  };
-
-  const handleSelectOne = (event, id) => {
-    if (event.target.checked) {
-      setSelected((prev) => [...prev, id]);
-    } else {
-      setSelected((prev) => prev.filter((selectedId) => selectedId !== id));
+  
+  // Filter items based on searchTerm and categoryFilter (if not already filtered in parent)
+  const filteredItems = items.filter(item => {
+    if (searchTerm) {
+      const searchLower = searchTerm.toLowerCase();
+      const matchesSearch = 
+        (item.item_name && item.item_name.toLowerCase().includes(searchLower)) ||
+        (item.item_code && item.item_code.toLowerCase().includes(searchLower));
+      if (!matchesSearch) return false;
     }
-  };
+    if (categoryFilter && categoryFilter !== 'all' && item.category !== categoryFilter) {
+      return false;
+    }
+    return true;
+  });
 
   const handlePageChange = (_, newPage) => setPage(newPage);
   const handleLimitChange = (event) => setLimit(parseInt(event.target.value, 10));
@@ -215,15 +231,20 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete }) => {
     setItemToDelete(null);
   };
 
-  const paginated = applyPagination(items, page, limit);
-
-  const selectedAll = selected.length === items.length && items.length > 0;
-  const selectedSome = selected.length > 0 && selected.length < items.length;
-  const bulkActionsActive = selected.length > 0;
+  const paginated = applyPagination(filteredItems, page, limit);
 
   return (
     <>
-      <Card>
+      {/* Match sample-inventory card structure */}
+      <Card 
+        sx={{ 
+          borderRadius: 2, 
+          boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+          border: '1px solid',
+          borderColor: 'grey.200',
+          p: 3
+        }}
+      >
         {/* Success Message */}
         <Collapse in={showSuccessMessage}>
           <Box p={2}>
@@ -237,49 +258,30 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete }) => {
           </Box>
         </Collapse>
 
-        {bulkActionsActive && (
-          <Box flex={1} p={2}>
-            <BulkActions />
-          </Box>
-        )}
-
-        <TableContainer>
-          <Table>
+        {/* Match sample-inventory table structure - simplified columns */}
+        <Box sx={{ overflowX: 'auto' }}>
+          <Table sx={{ minWidth: 650 }}>
             <TableHead>
-              <TableRow>
-                <TableCell padding="checkbox" sx={{ width: '60px' }}>
-                  <Checkbox
-                    color="primary"
-                    checked={selectedAll}
-                    indeterminate={selectedSome}
-                    onChange={handleSelectAll}
-                  />
+              <TableRow sx={{ borderBottom: '1px solid', borderColor: 'grey.200' }}>
+                <TableCell sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
+                  Code
                 </TableCell>
-                <TableCell sx={{ width: '280px', fontWeight: 600, color: 'text.secondary' }}>
-                  Item Details
+                <TableCell sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
+                  Item Name
                 </TableCell>
-                <TableCell sx={{ width: '140px', fontWeight: 600, color: 'text.secondary' }}>
+                <TableCell sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
                   Category
                 </TableCell>
-                <TableCell sx={{ width: '120px', fontWeight: 600, color: 'text.secondary' }}>
-                  Type
+                <TableCell align="right" sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
+                  Stock
                 </TableCell>
-                <TableCell sx={{ width: '100px', fontWeight: 600, color: 'text.secondary' }}>
-                  Unit
+                <TableCell align="right" sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
+                  Value
                 </TableCell>
-                <TableCell align="right" sx={{ width: '140px', fontWeight: 600, color: 'text.secondary' }}>
-                  Unit Value
+                <TableCell align="center" sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
+                  Status
                 </TableCell>
-                <TableCell align="right" sx={{ width: '140px', fontWeight: 600, color: 'text.secondary' }}>
-                  Available Stock
-                </TableCell>
-                <TableCell align="right" sx={{ width: '140px', fontWeight: 600, color: 'text.secondary' }}>
-                  Reserved
-                </TableCell>
-                <TableCell align="center" sx={{ width: '140px', fontWeight: 600, color: 'text.secondary' }}>
-                  Stock Tracking
-                </TableCell>
-                <TableCell align="right" sx={{ width: '120px', fontWeight: 600, color: 'text.secondary' }}>
+                <TableCell align="center" sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
                   Actions
                 </TableCell>
               </TableRow>
@@ -287,87 +289,95 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete }) => {
             <TableBody>
               {paginated.length > 0 ? (
                 paginated.map((item) => {
-                  const isSelected = selected.includes(item.id);
+                  const qty = getAvailableValue(item);
+                  const status = qty === 0 ? 'Out of Stock' : qty < 50 ? 'Low Stock' : 'In Stock';
+                  const statusColor = qty === 0 ? 'error' : qty < 50 ? 'warning' : 'success';
+                  
                   return (
-                    <TableRow hover key={item.id} selected={isSelected}>
-                      <TableCell padding="checkbox">
-                        <Checkbox
-                          color="primary"
-                          checked={isSelected}
-                          onChange={(e) => handleSelectOne(e, item.id)}
-                        />
+                    <TableRow 
+                      key={item.id} 
+                      sx={{ 
+                        borderBottom: '1px solid',
+                        borderColor: 'grey.100',
+                        '&:hover': { backgroundColor: 'grey.50' }
+                      }}
+                    >
+                      <TableCell sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'grey.600' }}>
+                        {item.item_code || '—'}
                       </TableCell>
-                      <TableCell sx={{ maxWidth: '280px' }}>
-                        <Box>
-                          <Typography fontWeight="bold" noWrap>
-                            {item.item_name}
-                          </Typography>
-                          {item.description && (
-                            <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: '250px' }}>
-                              {item.description}
-                            </Typography>
+                      <TableCell sx={{ py: 1.5, px: 2 }}>
+                        <Typography variant="body2" fontWeight="medium" sx={{ fontSize: '0.875rem' }}>
+                          {item.item_name}
+                        </Typography>
+                      </TableCell>
+                      <TableCell sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'grey.600', textTransform: 'capitalize' }}>
+                        {item.category || '—'}
+                      </TableCell>
+                      <TableCell align="right" sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'grey.900' }}>
+                        {formatStockValue(qty, item.unit_of_measure)} {getUnitDisplay(item.unit_of_measure)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'grey.900' }}>
+                        {formatCurrencyPeso(item.total_value)}
+                      </TableCell>
+                      <TableCell align="center" sx={{ py: 1.5, px: 2 }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            px: 1.5,
+                            py: 0.5,
+                            borderRadius: '9999px',
+                            fontSize: '0.75rem',
+                            fontWeight: 500,
+                            display: 'inline-block',
+                            ...(statusColor === 'success' && {
+                              backgroundColor: '#d1fae5',
+                              color: '#065f46'
+                            }),
+                            ...(statusColor === 'warning' && {
+                              backgroundColor: '#fef3c7',
+                              color: '#92400e'
+                            }),
+                            ...(statusColor === 'error' && {
+                              backgroundColor: '#fee2e2',
+                              color: '#991b1b'
+                            })
+                          }}
+                        >
+                          {status}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="center" sx={{ py: 1.5, px: 2 }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}>
+                          {onView && (
+                            <IconButton
+                              size="small"
+                              onClick={() => onView(item)}
+                              sx={{
+                                p: 0.5,
+                                color: '#2563eb',
+                                '&:hover': { backgroundColor: '#eff6ff' },
+                                borderRadius: 1
+                              }}
+                              title="View Complete Overview"
+                            >
+                              <VisibilityIcon sx={{ fontSize: '1rem' }} />
+                            </IconButton>
                           )}
-                        </Box>
-                      </TableCell>
-                      <TableCell>{getAssistanceCategoryLabel(item.assistance_category)}</TableCell>
-                      <TableCell>{getItemTypeLabel(item.item_type)}</TableCell>
-                      <TableCell>
-                        <Typography variant="body2" color="text.secondary">
-                          {item.unit ? getUnitDisplay(item.unit) : '—'}
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="right">
-                        {item.unit_value ? (
-                          <Typography fontWeight="600" color="text.primary">
-                            {formatCurrencyPeso(item.unit_value)}
-                          </Typography>
-                        ) : (
-                          <Typography color="text.secondary">—</Typography>
-                        )}
-                      </TableCell>
-                      <TableCell align="right">
-                        <Typography 
-                          fontWeight="600" 
-                          color={getAvailableValue(item) > 0 ? 'success.main' : 'error.main'}
-                        >
-                          {formatStockValue(getAvailableValue(item), item.unit)} {getUnitDisplay(item.unit)}
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="right">
-                        <Typography 
-                          fontWeight="600" 
-                          color={getReservedValue(item) > 0 ? 'warning.main' : 'text.secondary'}
-                        >
-                          {formatStockValue(getReservedValue(item), item.unit)} {getUnitDisplay(item.unit)}
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="center">{getStockTrackingLabel(item.is_trackable_stock)}</TableCell>
-                      <TableCell align="right">
-                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.5 }}>
-                          <Tooltip title="Edit Item" arrow>
+                          {onEdit && (
                             <IconButton
                               size="small"
+                              onClick={() => onEdit(item)}
                               sx={{
-                                color: 'text.secondary',
-                                '&:hover': { color: 'warning.main', backgroundColor: 'action.hover' }
+                                p: 0.5,
+                                color: 'grey.600',
+                                '&:hover': { backgroundColor: 'grey.100' },
+                                borderRadius: 1
                               }}
-                              onClick={() => onEdit?.(item)}
+                              title="Edit Item"
                             >
-                              <EditTwoToneIcon fontSize="small" />
+                              <EditTwoToneIcon sx={{ fontSize: '1rem' }} />
                             </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Delete Item" arrow>
-                            <IconButton
-                              size="small"
-                              sx={{
-                                color: 'text.secondary',
-                                '&:hover': { color: 'error.main', backgroundColor: 'action.hover' }
-                              }}
-                              onClick={() => handleDeleteClick(item)}
-                            >
-                              <DeleteTwoToneIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
+                          )}
                         </Box>
                       </TableCell>
                     </TableRow>
@@ -375,31 +385,31 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete }) => {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
-                    <Typography variant="h6" color="text.secondary" gutterBottom>
+                  <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                    <Typography variant="body1" color="text.secondary" gutterBottom>
                       No inventory items found
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      Start by adding your first inventory item.
                     </Typography>
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
-        </TableContainer>
-
-        <Box p={2}>
-          <TablePagination
-            component="div"
-            count={items.length}
-            page={page}
-            onPageChange={handlePageChange}
-            rowsPerPage={limit}
-            onRowsPerPageChange={handleLimitChange}
-            rowsPerPageOptions={[5, 10, 25, 50]}
-          />
         </Box>
+
+        {/* Pagination - Match sample pattern if needed */}
+        {filteredItems.length > limit && (
+          <Box p={2}>
+            <TablePagination
+              component="div"
+              count={filteredItems.length}
+              page={page}
+              onPageChange={handlePageChange}
+              rowsPerPage={limit}
+              onRowsPerPageChange={handleLimitChange}
+              rowsPerPageOptions={[5, 10, 25, 50]}
+            />
+          </Box>
+        )}
       </Card>
 
       {/* Delete Confirmation Dialog */}
@@ -437,7 +447,7 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete }) => {
                 </Typography>
               )}
               <Typography variant="body2" color="text.secondary">
-                Category: {itemToDelete.assistance_category} • Type: {itemToDelete.item_type}
+                Category: {itemToDelete.category} • Type: {itemToDelete.item_type}
               </Typography>
             </Box>
           )}
@@ -470,11 +480,16 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete }) => {
 InventoryTable.propTypes = {
   items: PropTypes.array,
   onEdit: PropTypes.func,
-  onDelete: PropTypes.func
+  onDelete: PropTypes.func,
+  onView: PropTypes.func,
+  searchTerm: PropTypes.string,
+  categoryFilter: PropTypes.string
 };
 
 InventoryTable.defaultProps = {
-  items: []
+  items: [],
+  searchTerm: '',
+  categoryFilter: 'all'
 };
 
 export default InventoryTable;

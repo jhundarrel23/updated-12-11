@@ -1,525 +1,467 @@
 /* eslint-disable no-unused-vars */
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
+  Box,
   Typography,
   Button,
+  IconButton,
   Chip,
-  Box,
+  Divider,
   Avatar,
-  LinearProgress,
-  alpha,
-  useTheme,
-  CircularProgress,
-  Divider
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Paper,
+  Collapse,
+  Grid,
+  TextField,
+  InputAdornment,
+  CircularProgress
 } from '@mui/material';
-import { 
-  Users, 
-  UserCircle, 
-  Layers, 
-  Calendar, 
+import {
+  X,
+  User,
   Package,
   CheckCircle,
   Clock,
-  AlertTriangle
+  AlertTriangle,
+  MapPin,
+  ChevronDown,
+  ChevronRight,
+  Search
 } from 'lucide-react';
+import { format } from 'date-fns';
 
-const ProgramDetailsModal = ({ open, onClose, program, loading = false }) => {
-  const theme = useTheme();
+const ProgramDetailsModal = ({ open, onClose, program, loading }) => {
+  const [expandedBeneficiary, setExpandedBeneficiary] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
 
   if (!program) return null;
 
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
     try {
-      return new Date(dateString).toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-      });
+      return format(new Date(dateString), 'MMM dd, yyyy hh:mm a');
     } catch {
       return dateString;
     }
   };
 
-  const getProgressColor = (completionRate) => {
-    if (completionRate >= 80) return theme.palette.success.main;
-    if (completionRate >= 50) return theme.palette.warning.main;
-    return theme.palette.error.main;
+  const getStatusColor = (status) => {
+    const colors = {
+      distributed: 'success',
+      pending: 'warning',
+      unclaimed: 'error',
+      cancelled: 'default'
+    };
+    return colors[status] || 'default';
   };
 
-  const getStatusInfo = (program) => {
-    if (program.status === 'pending') {
-      return { 
-        label: "Upcoming", 
-        color: "info", 
-        icon: <Calendar size={16} />,
-        description: "Scheduled"
-      };
+  const getStatusIcon = (status) => {
+    switch (status) {
+      case 'distributed': return <CheckCircle size={14} />;
+      case 'pending': return <Clock size={14} />;
+      case 'unclaimed': return <AlertTriangle size={14} />;
+      default: return <Clock size={14} />;
     }
-
-    const days = program.daysRemaining;
-    if (days <= 0) {
-      return { label: "Overdue", color: "error", icon: <AlertTriangle size={16} />, description: "Past deadline" };
-    } if (days <= 3) {
-      return { label: "Urgent", color: "error", icon: <AlertTriangle size={16} />, description: "Ending very soon" };
-    } if (days <= 7) {
-      return { label: "Ending Soon", color: "warning", icon: <Clock size={16} />, description: "Less than a week" };
-    } 
-      return { label: "Active", color: "success", icon: <CheckCircle size={16} />, description: "On track" };
-    
   };
 
-  const getDaysRemainingText = (program) => {
-    if (program.status === 'pending') {
-      const startDate = new Date(program.startDate);
-      const today = new Date();
-      const daysUntilStart = Math.ceil((startDate - today) / (1000 * 60 * 60 * 24));
-      
-      if (daysUntilStart <= 0) {
-        return 'Starts today';
-      } if (daysUntilStart === 1) {
-        return 'Starts tomorrow';
-      } 
-        return `Starts in ${daysUntilStart} days`;
-      
-    }
+  // Filter beneficiaries
+  const filteredBeneficiaries = program.beneficiaries?.filter(beneficiary => {
+    const matchesSearch = beneficiary.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         beneficiary.rsbsa_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         beneficiary.barangay?.toLowerCase().includes(searchQuery.toLowerCase());
+    
+    if (statusFilter === 'all') return matchesSearch;
+    
+    const hasStatus = beneficiary.items?.some(item => item.status === statusFilter);
+    return matchesSearch && hasStatus;
+  }) || [];
 
-    const daysRemaining = program.daysRemaining;
-    
-    if (daysRemaining <= 0) {
-      const daysOverdue = Math.abs(Math.round(daysRemaining));
-      return daysOverdue === 1 ? '1 day overdue' : `${daysOverdue} days overdue`;
-    } if (daysRemaining < 1) {
-      const hours = Math.round(daysRemaining * 24);
-      return hours <= 1 ? `${hours} hour` : `${hours} hours`;
-    } if (daysRemaining === 1) {
-      return '1 day';
-    } 
-      return `${Math.round(daysRemaining)} days`;
-    
+  const toggleBeneficiary = (beneficiaryId) => {
+    setExpandedBeneficiary(expandedBeneficiary === beneficiaryId ? null : beneficiaryId);
   };
-
-  const statusInfo = getStatusInfo(program);
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>
-        <Box display="flex" justifyContent="space-between" alignItems="center">
-          <Typography variant="h5" fontWeight={600}>
-            {program.title || 'Program Details'}
-          </Typography>
-          <Chip
-            label={statusInfo.label}
-            color={statusInfo.color}
+    <Dialog 
+      open={open} 
+      onClose={onClose} 
+      maxWidth="lg" 
+      fullWidth
+      PaperProps={{ 
+        sx: { 
+          height: '90vh',
+          borderRadius: 2,
+          boxShadow: '0 8px 32px rgba(0,0,0,0.12)'
+        } 
+      }}
+    >
+      {/* Header */}
+      <DialogTitle sx={{ pb: 2 }}>
+        <Box display="flex" justifyContent="space-between" alignItems="flex-start">
+          <Box>
+            <Typography variant="h5" fontWeight={700}>
+              {program.title}
+            </Typography>
+          </Box>
+          <IconButton 
+            onClick={onClose} 
             size="small"
-            icon={statusInfo.icon}
-          />
-        </Box>
-      </DialogTitle>
-      <DialogContent dividers>
-        {/* Program Timeline */}
-        <Box mb={3}>
-          <Typography variant="h6" fontWeight={600} gutterBottom>
-            Program Timeline
-          </Typography>
-          <Box 
-            sx={{
-              p: 3,
-              bgcolor: alpha(theme.palette.success.main, 0.05),
-              borderRadius: 2,
-              border: `1px solid ${alpha(theme.palette.success.main, 0.1)}`
+            sx={{ 
+              bgcolor: 'grey.100',
+              '&:hover': { bgcolor: 'grey.200' }
             }}
           >
-            <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
-              <Box display="flex" alignItems="center" gap={2}>
-                <Calendar size={20} color={theme.palette.success.main} />
-                <Box>
-                  <Typography variant="body2" color="text.secondary" fontWeight={500}>
-                    Program Duration
-                  </Typography>
-                  <Typography variant="h6" fontWeight={700} color="text.primary">
-                    {formatDate(program.startDate)} - {formatDate(program.endDate)}
-                  </Typography>
-                </Box>
-              </Box>
-              
-              <Box textAlign="right">
-                <Typography variant="body2" color="text.secondary" fontWeight={500}>
-                  {program.status === 'pending' ? 'Starts In' : 'Time Remaining'}
-                </Typography>
-                <Typography 
-                  variant="h6" 
-                  fontWeight={700} 
-                  color={program.status === 'pending' ? theme.palette.info.main : 
-                         program.daysRemaining <= 7 ? theme.palette.warning.main : theme.palette.success.main}
-                >
-                  {getDaysRemainingText(program)}
-                </Typography>
-              </Box>
-            </Box>
-
-            <Box display="flex" alignItems="center" justifyContent="center">
-              <Box 
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 1,
-                  px: 2,
-                  py: 1,
-                  borderRadius: 2,
-                  bgcolor: statusInfo.color === 'success' ? alpha(theme.palette.success.main, 0.1) :
-                            statusInfo.color === 'warning' ? alpha(theme.palette.warning.main, 0.1) :
-                            statusInfo.color === 'info' ? alpha(theme.palette.info.main, 0.1) :
-                            alpha(theme.palette.error.main, 0.1)
-                }}
-              >
-                {statusInfo.icon}
-                <Typography 
-                  variant="body2" 
-                  fontWeight={600}
-                  color={statusInfo.color === 'success' ? theme.palette.success.main :
-                         statusInfo.color === 'warning' ? theme.palette.warning.main :
-                         statusInfo.color === 'info' ? theme.palette.info.main :
-                         theme.palette.error.main}
-                >
-                  {statusInfo.description}
-                </Typography>
-              </Box>
-            </Box>
-          </Box>
+            <X size={20} />
+          </IconButton>
         </Box>
+      </DialogTitle>
 
-        <Divider sx={{ my: 2 }} />
+      <Divider />
 
-        {/* Distribution Summary - Only for ongoing programs */}
-        {program.status === 'ongoing' && (
+      <DialogContent sx={{ p: 3, bgcolor: 'grey.50' }}>
+        {loading ? (
+          <Box display="flex" justifyContent="center" alignItems="center" minHeight="400px">
+            <CircularProgress />
+          </Box>
+        ) : (
           <>
-            <Box mb={3}>
-              <Typography variant="h6" fontWeight={600} gutterBottom>
-                Distribution Summary
-              </Typography>
-              
-              <Box mb={2}>
-                <Typography variant="body2" color="text.secondary" mb={1}>
-                  Items Distribution
-                </Typography>
-                <Box display="flex" alignItems="center" justifyContent="space-between" mb={1}>
-                  <Typography variant="body2">
-                    {program.progress?.distributedItems || 0} of {program.progress?.totalItems || 0} items distributed
-                  </Typography>
-                  <Typography variant="body2" fontWeight={600} color={getProgressColor(program.progress?.completionRate || 0)}>
-                    {Math.round(program.progress?.completionRate || 0)}%
-                  </Typography>
-                </Box>
-                <LinearProgress
-                  variant="determinate"
-                  value={program.progress?.completionRate || 0}
-                  sx={{
-                    height: 8,
-                    borderRadius: 4,
-                    bgcolor: alpha(theme.palette.primary.main, 0.1),
-                    '& .MuiLinearProgress-bar': {
-                      borderRadius: 4,
-                      bgcolor: getProgressColor(program.progress?.completionRate || 0)
+            {/* Search and Filter */}
+            <Paper elevation={0} sx={{ p: 2, mb: 2, borderRadius: 2 }}>
+              <Box display="flex" gap={2} flexWrap="wrap">
+                <TextField
+                  size="small"
+                  placeholder="Search by name, RSBSA, or barangay..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Search size={18} />
+                      </InputAdornment>
+                    )
+                  }}
+                  sx={{ 
+                    flex: 1, 
+                    minWidth: 300,
+                    '& .MuiOutlinedInput-root': {
+                      bgcolor: 'white'
                     }
                   }}
                 />
-                {program.progress?.pendingItems > 0 && (
-                  <Typography variant="caption" color="warning.main" sx={{ mt: 0.5, display: 'block' }}>
-                    {program.progress.pendingItems} items pending distribution
-                  </Typography>
-                )}
-              </Box>
-
-              <Box>
-                <Typography variant="body2" color="text.secondary" mb={1}>
-                  Beneficiaries Progress
-                </Typography>
-                <Box display="flex" alignItems="center" justifyContent="space-between" mb={1}>
-                  <Typography variant="body2">
-                    {program.beneficiaryProgress?.completedBeneficiaries || 0} of {program.beneficiaryProgress?.totalBeneficiaries || 0} beneficiaries completed
-                  </Typography>
-                  <Typography variant="body2" fontWeight={600} color="success.main">
-                    {Math.round(program.beneficiaryProgress?.beneficiaryCompletionRate || 0)}%
-                  </Typography>
-                </Box>
-                <LinearProgress
-                  variant="determinate"
-                  value={program.beneficiaryProgress?.beneficiaryCompletionRate || 0}
-                  sx={{
-                    height: 8,
-                    borderRadius: 4,
-                    bgcolor: alpha(theme.palette.success.main, 0.1),
-                    '& .MuiLinearProgress-bar': {
-                      borderRadius: 4,
-                      bgcolor: theme.palette.success.main
+                <TextField
+                  select
+                  size="small"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  SelectProps={{ native: true }}
+                  sx={{ 
+                    minWidth: 180,
+                    '& .MuiOutlinedInput-root': {
+                      bgcolor: 'white'
                     }
                   }}
-                />
+                >
+                  <option value="all">All Status</option>
+                  <option value="distributed">✓ Distributed</option>
+                  <option value="pending">⏱ Pending</option>
+                  <option value="unclaimed">⚠ Unclaimed</option>
+                </TextField>
               </Box>
-            </Box>
+              <Box mt={1.5}>
+                <Typography variant="caption" color="text.secondary">
+                  Showing {filteredBeneficiaries.length} of {program.beneficiaries?.length || 0} beneficiaries
+                </Typography>
+              </Box>
+            </Paper>
 
-            <Divider sx={{ my: 2 }} />
-          </>
-        )}
-
-        {/* Upcoming Program Notice */}
-        {program.status === 'pending' && (
-          <>
-            <Box 
-              mb={3}
-              sx={{
-                p: 3,
-                bgcolor: alpha(theme.palette.info.main, 0.08),
+            {/* Beneficiaries Table - Single View */}
+            <TableContainer 
+              component={Paper} 
+              elevation={0}
+              sx={{ 
+                maxHeight: 'calc(90vh - 500px)',
                 borderRadius: 2,
-                border: `1px solid ${alpha(theme.palette.info.main, 0.2)}`
+                border: '1px solid',
+                borderColor: 'grey.200'
               }}
             >
-              <Typography variant="h6" fontWeight={600} color="info.main" gutterBottom>
-                Scheduled Program
-              </Typography>
-              <Typography variant="body2" color="text.secondary" paragraph>
-                This program is scheduled to begin on {formatDate(program.startDate)}. Distribution tracking and progress monitoring will become available once the program starts.
-              </Typography>
-              <Box display="flex" gap={2} mt={2}>
-                <Box flex={1}>
-                  <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                    Total Items Planned
-                  </Typography>
-                  <Typography variant="h5" fontWeight={700} color="primary.main">
-                    {program.progress?.totalItems || 0}
-                  </Typography>
-                </Box>
-                <Box flex={1}>
-                  <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                    Total Beneficiaries
-                  </Typography>
-                  <Typography variant="h5" fontWeight={700} color="success.main">
-                    {program.beneficiaryProgress?.totalBeneficiaries || 0}
-                  </Typography>
-                </Box>
-              </Box>
-            </Box>
-
-            <Divider sx={{ my: 2 }} />
-          </>
-        )}
-
-        {/* Creator Information */}
-        {program.creator && (
-          <Box mb={3}>
-            <Typography variant="h6" fontWeight={600} gutterBottom>
-              Program Creator
-            </Typography>
-            <Box display="flex" alignItems="center" gap={2}>
-              <Avatar sx={{ width: 40, height: 40 }}>
-                <UserCircle size={24} />
-              </Avatar>
-              <Box>
-                <Typography variant="body1" fontWeight={500}>
-                  {typeof program.creator === 'string' ? program.creator : program.creator.name || 'Unknown'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {program.creator.role || 'Program Coordinator'}
-                  {program.creator.sector && ` • ${program.creator.sector}`}
-                </Typography>
-              </Box>
-            </Box>
-          </Box>
-        )}
-
-        {/* Sector Information */}
-        {program.sector && (
-          <Box mb={3}>
-            <Typography variant="h6" fontWeight={600} gutterBottom>
-              Sector
-            </Typography>
-            <Chip
-              label={program.sector}
-              color="primary"
-              variant="outlined"
-              icon={<Layers size={16} />}
-            />
-          </Box>
-        )}
-
-        {/* Beneficiaries List */}
-        <Box mb={2}>
-          <Typography variant="h6" fontWeight={600} gutterBottom>
-            Beneficiaries ({program.beneficiaries?.length || program.beneficiaryProgress?.totalBeneficiaries || 0})
-          </Typography>
-          {loading ? (
-            <Box display="flex" alignItems="center" gap={1} py={2}>
-              <CircularProgress size={20} />
-              <Typography variant="body2" color="text.secondary">
-                Loading beneficiaries...
-              </Typography>
-            </Box>
-          ) : program.beneficiaries && program.beneficiaries.length > 0 ? (
-            <Box sx={{ maxHeight: 400, overflow: 'auto' }}>
-              {program.beneficiaries.map((beneficiary, index) => (
-                <Box 
-                  key={beneficiary.id || index} 
-                  sx={{ 
-                    mb: 2, 
-                    p: 2, 
-                    bgcolor: alpha(theme.palette.primary.main, 0.03),
-                    borderRadius: 2,
-                    border: `1px solid ${alpha(theme.palette.primary.main, 0.1)}`
-                  }}
-                >
-                  <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-                    <Box display="flex" alignItems="center" gap={2}>
-                      <Avatar sx={{ width: 40, height: 40, bgcolor: theme.palette.success.main }}>
-                        <Users size={20} />
-                      </Avatar>
-                      <Box>
-                        <Typography variant="h6" fontWeight={700}>
-                          {beneficiary.name || `Beneficiary ${index + 1}`}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          RSBSA: {beneficiary.rsbsa_number || 'Not Available'} • {beneficiary.barangay || 'Barangay TBD'}
-                        </Typography>
-                      </Box>
-                    </Box>
-                    <Chip
-                      label={`${beneficiary.items_count || 0} items`}
-                      size="small"
-                      color={beneficiary.distributed_items > 0 ? 'success' : 'default'}
-                      icon={<Package size={12} />}
+              <Table stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    <TableCell 
+                      width={50} 
+                      sx={{ 
+                        bgcolor: 'grey.100', 
+                        fontWeight: 600,
+                        borderBottom: '2px solid',
+                        borderColor: 'grey.300'
+                      }} 
                     />
-                  </Box>
+                    <TableCell sx={{ bgcolor: 'grey.100', fontWeight: 600, borderBottom: '2px solid', borderColor: 'grey.300' }}>
+                      Beneficiary
+                    </TableCell>
+                    <TableCell sx={{ bgcolor: 'grey.100', fontWeight: 600, borderBottom: '2px solid', borderColor: 'grey.300' }}>
+                      RSBSA Number
+                    </TableCell>
+                    <TableCell sx={{ bgcolor: 'grey.100', fontWeight: 600, borderBottom: '2px solid', borderColor: 'grey.300' }}>
+                      Barangay
+                    </TableCell>
+                    <TableCell align="center" sx={{ bgcolor: 'grey.100', fontWeight: 600, borderBottom: '2px solid', borderColor: 'grey.300' }}>
+                      Progress
+                    </TableCell>
+                    <TableCell align="center" sx={{ bgcolor: 'grey.100', fontWeight: 600, borderBottom: '2px solid', borderColor: 'grey.300' }}>
+                      Status
+                    </TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredBeneficiaries.map((beneficiary) => {
+                    const itemsCount = beneficiary.items_count || 0;
+                    const distributedCount = beneficiary.distributed_items || 0;
+                    const pendingCount = beneficiary.pending_items || 0;
+                    const unclaimedCount = beneficiary.unclaimed_items || 0;
+                    const isExpanded = expandedBeneficiary === beneficiary.id;
 
-                  {program.status === 'ongoing' && (
-                    <Box mb={2}>
-                      <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
-                        <Typography variant="body2" fontWeight={600} color="text.primary">
-                          Items Distribution Progress
-                        </Typography>
-                        <Typography 
-                          variant="body2" 
-                          fontWeight={700}
-                          color={beneficiary.items_count > 0 && beneficiary.distributed_items === beneficiary.items_count ? 'success.main' : 'warning.main'}
-                        >
-                          {(beneficiary.distributed_items || 0)} of {beneficiary.items_count || 0} items distributed
-                        </Typography>
-                      </Box>
-                      
-                      <LinearProgress
-                        variant="determinate"
-                        value={beneficiary.items_count > 0 ? ((beneficiary.distributed_items || 0) / beneficiary.items_count) * 100 : 0}
-                        sx={{
-                          height: 8,
-                          borderRadius: 4,
-                          bgcolor: alpha(theme.palette.success.main, 0.1),
-                          mb: 1,
-                          '& .MuiLinearProgress-bar': {
-                            borderRadius: 4,
-                            bgcolor: theme.palette.success.main
-                          }
-                        }}
-                      />
-
-                      <Box display="flex" gap={1} flexWrap="wrap">
-                        {beneficiary.distributed_items > 0 && (
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <CheckCircle size={12} color={theme.palette.success.main} />
-                            <Typography variant="caption" color="success.main" fontWeight={600}>
-                              {beneficiary.distributed_items} distributed
-                            </Typography>
-                          </Box>
-                        )}
-                        {beneficiary.pending_items > 0 && (
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <Clock size={12} color={theme.palette.warning.main} />
-                            <Typography variant="caption" color="warning.main" fontWeight={600}>
-                              {beneficiary.pending_items} pending
-                            </Typography>
-                          </Box>
-                        )}
-                        {beneficiary.unclaimed_items > 0 && (
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <AlertTriangle size={12} color={theme.palette.error.main} />
-                            <Typography variant="caption" color="error.main" fontWeight={600}>
-                              {beneficiary.unclaimed_items} unclaimed
-                            </Typography>
-                          </Box>
-                        )}
-                      </Box>
-
-                      {(beneficiary.pending_items > 0 || beneficiary.unclaimed_items > 0) && (
-                        <Box 
-                          sx={{
-                            mt: 2,
-                            p: 2,
-                            bgcolor: beneficiary.pending_items > 0 ? alpha(theme.palette.warning.main, 0.1) : alpha(theme.palette.error.main, 0.1),
-                            borderRadius: 1,
-                            border: `1px solid ${beneficiary.pending_items > 0 ? alpha(theme.palette.warning.main, 0.2) : alpha(theme.palette.error.main, 0.2)}`
+                    return (
+                      <React.Fragment key={beneficiary.id}>
+                        {/* Main Row */}
+                        <TableRow 
+                          hover 
+                          onClick={() => toggleBeneficiary(beneficiary.id)}
+                          sx={{ 
+                            cursor: 'pointer',
+                            bgcolor: isExpanded ? 'primary.50' : 'white',
+                            '&:hover': {
+                              bgcolor: isExpanded ? 'primary.100' : 'grey.50'
+                            },
+                            transition: 'all 0.2s'
                           }}
                         >
-                          <Box display="flex" alignItems="center" gap={1}>
-                            {beneficiary.pending_items > 0 ? (
-                              <>
-                                <Clock size={16} color={theme.palette.warning.main} />
-                                <Typography variant="body2" fontWeight={600} color="warning.main">
-                                  Action Required: {beneficiary.pending_items} item(s) pending distribution
-                                </Typography>
-                              </>
-                            ) : (
-                              <>
-                                <AlertTriangle size={16} color={theme.palette.error.main} />
-                                <Typography variant="body2" fontWeight={600} color="error.main">
-                                  Follow Up Needed: {beneficiary.unclaimed_items} item(s) remain unclaimed
-                                </Typography>
-                              </>
-                            )}
-                          </Box>
-                        </Box>
-                      )}
-                    </Box>
-                  )}
+                          <TableCell>
+                            <IconButton 
+                              size="small"
+                              sx={{
+                                transition: 'transform 0.2s',
+                                transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)'
+                              }}
+                            >
+                              <ChevronDown size={18} />
+                            </IconButton>
+                          </TableCell>
+                          <TableCell>
+                            <Box display="flex" alignItems="center" gap={1.5}>
+                              <Avatar 
+                                sx={{ 
+                                  width: 36, 
+                                  height: 36, 
+                                  bgcolor: 'primary.main',
+                                  boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+                                }}
+                              >
+                                <User size={18} />
+                              </Avatar>
+                              <Typography variant="body2" fontWeight={600}>
+                                {beneficiary.name || 'Unknown'}
+                              </Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell>
+                            <Typography variant="body2" fontFamily="monospace" color="text.secondary">
+                              {beneficiary.rsbsa_number || 'N/A'}
+                            </Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Box display="flex" alignItems="center" gap={0.5}>
+                              <MapPin size={14} color="#666" />
+                              <Typography variant="body2">
+                                {beneficiary.barangay || 'N/A'}
+                              </Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell align="center">
+                            <Box display="flex" alignItems="center" justifyContent="center" gap={1}>
+                              <Typography variant="body2" fontWeight={700} color="primary.main">
+                                {distributedCount}
+                              </Typography>
+                              <Typography variant="body2" color="text.secondary">
+                                / {itemsCount}
+                              </Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell align="center">
+                            <Box display="flex" gap={0.5} justifyContent="center">
+                              {distributedCount > 0 && (
+                                <Chip 
+                                  label={`${distributedCount} ✓`} 
+                                  color="success" 
+                                  size="small" 
+                                  sx={{ fontWeight: 600 }}
+                                />
+                              )}
+                              {pendingCount > 0 && (
+                                <Chip 
+                                  label={`${pendingCount} ⏱`} 
+                                  color="warning" 
+                                  size="small"
+                                  sx={{ fontWeight: 600 }}
+                                />
+                              )}
+                              {unclaimedCount > 0 && (
+                                <Chip 
+                                  label={`${unclaimedCount} ⚠`} 
+                                  color="error" 
+                                  size="small"
+                                  sx={{ fontWeight: 600 }}
+                                />
+                              )}
+                            </Box>
+                          </TableCell>
+                        </TableRow>
 
-                  {program.status === 'pending' && (
-                    <Box>
-                      <Typography variant="body2" color="text.secondary">
-                        Assigned {beneficiary.items_count || 0} item(s) for distribution when program starts
-                      </Typography>
-                    </Box>
-                  )}
-                </Box>
-              ))}
-            </Box>
-          ) : (
-            <Box 
-              sx={{ 
-                p: 3, 
-                textAlign: 'center', 
-                bgcolor: alpha(theme.palette.grey[500], 0.05),
-                borderRadius: 1,
-                border: `1px dashed ${alpha(theme.palette.grey[500], 0.2)}`
-              }}
-            >
-              <Users size={32} color={theme.palette.text.secondary} />
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                {program.beneficiaryProgress?.totalBeneficiaries > 0 
-                  ? `This program has ${program.beneficiaryProgress.totalBeneficiaries} beneficiaries, but detailed list is not available.`
-                  : 'No beneficiaries found for this program.'
-                }
-              </Typography>
-            </Box>
-          )}
-        </Box>
+                        {/* Expandable Row - Individual Items */}
+                        <TableRow>
+                          <TableCell 
+                            colSpan={6} 
+                            sx={{ 
+                              p: 0, 
+                              borderBottom: isExpanded ? '1px solid' : 'none',
+                              borderColor: 'grey.200'
+                            }}
+                          >
+                            <Collapse in={isExpanded} timeout="auto">
+                              <Box sx={{ p: 3, bgcolor: 'grey.50' }}>
+                                <Typography variant="subtitle2" fontWeight={600} gutterBottom sx={{ mb: 2 }}>
+                                  📦 Items Received by {beneficiary.name}:
+                                </Typography>
+                                
+                                {beneficiary.items && beneficiary.items.length > 0 ? (
+                                  <Table size="small">
+                                    <TableHead>
+                                      <TableRow>
+                                        <TableCell sx={{ fontWeight: 600, bgcolor: 'white' }}>Item Name</TableCell>
+                                        <TableCell sx={{ fontWeight: 600, bgcolor: 'white' }}>Type</TableCell>
+                                        <TableCell align="center" sx={{ fontWeight: 600, bgcolor: 'white' }}>Quantity</TableCell>
+                                        <TableCell align="center" sx={{ fontWeight: 600, bgcolor: 'white' }}>Status</TableCell>
+                                        <TableCell align="right" sx={{ fontWeight: 600, bgcolor: 'white' }}>Value</TableCell>
+                                      </TableRow>
+                                    </TableHead>
+                                    <TableBody>
+                                      {beneficiary.items.map((item, idx) => (
+                                        <TableRow 
+                                          key={idx}
+                                          sx={{ 
+                                            '&:hover': { bgcolor: 'white' },
+                                            bgcolor: 'grey.50'
+                                          }}
+                                        >
+                                          <TableCell>
+                                            <Box display="flex" alignItems="center" gap={1}>
+                                              <Package size={14} color="#666" />
+                                              <Typography variant="body2" fontWeight={500}>
+                                                {item.name || item.item_name || 'Unknown Item'}
+                                              </Typography>
+                                            </Box>
+                                          </TableCell>
+                                          <TableCell>
+                                            <Chip 
+                                              label={item.type || item.assistance_type || 'N/A'} 
+                                              size="small" 
+                                              variant="outlined"
+                                            />
+                                          </TableCell>
+                                          <TableCell align="center">
+                                            <Typography variant="body2" fontWeight={500}>
+                                              {item.quantity || 0} {item.unit || ''}
+                                            </Typography>
+                                          </TableCell>
+                                          <TableCell align="center">
+                                            <Chip 
+                                              label={item.status || 'pending'} 
+                                              color={getStatusColor(item.status)}
+                                              size="small"
+                                              icon={getStatusIcon(item.status)}
+                                              sx={{ fontWeight: 500 }}
+                                            />
+                                          </TableCell>
+                                          <TableCell align="right">
+                                            <Typography variant="body2" fontWeight={600} color="primary.main">
+                                              ₱{parseFloat(item.value || item.total_value || 0).toFixed(2)}
+                                            </Typography>
+                                          </TableCell>
+                                        </TableRow>
+                                      ))}
+                                    </TableBody>
+                                  </Table>
+                                ) : (
+                                  <Box 
+                                    sx={{ 
+                                      p: 3, 
+                                      textAlign: 'center', 
+                                      bgcolor: 'white', 
+                                      borderRadius: 1,
+                                      border: '1px dashed',
+                                      borderColor: 'grey.300'
+                                    }}
+                                  >
+                                    <Typography color="text.secondary" variant="body2">
+                                      No items found for this beneficiary
+                                    </Typography>
+                                  </Box>
+                                )}
+                              </Box>
+                            </Collapse>
+                          </TableCell>
+                        </TableRow>
+                      </React.Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+
+            {filteredBeneficiaries.length === 0 && (
+              <Box 
+                textAlign="center" 
+                py={8}
+                sx={{
+                  bgcolor: 'white',
+                  borderRadius: 2,
+                  border: '1px dashed',
+                  borderColor: 'grey.300'
+                }}
+              >
+                <Package size={48} color="#ccc" style={{ marginBottom: 16 }} />
+                <Typography variant="h6" color="text.secondary" gutterBottom>
+                  No beneficiaries found
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Try adjusting your search or filter criteria
+                </Typography>
+              </Box>
+            )}
+          </>
+        )}
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} variant="outlined">
+
+      <Divider />
+
+      <DialogActions sx={{ p: 2, bgcolor: 'grey.50' }}>
+        <Button 
+          onClick={onClose} 
+          variant="contained"
+          size="large"
+          sx={{ minWidth: 120 }}
+        >
           Close
-        </Button>
-        <Button onClick={onClose} variant="contained" color="primary">
-          OK
         </Button>
       </DialogActions>
     </Dialog>

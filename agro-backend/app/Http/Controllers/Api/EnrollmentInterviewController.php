@@ -31,7 +31,7 @@ class EnrollmentInterviewController extends Controller
         'reviewer'
     ]);
 
-    if ($user->role === 'coordinator') {
+    if ($user && $user->role === 'coordinator') {
         $query->where(function ($q) use ($user) {
             $q->where(function ($subQ) {
                 // Unassigned pending
@@ -73,7 +73,7 @@ class EnrollmentInterviewController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->role !== 'coordinator') {
+        if (!$user || $user->role !== 'coordinator') {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
@@ -110,7 +110,7 @@ class EnrollmentInterviewController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->role !== 'coordinator') {
+        if (!$user || $user->role !== 'coordinator') {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
@@ -140,7 +140,7 @@ class EnrollmentInterviewController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->role !== 'admin') {
+        if (!$user || $user->role !== 'admin') {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
@@ -179,7 +179,7 @@ class EnrollmentInterviewController extends Controller
 {
     $user = auth()->user();
 
-    if (!in_array($user->role, ['admin', 'coordinator'])) {
+    if (!$user || !in_array($user->role, ['admin', 'coordinator'])) {
         return response()->json(['message' => 'Unauthorized'], 403);
     }
 
@@ -218,7 +218,7 @@ class EnrollmentInterviewController extends Controller
 {
     $user = auth()->user();
 
-    if ($user->role !== 'admin') {
+    if (! $user || $user->role !== 'admin') {
         return response()->json(['message' => 'Unauthorized'], 403);
     }
 
@@ -249,7 +249,7 @@ public function history(Request $request): JsonResponse
 {
     $user = auth()->user();
 
-    if ($user->role !== 'admin') {
+    if (!$user || $user->role !== 'admin') {
         return response()->json(['message' => 'Unauthorized'], 403);
     }
 
@@ -292,7 +292,7 @@ public function history(Request $request): JsonResponse
         try {
             $user = Auth::user();
             
-            if ($user->role !== 'coordinator') {
+            if (!$user || $user->role !== 'coordinator') {
                 return response()->json([
                     'success' => false,
                     'message' => 'Unauthorized. Only coordinators can complete interviews.'

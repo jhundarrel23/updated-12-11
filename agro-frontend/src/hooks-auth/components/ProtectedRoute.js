@@ -1,38 +1,35 @@
 // ProtectedRoute.js
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
 
 const ProtectedRoute = ({ allowedRoles, children }) => {
   const location = useLocation();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
-  // Check localStorage first, fallback to sessionStorage
-  const token = localStorage.getItem('token') || sessionStorage.getItem('token');
-  const userData = localStorage.getItem('user') || sessionStorage.getItem('user');
-  
-  console.log('ProtectedRoute - Debug:', {
-    currentPath: location.pathname,
-    hasToken: !!token,
-    hasUserData: !!userData,
-    allowedRoles
-  });
-  
-  let user = null;
-  try {
-    user = userData ? JSON.parse(userData) : null;
-    console.log('ProtectedRoute - Parsed user:', user);
-  } catch (error) {
-    console.error('Error parsing user data in ProtectedRoute:', error);
-    // Clear corrupted data
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    localStorage.removeItem('userRole');
-    sessionStorage.removeItem('token');
-    sessionStorage.removeItem('user');
-    sessionStorage.removeItem('userRole');
+  // Show loading state while auth is being checked
+  if (isLoading) {
+    return (
+      <div style={{ 
+        display: 'flex', 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        height: '100vh' 
+      }}>
+        {/* Loading spinner */}
+      </div>
+    );
   }
 
+  console.log('ProtectedRoute - Debug:', {
+    currentPath: location.pathname,
+    isAuthenticated,
+    userRole: user?.role,
+    allowedRoles
+  });
+
   // Not logged in - redirect to appropriate login page
-  if (!token || !user?.role) {
+  if (!isAuthenticated || !user?.role) {
     console.log('ProtectedRoute - No auth, redirecting to login');
     
     // Determine login page based on current URL path

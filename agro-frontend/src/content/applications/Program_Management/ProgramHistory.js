@@ -112,7 +112,7 @@ const StatusChip = ({ status }) => {
   );
 };
 
-// Details Modal Component
+// Details Modal Component - FIXED VERSION
 const ProgramDetailsModal = ({ open, onClose, program }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [beneficiaryPage, setBeneficiaryPage] = useState(0);
@@ -120,15 +120,26 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
 
   if (!program) return null;
 
+  // FIX: Normalize beneficiaries data structure
+  const beneficiariesData = program.beneficiaries || program.program_beneficiaries || [];
+  
+  console.log('Program data:', program);
+  console.log('Beneficiaries data:', beneficiariesData);
+
   // Filter and paginate beneficiaries
-  const filteredBeneficiaries = program.beneficiaries?.filter(beneficiary => {
-    const fullName = `${beneficiary.beneficiary.user.fname} ${beneficiary.beneficiary.user.lname}`.toLowerCase();
-    const rsbsa = beneficiary.beneficiary.system_generated_rsbsa_number?.toLowerCase() || '';
-    const barangay = beneficiary.beneficiary.barangay?.toLowerCase() || '';
+  const filteredBeneficiaries = beneficiariesData.filter(beneficiary => {
+    const beneficiaryUser = beneficiary.beneficiary?.user || beneficiary.user;
+    const beneficiaryData = beneficiary.beneficiary || beneficiary;
+    
+    if (!beneficiaryUser) return false;
+    
+    const fullName = `${beneficiaryUser.fname || ''} ${beneficiaryUser.lname || ''}`.toLowerCase();
+    const rsbsa = beneficiaryData.system_generated_rsbsa_number?.toLowerCase() || '';
+    const barangay = beneficiaryData.barangay?.toLowerCase() || '';
     const searchLower = searchTerm.toLowerCase();
     
     return fullName.includes(searchLower) || rsbsa.includes(searchLower) || barangay.includes(searchLower);
-  }) || [];
+  });
 
   const paginatedBeneficiaries = filteredBeneficiaries.slice(
     beneficiaryPage * beneficiaryRowsPerPage, 
@@ -172,7 +183,6 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
       </DialogTitle>
       
       <DialogContent sx={{ px: 3, py: 3 }}>
-        {/* Program Information Card */}
         <Paper 
           elevation={0} 
           sx={{ 
@@ -212,7 +222,7 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
                   Duration
                 </Typography>
                 <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  {program.start_date} to {program.end_date}
+                  {formatDate(program.start_date)} to {formatDate(program.end_date)}
                 </Typography>
               </Box>
             </Grid>
@@ -248,7 +258,6 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
           </Grid>
         </Paper>
 
-        {/* People Involved Card */}
         <Paper 
           elevation={0} 
           sx={{ 
@@ -309,7 +318,6 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
           </Grid>
         </Paper>
 
-        {/* Beneficiaries Section */}
         <Paper 
           elevation={0} 
           sx={{ 
@@ -318,14 +326,13 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
             overflow: 'hidden'
           }}
         >
-          {/* Header */}
           <Box sx={{ p: 3, borderBottom: '1px solid #E5E7EB', backgroundColor: '#F9FAFB' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
               <Typography variant="h6" sx={{ color: '#1F2937', fontWeight: 600 }}>
                 👨‍🌾 Program Beneficiaries
               </Typography>
               <Chip 
-                label={`${program.beneficiaries?.length || 0} Total`}
+                label={`${beneficiariesData.length} Total`}
                 size="small"
                 sx={{ 
                   backgroundColor: '#EBF8FF', 
@@ -335,7 +342,6 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
               />
             </Box>
 
-            {/* Search Bar */}
             <TextField
               fullWidth
               placeholder="Search beneficiaries by name, RSBSA, or barangay..."
@@ -360,11 +366,10 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
               }}
             />
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-              Showing {filteredBeneficiaries.length} of {program.beneficiaries?.length || 0} beneficiaries
+              Showing {filteredBeneficiaries.length} of {beneficiariesData.length} beneficiaries
             </Typography>
           </Box>
 
-          {/* Table */}
           <TableContainer sx={{ maxHeight: 400 }}>
             <Table size="small" stickyHeader>
               <TableHead>
@@ -398,15 +403,19 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
                   </TableRow>
                 ) : (
                   paginatedBeneficiaries.map((beneficiary, index) => {
-                    const totalValue = beneficiary.items?.reduce((sum, item) => {
+                    const beneficiaryUser = beneficiary.beneficiary?.user || beneficiary.user;
+                    const beneficiaryData = beneficiary.beneficiary || beneficiary;
+                    const items = beneficiary.items || beneficiary.distributed_items || [];
+                    
+                    const totalValue = items.reduce((sum, item) => {
                       return sum + (parseFloat(item.total_value) || 0);
-                    }, 0) || 0;
+                    }, 0);
 
                     return (
                       <TableRow key={index} sx={styles.bodyRow}>
                         <TableCell sx={styles.bodyCell}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {beneficiary.beneficiary.user.fname} {beneficiary.beneficiary.user.lname}
+                            {beneficiaryUser ? `${beneficiaryUser.fname || ''} ${beneficiaryUser.lname || ''}` : 'N/A'}
                           </Typography>
                         </TableCell>
 
@@ -419,22 +428,22 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
                             borderRadius: 1,
                             fontSize: '0.75rem'
                           }}>
-                            {beneficiary.beneficiary.system_generated_rsbsa_number}
+                            {beneficiaryData.system_generated_rsbsa_number || 'N/A'}
                           </Typography>
                         </TableCell>
 
                         <TableCell sx={styles.bodyCell}>
                           <Typography variant="body2">
-                            {beneficiary.beneficiary.barangay}
+                            {beneficiaryData.barangay || 'N/A'}
                           </Typography>
                         </TableCell>
 
                         <TableCell sx={styles.bodyCell}>
                           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                            {beneficiary.items?.slice(0, 3).map((item, itemIndex) => (
+                            {items.slice(0, 3).map((item, itemIndex) => (
                               <Chip
                                 key={itemIndex}
-                                label={`${item.item_name} (${item.quantity})`}
+                                label={`${item.item_name || 'Unknown'} (${item.quantity || 0})`}
                                 size="small"
                                 variant="outlined"
                                 sx={{
@@ -444,9 +453,9 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
                                 }}
                               />
                             ))}
-                            {beneficiary.items?.length > 3 && (
+                            {items.length > 3 && (
                               <Chip
-                                label={`+${beneficiary.items.length - 3} more`}
+                                label={`+${items.length - 3} more`}
                                 size="small"
                                 sx={{
                                   fontSize: '0.7rem',
@@ -455,6 +464,11 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
                                   '& .MuiChip-label': { px: 1 }
                                 }}
                               />
+                            )}
+                            {items.length === 0 && (
+                              <Typography variant="caption" color="text.secondary">
+                                No items distributed
+                              </Typography>
                             )}
                           </Box>
                         </TableCell>
@@ -475,7 +489,6 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
             </Table>
           </TableContainer>
 
-          {/* Pagination */}
           <Box sx={{ ...styles.pagination, px: 2 }}>
             <TablePagination
               component="div"
@@ -527,8 +540,7 @@ function ProgramHistory() {
       setError(null);
       try {
         const res = await axiosInstance.get('/api/subsidy-programs/history');
-        // Laravel paginated response structure
-        setHistoryData(res.data.data || []); // Get the data array from pagination
+        setHistoryData(res.data.data || []);
       } catch (err) {
         console.error('Error fetching program history:', err);
         setError(err.response?.data?.message || 'Failed to load program history');
@@ -540,7 +552,6 @@ function ProgramHistory() {
     fetchData();
   }, []);
 
-  // Handle view details
   const handleViewDetails = async (programId) => {
     try {
       const res = await axiosInstance.get(`/api/subsidy-programs/${programId}`);
@@ -552,7 +563,6 @@ function ProgramHistory() {
     }
   };
 
-  // Filter programs based on search term
   const filteredHistory = useMemo(() => {
     if (!historyData) return [];
     if (!searchTerm) return historyData;
@@ -574,7 +584,6 @@ function ProgramHistory() {
     });
   }, [historyData, searchTerm]);
 
-  // Paginate history (client-side pagination for now)
   const paginatedHistory = useMemo(() => {
     return filteredHistory.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
   }, [filteredHistory, page, rowsPerPage]);
@@ -587,7 +596,7 @@ function ProgramHistory() {
 
   const handleSearchChange = (event) => {
     setSearchTerm(event.target.value);
-    setPage(0); // Reset to first page when searching
+    setPage(0);
   };
 
   if (loading) {
@@ -633,7 +642,6 @@ function ProgramHistory() {
       </PageTitleWrapper>
 
       <Container maxWidth="xl">
-        {/* Search Bar */}
         <Box sx={{ mb: 3 }}>
           <TextField
             fullWidth
@@ -691,7 +699,6 @@ function ProgramHistory() {
                 ) : (
                   paginatedHistory.map((row, idx) => (
                     <TableRow key={row.id || idx} sx={styles.bodyRow}>
-                      {/* Program Title */}
                       <TableCell sx={styles.bodyCell}>
                         <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                           {row.title}
@@ -701,21 +708,18 @@ function ProgramHistory() {
                         </Typography>
                         <br />
                         <Typography variant="caption" color="text.secondary">
-                          {row.start_date} - {row.end_date}
+                          {formatDate(row.start_date)} - {formatDate(row.end_date)}
                         </Typography>
                       </TableCell>
 
-                      {/* Program Status */}
                       <TableCell sx={styles.bodyCell}>
                         <StatusChip status={row.status} />
                       </TableCell>
 
-                      {/* Approval Status */}
                       <TableCell sx={styles.bodyCell}>
                         <StatusChip status={row.approval_status} />
                       </TableCell>
 
-                      {/* Created By */}
                       <TableCell sx={styles.bodyCell}>
                         <Typography variant="body2" sx={{ fontWeight: 500 }}>
                           {row.creator ? `${row.creator.fname} ${row.creator.lname}` : 'N/A'}
@@ -727,7 +731,6 @@ function ProgramHistory() {
                         )}
                       </TableCell>
 
-                      {/* Approved By */}
                       <TableCell sx={styles.bodyCell}>
                         <Typography variant="body2" sx={{ fontWeight: 500 }}>
                           {row.approver ? `${row.approver.fname} ${row.approver.lname}` : 'N/A'}
@@ -739,14 +742,12 @@ function ProgramHistory() {
                         )}
                       </TableCell>
 
-                      {/* Approved At */}
                       <TableCell sx={styles.bodyCell}>
                         <Typography variant="body2">
                           {formatDate(row.approved_at)}
                         </Typography>
                       </TableCell>
 
-                      {/* Beneficiaries Count */}
                       <TableCell sx={styles.bodyCell}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -758,7 +759,6 @@ function ProgramHistory() {
                         </Box>
                       </TableCell>
 
-                      {/* Actions */}
                       <TableCell sx={styles.bodyCell}>
                         <Button
                           size="small"
@@ -787,7 +787,6 @@ function ProgramHistory() {
             </Table>
           </TableContainer>
 
-          {/* Pagination */}
           <Box sx={styles.pagination}>
             <TablePagination
               component="div"
@@ -802,7 +801,6 @@ function ProgramHistory() {
         </Paper>
       </Container>
 
-      {/* Details Modal */}
       <ProgramDetailsModal 
         open={detailsModalOpen}
         onClose={() => setDetailsModalOpen(false)}

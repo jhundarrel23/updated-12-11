@@ -8,7 +8,27 @@ const useFarmInformation = (userId) => {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchFarmInformation = useCallback(async (showLoading = true) => {
-    if (!userId) {
+    // Resolve effective user id
+    let effectiveUserId = userId;
+    if (!effectiveUserId) {
+      try {
+        const storedUserRaw = localStorage.getItem('user') || sessionStorage.getItem('user');
+        if (storedUserRaw) {
+          const storedUser = JSON.parse(storedUserRaw);
+          effectiveUserId = storedUser?.id || storedUser?.user_id || effectiveUserId;
+        }
+      } catch (e) { /* ignore parse errors */ }
+    }
+    if (!effectiveUserId) {
+      try {
+        const rsbsaFormRaw = localStorage.getItem('rsbsa_form_data') || sessionStorage.getItem('rsbsa_form_data');
+        if (rsbsaFormRaw) {
+          const rsbsaForm = JSON.parse(rsbsaFormRaw);
+          effectiveUserId = rsbsaForm?.beneficiaryDetails?.user_id || effectiveUserId;
+        }
+      } catch (e) { /* ignore parse errors */ }
+    }
+    if (!effectiveUserId) {
       setError('User ID is required');
       console.warn(' No userId provided to useFarmInformation hook');
       return;
@@ -18,16 +38,16 @@ const useFarmInformation = (userId) => {
       if (showLoading) setLoading(true);
       setError('');
 
-      console.log(`📡 Fetching farm information for userId: ${userId}...`);
+      console.log(`📡 Fetching farm information for userId: ${effectiveUserId}...`);
 
-      const response = await axiosInstance.get(`/api/rsbsa/farm-parcels/user/${userId}`);
+      const response = await axiosInstance.get(`/api/rsbsa/farm-parcels/user/${effectiveUserId}`);
 
       console.log('✅ Raw API response:', response.data);
 
       if (response.data?.success) {
         const fetchedData = response.data.data || [];
         console.log(' Farm parcels fetched:', fetchedData);
-        setFarmParcels(fetchedData);
+        setFarmParcels(Array.isArray(fetchedData) ? fetchedData : []);
       } else {
         const msg = response.data?.message || 'Failed to fetch farm information';
         console.error(' API returned error:', msg);
@@ -55,15 +75,9 @@ const useFarmInformation = (userId) => {
 
 
   useEffect(() => {
-    if (userId) {
-      console.log('👤 userId changed or mounted, fetching data...');
-      fetchFarmInformation();
-    } else {
-      console.log('⚠️ No userId, clearing farm parcels');
-      setFarmParcels([]);
-      setError('');
-    }
-  }, [userId, fetchFarmInformation]);
+    // Always try to fetch; the hook resolves user id internally
+    fetchFarmInformation();
+  }, [fetchFarmInformation]);
 
 
   const totalArea = farmParcels.reduce((sum, parcel) => 

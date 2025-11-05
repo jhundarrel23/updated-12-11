@@ -1,108 +1,44 @@
 /* eslint-disable camelcase */
 /* eslint-disable no-unused-vars */
 import PropTypes from 'prop-types';
-import {
-  Box,
-  Typography,
-  Paper,
-  Grid,
-  Divider,
-  Stack,
-  alpha,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TableContainer
-} from '@mui/material';
-import {
-  Calendar,
-  User,
-  MapPin,
-  FileText,
-  CheckCircle,
-  BarChart3,
-  Users,
-  DollarSign,
-  AlertCircle,
-  Award
-} from 'lucide-react';
-import PrintHeader from './PrintHeader';
-import './professional-print-styles.css';
 
-const ProgramSummaryReport = ({ program, summaryData, formatCurrency, formatDate, beneficiaries = [] }) => {
-  // Nature Theme Colors
-  const forestGreen = '#2d5016';
-  const leafGreen = '#4a7c59';
-  const skyBlue = '#5b9aa0';
-  const mintGreen = '#a8d5ba';
-
+const ProgramSummaryReport = ({ program, summaryData, formatCurrency, formatDate, beneficiaries = [], daLogoUrl, maoLogoUrl }) => {
   if (!program || !summaryData) return null;
 
-  // Helper functions for beneficiary data
   const getBeneficiaryName = (beneficiary) => {
-    // Try nested beneficiary.beneficiary.user first
     if (beneficiary.beneficiary?.user) {
       const { fname, mname, lname, extension_name } = beneficiary.beneficiary.user;
       if (fname || lname) {
         return `${fname || ''} ${mname ? mname + ' ' : ''}${lname || ''} ${extension_name || ''}`.trim();
       }
     }
-
-    // Try direct user access
-    if (beneficiary.user) {
-      const { fname, mname, lname, extension_name } = beneficiary.user;
-      if (fname || lname) {
-        return `${fname || ''} ${mname ? mname + ' ' : ''}${lname || ''} ${extension_name || ''}`.trim();
-      }
+    if (beneficiary.user?.fname || beneficiary.user?.lname) {
+      const { fname, mname, lname } = beneficiary.user;
+      return `${fname || ''} ${mname ? mname + ' ' : ''}${lname || ''}`.trim();
     }
-
-    // Try direct name fields
     if (beneficiary.full_name) return beneficiary.full_name;
     if (beneficiary.name) return beneficiary.name;
-    if (beneficiary.beneficiary_name) return beneficiary.beneficiary_name;
     
-    // Try firstName/lastName format with all possible field names
     const firstName = beneficiary.firstName || beneficiary.fname;
     const middleName = beneficiary.middleName || beneficiary.mname;
     const lastName = beneficiary.lastName || beneficiary.lname;
-    const extensionName = beneficiary.extension_name;
     
-    if (firstName || middleName || lastName) {
-      return [firstName, middleName, lastName, extensionName].filter(Boolean).join(' ');
-    }
-
-    return 'Unknown Beneficiary';
+    return [firstName, middleName, lastName].filter(Boolean).join(' ') || 'Unknown';
   };
 
-  // IMPROVED: Enhanced RSBSA number extraction with comprehensive fallbacks
   const getRSBSANumber = (beneficiary) => {
-    // Try all possible RSBSA number locations with priority order
-    const rsbsaNumber = beneficiary.beneficiary?.system_generated_rsbsa_number ||
-                       beneficiary.beneficiary?.manual_rsbsa_number ||
-                       beneficiary.beneficiary?.rsbsa_number ||
-                       beneficiary.rsbsa_number ||
-                       beneficiary.rsbsaNumber ||
-                       beneficiary.systemGeneratedRsbaNumber ||
-                       beneficiary.systemGeneratedRsbsaNumber ||
-                       beneficiary.manual_rsbsa_number ||
-                       beneficiary.system_generated_rsbsa_number;
-    
-    return rsbsaNumber || 'Not Available';
+    return beneficiary.beneficiary?.system_generated_rsbsa_number ||
+           beneficiary.beneficiary?.manual_rsbsa_number ||
+           beneficiary.beneficiary?.rsbsa_number ||
+           beneficiary.rsbsa_number ||
+           beneficiary.rsbsaNumber ||
+           'N/A';
   };
 
   const getBeneficiaryAddress = (beneficiary) => {
-    // Try nested beneficiary address first
-    if (beneficiary.beneficiary?.barangay) {
-      return beneficiary.beneficiary.barangay;
-    }
-    
-    // Try various address field combinations
-    return beneficiary.address || 
-           beneficiary.streetPurokBarangay ||
+    return beneficiary.beneficiary?.barangay ||
+           beneficiary.address ||
            beneficiary.barangay ||
-           beneficiary.municipality ||
            'N/A';
   };
 
@@ -110,703 +46,477 @@ const ProgramSummaryReport = ({ program, summaryData, formatCurrency, formatDate
     try {
       const start = new Date(summaryData.startDate);
       const end = new Date(summaryData.endDate);
-      const diffTime = Math.abs(end - start);
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      return `${diffDays} days`;
-    } catch (error) {
+      const days = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+      return days === 1 ? '1 day' : `${days} days`;
+    } catch {
       return 'N/A';
     }
   };
 
-  const calculateUnclaimedRate = () => {
-    if (summaryData.totalItems > 0) {
-      return ((summaryData.pendingItems / summaryData.totalItems) * 100).toFixed(1);
-    }
-    return '0';
-  };
-
-  const calculateAvgItemsPerBeneficiary = () => {
-    if (summaryData.totalBeneficiaries > 0) {
-      return (summaryData.totalItems / summaryData.totalBeneficiaries).toFixed(1);
-    }
-    return '0';
-  };
-
-  // Enhanced status determination
-  const getItemStatus = (item) => {
-    if (item.status === 'distributed') return 'distributed';
-    if (item.status === 'unclaimed') return 'unclaimed';
-    if (item.status === 'pending') return 'pending';
-    // Fallback logic
-    return 'pending';
-  };
-
   const getStatusLabel = (status) => {
-    switch (status) {
+    switch(status) {
       case 'distributed': return 'Distributed';
       case 'unclaimed': return 'Unclaimed';
-      case 'pending': return 'Pending';
-      default: return 'Unknown';
+      default: return 'Pending';
     }
   };
 
   return (
-    <div className="print-content">
-      <PrintHeader 
-        title="PROGRAM COMPLETION SUMMARY REPORT"
-        subtitle="Agricultural Subsidy Management System"
-        documentType="Program Completion Report"
-        generatedDate={summaryData.completedDate}
-        programTitle={summaryData.programTitle}
-        department="Municipal Agriculture Office - Opol"
-      />
-
-      <div className="print-content">
-        {/* Program Overview Section */}
-        <div className="print-section">
-          <h2>Program Overview</h2>
-          
-          <div className="print-grid print-grid-4">
-            <div className="print-stat-card">
-              <span className="print-stat-number">{formatDate(summaryData.startDate)}</span>
-              <span className="print-stat-label">Start Date</span>
-            </div>
-            <div className="print-stat-card">
-              <span className="print-stat-number">{formatDate(summaryData.endDate)}</span>
-              <span className="print-stat-label">End Date</span>
-            </div>
-            <div className="print-stat-card">
-              <span className="print-stat-number">{calculateDuration()}</span>
-              <span className="print-stat-label">Duration</span>
-            </div>
-            <div className="print-stat-card">
-              <span className="print-stat-number" style={{ color: '#2d5016', fontWeight: 'bold' }}>COMPLETED</span>
-              <span className="print-stat-label">Status</span>
-            </div>
-          </div>
-
-          {summaryData.description && (
-            <div className="mb-15">
-              <h3>Program Description</h3>
-              <div style={{ 
-                padding: '12pt', 
-                backgroundColor: '#f8fdf9', 
-                border: '2pt solid #2d5016',
-                borderRadius: '6pt',
-                marginTop: '10pt',
-                lineHeight: '1.4'
-              }}>
-                {summaryData.description}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Key Performance Indicators */}
-        <div className="print-section">
-          <h2>Key Performance Indicators</h2>
-          
-          <div className="print-grid print-grid-4">
-            <div className="print-stat-card" style={{ borderLeft: '4pt solid #2d5016' }}>
-              <span className="print-stat-number">
-                {summaryData.distributedItems}/{summaryData.totalItems}
-              </span>
-              <span className="print-stat-label">Items Distributed</span>
-              <div style={{ 
-                marginTop: '6pt', 
-                fontSize: '11pt', 
-                color: '#2d5016', 
-                fontWeight: 'bold' 
-              }}>
-                {summaryData.distributionRate}% Success Rate
-              </div>
-            </div>
-            <div className="print-stat-card" style={{ borderLeft: '4pt solid #5b9aa0' }}>
-              <span className="print-stat-number">
-                {summaryData.servedBeneficiaries}/{summaryData.totalBeneficiaries}
-              </span>
-              <span className="print-stat-label">Beneficiaries Served</span>
-              <div style={{ 
-                marginTop: '6pt', 
-                fontSize: '11pt', 
-                color: '#5b9aa0', 
-                fontWeight: 'bold' 
-              }}>
-                {summaryData.beneficiaryRate}% Coverage
-              </div>
-            </div>
-            <div className="print-stat-card" style={{ borderLeft: '4pt solid #ff9800' }}>
-              <span className="print-stat-number">{summaryData.pendingItems}</span>
-              <span className="print-stat-label">Undistributed Items</span>
-              <div style={{ 
-                marginTop: '6pt', 
-                fontSize: '11pt', 
-                color: '#ff9800', 
-                fontWeight: 'bold' 
-              }}>
-                {calculateUnclaimedRate()}% Unclaimed
-              </div>
-            </div>
-            <div className="print-stat-card" style={{ borderLeft: '4pt solid #4a7c59' }}>
-              <span className="print-stat-number currency">
-                {formatCurrency(summaryData.totalValue)}
-              </span>
-              <span className="print-stat-label">Total Program Value</span>
-              <div style={{ 
-                marginTop: '6pt', 
-                fontSize: '10pt', 
-                color: '#666', 
-                fontWeight: 'normal' 
-              }}>
-                Avg: {formatCurrency(summaryData.totalValue / Math.max(summaryData.totalBeneficiaries, 1))} per beneficiary
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Detailed Beneficiary List */}
-        {beneficiaries.length > 0 && (
-          <div className="print-section">
-            <h2>Complete Beneficiary Distribution List</h2>
-            <div style={{
-              padding: '10pt',
-              backgroundColor: '#f0f8ff',
-              border: '1pt solid #5b9aa0',
-              borderRadius: '4pt',
-              marginBottom: '15pt'
+    <div style={{
+      fontFamily: "'Times New Roman', Times, serif",
+      backgroundColor: 'white',
+      width: '8.5in',
+      margin: '0 auto',
+      padding: '1in',
+      boxSizing: 'border-box',
+      fontSize: '12pt',
+      lineHeight: '1.5',
+      color: '#000000'
+    }}>
+      
+      {/* HEADER SECTION - Logos and Title on Same Line */}
+      <table style={{ 
+        width: '100%', 
+        marginBottom: '0.3in',
+        borderBottom: '2pt solid #000000',
+        paddingBottom: '12pt'
+      }}>
+        <tbody>
+          <tr>
+            {/* LEFT LOGO */}
+            <td style={{ 
+              width: '100px', 
+              verticalAlign: 'middle',
+              textAlign: 'center'
             }}>
-              <strong style={{ color: '#2d5016' }}>
-                Comprehensive list of all beneficiaries and their item distribution status
-              </strong>
-            </div>
+              <img 
+                src="/static/images/logo/logo.png" 
+                alt="DA Logo" 
+                style={{ width: '80px', height: '80px', objectFit: 'contain' }} 
+              />
+            </td>
             
-            <table className="print-table">
-              <thead>
-                <tr>
-                  <th style={{ width: '3%' }}>#</th>
-                  <th style={{ width: '22%' }}>Beneficiary Name</th>
-                  <th style={{ width: '15%' }}>RSBSA Number</th>
-                  <th style={{ width: '12%' }}>Barangay</th>
-                  <th style={{ width: '18%' }}>Item Name</th>
-                  <th className="text-center" style={{ width: '8%' }}>Qty</th>
-                  <th className="text-right" style={{ width: '10%' }}>Unit Value</th>
-                  <th className="text-right" style={{ width: '10%' }}>Total Value</th>
-                  <th className="text-center" style={{ width: '8%' }}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {beneficiaries.map((beneficiary, beneficiaryIndex) => {
-                  const items = beneficiary.items || [];
-                  
-                  // Skip beneficiaries with no items
-                  if (items.length === 0) return null;
-                  
-                  return items.map((item, itemIndex) => (
-                    <tr key={`${beneficiaryIndex}-${itemIndex}`} style={{
-                      backgroundColor: itemIndex === 0 ? '#f8fdf9' : 'transparent'
-                    }}>
-                      <td className="text-center" style={{ 
-                        fontWeight: itemIndex === 0 ? 'bold' : 'normal',
-                        color: itemIndex === 0 ? '#2d5016' : '#666'
-                      }}>
-                        {itemIndex === 0 ? beneficiaryIndex + 1 : ''}
-                      </td>
-                      <td style={{ 
-                        fontWeight: itemIndex === 0 ? 'bold' : 'normal',
-                        color: itemIndex === 0 ? '#2d5016' : 'inherit'
-                      }}>
-                        {itemIndex === 0 ? getBeneficiaryName(beneficiary) : ''}
-                      </td>
-                      <td style={{ 
-                        color: itemIndex === 0 ? '#2d5016' : 'transparent',
-                        fontFamily: 'monospace',
-                        fontSize: '9pt',
-                        fontWeight: itemIndex === 0 ? 'bold' : 'normal'
-                      }}>
-                        {itemIndex === 0 ? getRSBSANumber(beneficiary) : ''}
-                      </td>
-                      <td style={{ 
-                        color: itemIndex === 0 ? '#666' : 'transparent',
-                        fontSize: '9pt'
-                      }}>
-                        {itemIndex === 0 ? getBeneficiaryAddress(beneficiary) : ''}
-                      </td>
-                      <td style={{ fontSize: '9pt' }}>{item.item_name || 'N/A'}</td>
-                      <td className="text-center" style={{ fontWeight: 'bold', fontSize: '9pt' }}>
-                        {item.quantity || 0} {item.unit || ''}
-                      </td>
-                      <td className="text-right currency" style={{ fontSize: '9pt' }}>
-                        {formatCurrency(item.unit_value || 0)}
-                      </td>
-                      <td className="text-right currency" style={{ fontWeight: 'bold', fontSize: '9pt' }}>
-                        {formatCurrency(item.total_value || 0)}
-                      </td>
-                      <td className="text-center">
-                        <span className={`print-status ${getItemStatus(item)}`}>
-                          {getStatusLabel(getItemStatus(item))}
-                        </span>
-                      </td>
-                    </tr>
-                  ));
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* Distribution Summary */}
-        <div className="print-section">
-          <h2>Distribution Summary Analysis</h2>
-          
-          <div className="print-grid print-grid-2">
-            <div style={{ 
-              padding: '15pt', 
-              border: '2pt solid #2d5016', 
-              backgroundColor: '#f8fdf9',
-              borderRadius: '6pt'
+            {/* CENTER - TITLE AND SUBTITLE */}
+            <td style={{ 
+              verticalAlign: 'middle',
+              textAlign: 'center',
+              padding: '0 20px'
             }}>
-              <h3 style={{ color: '#2d5016', marginBottom: '12pt', marginTop: 0 }}>
-                📊 Distribution Breakdown
-              </h3>
-              <div style={{ 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                marginBottom: '10pt',
-                padding: '8pt 0',
-                borderBottom: '1pt solid #e0e0e0'
+              <div style={{
+                fontSize: '16pt',
+                fontWeight: 'bold',
+                textTransform: 'uppercase',
+                marginBottom: '8pt',
+                letterSpacing: '0.5pt'
               }}>
-                <span style={{ fontWeight: '500' }}>Items Successfully Distributed:</span>
-                <span style={{ fontWeight: 'bold', color: '#2d5016', fontSize: '11pt' }}>
-                  {summaryData.distributedItems} ({summaryData.distributionRate}%)
-                </span>
+                PROGRAM COMPLETION SUMMARY REPORT
               </div>
-              <div style={{ 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                marginBottom: '10pt',
-                padding: '8pt 0',
-                borderBottom: '1pt solid #e0e0e0'
-              }}>
-                <span style={{ fontWeight: '500' }}>Items Remaining Unclaimed:</span>
-                <span style={{ fontWeight: 'bold', color: '#ff9800', fontSize: '11pt' }}>
-                  {summaryData.pendingItems} ({calculateUnclaimedRate()}%)
-                </span>
+              <div style={{ fontSize: '11pt', marginBottom: '4pt' }}>
+                Agricultural Subsidy Management System
               </div>
-              <div style={{ 
-                display: 'flex', 
-                justifyContent: 'space-between',
-                padding: '8pt 0',
-                backgroundColor: '#e8f5e9',
-                marginLeft: '-15pt',
-                marginRight: '-15pt',
-                paddingLeft: '15pt',
-                paddingRight: '15pt',
-                borderRadius: '4pt'
-              }}>
-                <span style={{ fontWeight: 'bold' }}>Total Program Items:</span>
-                <span style={{ fontWeight: 'bold', fontSize: '12pt' }}>{summaryData.totalItems}</span>
+              <div style={{ fontSize: '11pt' }}>
+                Municipal Agriculture Office - Opol
               </div>
-            </div>
+            </td>
             
-            <div style={{ 
-              padding: '15pt', 
-              border: '2pt solid #5b9aa0', 
-              backgroundColor: '#f0f8ff',
-              borderRadius: '6pt'
+            {/* RIGHT LOGO */}
+            <td style={{ 
+              width: '100px', 
+              verticalAlign: 'middle',
+              textAlign: 'center'
             }}>
-              <h3 style={{ color: '#5b9aa0', marginBottom: '12pt', marginTop: 0 }}>
-                👥 Beneficiary Statistics
-              </h3>
-              <div style={{ 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                marginBottom: '10pt',
-                padding: '8pt 0',
-                borderBottom: '1pt solid #e0e0e0'
-              }}>
-                <span style={{ fontWeight: '500' }}>Beneficiaries Successfully Served:</span>
-                <span style={{ fontWeight: 'bold', color: '#5b9aa0', fontSize: '11pt' }}>
-                  {summaryData.servedBeneficiaries} ({summaryData.beneficiaryRate}%)
-                </span>
-              </div>
-              <div style={{ 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                marginBottom: '10pt',
-                padding: '8pt 0',
-                borderBottom: '1pt solid #e0e0e0'
-              }}>
-                <span style={{ fontWeight: '500' }}>Total Registered Beneficiaries:</span>
-                <span style={{ fontWeight: 'bold', fontSize: '11pt' }}>{summaryData.totalBeneficiaries}</span>
-              </div>
-              <div style={{ 
-                display: 'flex', 
-                justifyContent: 'space-between',
-                padding: '8pt 0',
-                backgroundColor: '#e6f3ff',
-                marginLeft: '-15pt',
-                marginRight: '-15pt',
-                paddingLeft: '15pt',
-                paddingRight: '15pt',
-                borderRadius: '4pt'
-              }}>
-                <span style={{ fontWeight: 'bold' }}>Average Items per Beneficiary:</span>
-                <span style={{ fontWeight: 'bold', fontSize: '12pt' }}>
-                  {calculateAvgItemsPerBeneficiary()} items
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
+              {maoLogoUrl && (
+                <img src={maoLogoUrl} alt="MAO Logo" style={{ width: '80px', height: '80px' }} />
+              )}
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
-        {/* Beneficiaries with Distributed Items */}
-        {(() => {
-          const distributedBeneficiaries = beneficiaries.filter(b => 
-            (b.items || []).some(item => getItemStatus(item) === 'distributed')
-          );
-          
-          if (distributedBeneficiaries.length > 0) {
-            return (
-              <div className="print-section">
-                <h2>✅ Beneficiaries Who Successfully Received Items ({distributedBeneficiaries.length})</h2>
-                <div style={{
-                  padding: '12pt',
-                  backgroundColor: '#e8f5e9',
-                  border: '2pt solid #4a7c59',
-                  borderRadius: '6pt',
-                  marginBottom: '15pt'
-                }}>
-                  <strong style={{ color: '#2d5016', fontSize: '11pt' }}>
-                    The following beneficiaries successfully received their allocated agricultural subsidies:
-                  </strong>
-                </div>
-                
-                <table className="print-table">
-                  <thead>
-                    <tr style={{ backgroundColor: '#e8f5e9' }}>
-                      <th style={{ width: '5%' }}>#</th>
-                      <th style={{ width: '25%' }}>Beneficiary Name</th>
-                      <th style={{ width: '18%' }}>RSBSA Number</th>
-                      <th style={{ width: '12%' }}>Barangay</th>
-                      <th style={{ width: '25%' }}>Items Received</th>
-                      <th className="text-right" style={{ width: '15%' }}>Total Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {distributedBeneficiaries.map((beneficiary, index) => {
-                      const distributedItems = (beneficiary.items || []).filter(
-                        item => getItemStatus(item) === 'distributed'
-                      );
-                      const totalValue = distributedItems.reduce(
-                        (sum, item) => sum + (parseFloat(item.total_value) || 0), 0
-                      );
-                      
-                      return (
-                        <tr key={index} style={{
-                          backgroundColor: index % 2 === 0 ? '#f8fdf9' : 'white'
-                        }}>
-                          <td className="text-center" style={{ fontWeight: 'bold', color: '#2d5016' }}>
-                            {index + 1}
-                          </td>
-                          <td style={{ fontWeight: 'bold', color: '#2d5016' }}>
-                            {getBeneficiaryName(beneficiary)}
-                          </td>
-                          <td style={{ 
-                            color: '#2d5016', 
-                            fontFamily: 'monospace', 
-                            fontSize: '9pt',
-                            fontWeight: 'bold'
-                          }}>
-                            {getRSBSANumber(beneficiary)}
-                          </td>
-                          <td style={{ color: '#666', fontSize: '9pt' }}>
-                            {getBeneficiaryAddress(beneficiary)}
-                          </td>
-                          <td>
-                            <div style={{ fontSize: '9pt', lineHeight: '1.3' }}>
-                              {distributedItems.map((item, idx) => (
-                                <div key={idx} style={{ marginBottom: '3pt' }}>
-                                  <strong>•</strong> {item.item_name} 
-                                  <span style={{ color: '#666' }}>
-                                    ({item.quantity} {item.unit})
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-                          <td className="text-right currency" style={{ 
-                            fontWeight: 'bold', 
-                            color: '#2d5016',
-                            fontSize: '10pt'
-                          }}>
-                            {formatCurrency(totalValue)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr style={{ backgroundColor: '#2d5016', color: 'white', fontWeight: 'bold' }}>
-                      <td colSpan="5" className="text-right" style={{ padding: '12pt' }}>
-                        <strong>Total Successfully Distributed Value:</strong>
-                      </td>
-                      <td className="text-right currency" style={{ 
-                        color: 'white', 
-                        fontSize: '12pt',
-                        fontWeight: 'bold',
-                        padding: '12pt'
-                      }}>
-                        {formatCurrency(
-                          distributedBeneficiaries.reduce((sum, b) => {
-                            const items = (b.items || []).filter(item => getItemStatus(item) === 'distributed');
-                            return sum + items.reduce((s, i) => s + (parseFloat(i.total_value) || 0), 0);
-                          }, 0)
-                        )}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            );
-          }
-          return null;
-        })()}
+      {/* DOCUMENT INFORMATION */}
+      <table style={{ 
+        width: '100%', 
+        fontSize: '11pt', 
+        marginBottom: '0.3in',
+        borderCollapse: 'collapse'
+      }}>
+        <tbody>
+          <tr>
+            <td style={{ padding: '4pt 0', width: '150px', fontWeight: 'bold' }}>
+              Document Type:
+            </td>
+            <td style={{ padding: '4pt 0' }}>
+              Program Completion Report
+            </td>
+          </tr>
+          <tr>
+            <td style={{ padding: '4pt 0', fontWeight: 'bold' }}>
+              Generated:
+            </td>
+            <td style={{ padding: '4pt 0' }}>
+              {formatDate(summaryData.completedDate)}
+            </td>
+          </tr>
+          <tr>
+            <td style={{ padding: '4pt 0', fontWeight: 'bold' }}>
+              Program:
+            </td>
+            <td style={{ padding: '4pt 0' }}>
+              {summaryData.programTitle}
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
-        {/* Beneficiaries with Unclaimed Items */}
-        {(() => {
-          const unclaimedBeneficiaries = beneficiaries.filter(b => 
-            (b.items || []).some(item => ['pending', 'unclaimed'].includes(getItemStatus(item)))
-          );
-          
-          if (unclaimedBeneficiaries.length > 0) {
-            return (
-              <div className="print-section">
-                <h2>⚠️ Beneficiaries with Unclaimed Items ({unclaimedBeneficiaries.length})</h2>
-                <div style={{
-                  padding: '12pt',
-                  backgroundColor: '#fff3e0',
-                  border: '2pt solid #ff9800',
-                  borderRadius: '6pt',
-                  marginBottom: '15pt'
-                }}>
-                  <strong style={{ color: '#f57c00', fontSize: '11pt' }}>
-                    The following beneficiaries have items that were not distributed and may require follow-up:
-                  </strong>
-                </div>
-                
-                <table className="print-table">
-                  <thead>
-                    <tr style={{ backgroundColor: '#fff3e0' }}>
-                      <th style={{ width: '5%' }}>#</th>
-                      <th style={{ width: '25%' }}>Beneficiary Name</th>
-                      <th style={{ width: '18%' }}>RSBSA Number</th>
-                      <th style={{ width: '12%' }}>Barangay</th>
-                      <th style={{ width: '25%' }}>Unclaimed Items</th>
-                      <th className="text-right" style={{ width: '15%' }}>Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {unclaimedBeneficiaries.map((beneficiary, index) => {
-                      const unclaimedItems = (beneficiary.items || []).filter(
-                        item => ['pending', 'unclaimed'].includes(getItemStatus(item))
-                      );
-                      const totalValue = unclaimedItems.reduce(
-                        (sum, item) => sum + (parseFloat(item.total_value) || 0), 0
-                      );
-                      
-                      return (
-                        <tr key={index} style={{
-                          backgroundColor: index % 2 === 0 ? '#fffbf0' : 'white'
-                        }}>
-                          <td className="text-center" style={{ fontWeight: 'bold', color: '#ff9800' }}>
-                            {index + 1}
-                          </td>
-                          <td style={{ fontWeight: 'bold', color: '#f57c00' }}>
-                            {getBeneficiaryName(beneficiary)}
-                          </td>
-                          <td style={{ 
-                            color: '#f57c00', 
-                            fontFamily: 'monospace', 
-                            fontSize: '9pt',
-                            fontWeight: 'bold'
-                          }}>
-                            {getRSBSANumber(beneficiary)}
-                          </td>
-                          <td style={{ color: '#666', fontSize: '9pt' }}>
-                            {getBeneficiaryAddress(beneficiary)}
-                          </td>
-                          <td>
-                            <div style={{ fontSize: '9pt', lineHeight: '1.3' }}>
-                              {unclaimedItems.map((item, idx) => (
-                                <div key={idx} style={{ marginBottom: '3pt' }}>
-                                  <strong>•</strong> {item.item_name} 
-                                  <span style={{ color: '#666' }}>
-                                    ({item.quantity} {item.unit})
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-                          <td className="text-right currency" style={{ 
-                            fontWeight: 'bold', 
-                            color: '#ff9800',
-                            fontSize: '10pt'
-                          }}>
-                            {formatCurrency(totalValue)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr style={{ backgroundColor: '#ff9800', color: 'white', fontWeight: 'bold' }}>
-                      <td colSpan="5" className="text-right" style={{ padding: '12pt' }}>
-                        <strong>Total Unclaimed Value:</strong>
-                      </td>
-                      <td className="text-right currency" style={{ 
-                        color: 'white', 
-                        fontSize: '12pt',
-                        fontWeight: 'bold',
-                        padding: '12pt'
-                      }}>
-                        {formatCurrency(
-                          unclaimedBeneficiaries.reduce((sum, b) => {
-                            const items = (b.items || []).filter(
-                              item => ['pending', 'unclaimed'].includes(getItemStatus(item))
-                            );
-                            return sum + items.reduce((s, i) => s + (parseFloat(i.total_value) || 0), 0);
-                          }, 0)
-                        )}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            );
-          }
-          return null;
-        })()}
+      {/* SECTION I - PROGRAM OVERVIEW */}
+      <div style={{
+        fontSize: '14pt',
+        fontWeight: 'bold',
+        marginTop: '0.3in',
+        marginBottom: '12pt'
+      }}>
+        I. PROGRAM OVERVIEW
+      </div>
 
-        {/* Program Completion Notes */}
-        <div className="print-section">
-          <h2>Program Completion Summary</h2>
+      <table style={{
+        width: '100%',
+        borderCollapse: 'collapse',
+        border: '1pt solid #000000',
+        marginBottom: '0.25in',
+        fontSize: '12pt'
+      }}>
+        <tbody>
+          <tr>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              fontWeight: 'bold',
+              width: '30%'
+            }}>
+              Start Date:
+            </td>
+            <td style={{ padding: '8pt 12pt', border: '1pt solid #000000' }}>
+              {formatDate(summaryData.startDate)}
+            </td>
+          </tr>
+          <tr>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              fontWeight: 'bold'
+            }}>
+              End Date:
+            </td>
+            <td style={{ padding: '8pt 12pt', border: '1pt solid #000000' }}>
+              {formatDate(summaryData.endDate)}
+            </td>
+          </tr>
+          <tr>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              fontWeight: 'bold'
+            }}>
+              Duration:
+            </td>
+            <td style={{ padding: '8pt 12pt', border: '1pt solid #000000' }}>
+              {calculateDuration()}
+            </td>
+          </tr>
+          <tr>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              fontWeight: 'bold'
+            }}>
+              Status:
+            </td>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              fontWeight: 'bold'
+            }}>
+              COMPLETED
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* PROGRAM DESCRIPTION */}
+      {summaryData.description && (
+        <div style={{ marginBottom: '0.25in' }}>
           <div style={{
-            padding: '20pt',
-            backgroundColor: '#e8f5e9',
-            border: '3pt solid #4a7c59',
-            borderRadius: '8pt'
+            fontSize: '12pt',
+            fontWeight: 'bold',
+            marginBottom: '8pt'
           }}>
-            <div style={{ marginBottom: '15pt', textAlign: 'center' }}>
-              <div style={{ 
-                fontSize: '16pt', 
-                fontWeight: 'bold', 
-                color: '#2d5016',
-                marginBottom: '10pt'
-              }}>
-                ✅ PROGRAM SUCCESSFULLY COMPLETED
-              </div>
-            </div>
-            
-            <div style={{ marginBottom: '12pt', borderBottom: '1pt solid #4a7c59', paddingBottom: '8pt' }}>
-              <strong style={{ color: '#2d5016' }}>Completion Date:</strong>
-              <span style={{ marginLeft: '15pt', fontSize: '11pt' }}>
-                {formatDate(summaryData.completedDate)}
-              </span>
-            </div>
-            
-            <div style={{ marginBottom: '12pt', borderBottom: '1pt solid #4a7c59', paddingBottom: '8pt' }}>
-              <strong style={{ color: '#2d5016' }}>Overall Achievement:</strong>
-              <span style={{ marginLeft: '15pt', fontSize: '11pt' }}>
-                {summaryData.distributionRate}% distribution success rate with {summaryData.beneficiaryRate}% beneficiary coverage
-              </span>
-            </div>
-            
-            <div style={{ marginBottom: '12pt', borderBottom: '1pt solid #4a7c59', paddingBottom: '8pt' }}>
-              <strong style={{ color: '#2d5016' }}>Total Impact:</strong>
-              <span style={{ marginLeft: '15pt', fontSize: '11pt' }}>
-                {formatCurrency(summaryData.totalValue)} in agricultural subsidies distributed to {summaryData.totalBeneficiaries} registered beneficiaries
-              </span>
-            </div>
-            
-            <div>
-              <strong style={{ color: '#2d5016' }}>Program Efficiency:</strong>
-              <span style={{ marginLeft: '15pt', fontSize: '11pt' }}>
-                {summaryData.distributedItems} out of {summaryData.totalItems} items successfully distributed 
-                {summaryData.pendingItems > 0 && (
-                  <span style={{ color: '#ff9800', fontWeight: 'bold' }}>
-                    {' '}({summaryData.pendingItems} items remain unclaimed)
-                  </span>
-                )}
-              </span>
-            </div>
+            Program Description:
+          </div>
+          <div style={{
+            fontSize: '12pt',
+            lineHeight: '1.5',
+            textAlign: 'justify'
+          }}>
+            {summaryData.description}
           </div>
         </div>
+      )}
 
-        {/* Recommendations (if there are unclaimed items) */}
-        {summaryData.pendingItems > 0 && (
-          <div className="print-section">
-            <h2>Recommendations for Follow-up</h2>
-            <div style={{
-              padding: '15pt',
-              backgroundColor: '#fff3e0',
-              border: '2pt solid #ff9800',
-              borderRadius: '6pt'
+      {/* SECTION II - KEY PERFORMANCE INDICATORS */}
+      <div style={{
+        fontSize: '14pt',
+        fontWeight: 'bold',
+        marginTop: '0.3in',
+        marginBottom: '12pt'
+      }}>
+        II. KEY PERFORMANCE INDICATORS
+      </div>
+
+      <table style={{
+        width: '100%',
+        borderCollapse: 'collapse',
+        border: '1pt solid #000000',
+        marginBottom: '0.25in',
+        fontSize: '12pt'
+      }}>
+        <tbody>
+          <tr>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              fontWeight: 'bold',
+              width: '50%'
             }}>
-              <h3 style={{ color: '#f57c00', marginTop: 0, marginBottom: '12pt' }}>
-                Action Items for Unclaimed Subsidies
-              </h3>
-              <ul style={{ marginLeft: '20pt', lineHeight: '1.6' }}>
-                <li style={{ marginBottom: '8pt' }}>
-                  <strong>Contact beneficiaries</strong> with unclaimed items to arrange alternative distribution dates
-                </li>
-                <li style={{ marginBottom: '8pt' }}>
-                  <strong>Verify contact information</strong> and addresses for beneficiaries who did not claim their items
-                </li>
-                <li style={{ marginBottom: '8pt' }}>
-                  <strong>Consider redistribution</strong> of unclaimed items to other eligible beneficiaries if original recipients cannot be reached
-                </li>
-                <li style={{ marginBottom: '8pt' }}>
-                  <strong>Document reasons</strong> for non-distribution for future program improvements
-                </li>
-                <li>
-                  <strong>Update beneficiary database</strong> with current contact information and status
-                </li>
-              </ul>
-            </div>
-          </div>
-        )}
+              Items Successfully Distributed
+            </td>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              textAlign: 'right'
+            }}>
+              {summaryData.distributedItems}/{summaryData.totalItems}
+            </td>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              textAlign: 'right',
+              fontWeight: 'bold',
+              width: '15%'
+            }}>
+              {summaryData.distributionRate}%
+            </td>
+          </tr>
+          <tr>
+            <td style={{ padding: '8pt 12pt', border: '1pt solid #000000', fontWeight: 'bold' }}>
+              Beneficiaries Served
+            </td>
+            <td style={{ padding: '8pt 12pt', border: '1pt solid #000000', textAlign: 'right' }}>
+              {summaryData.servedBeneficiaries}/{summaryData.totalBeneficiaries}
+            </td>
+            <td style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              textAlign: 'right',
+              fontWeight: 'bold'
+            }}>
+              {summaryData.beneficiaryRate}%
+            </td>
+          </tr>
+          <tr>
+            <td style={{ padding: '8pt 12pt', border: '1pt solid #000000', fontWeight: 'bold' }}>
+              Total Program Value
+            </td>
+            <td colSpan="2" style={{ 
+              padding: '8pt 12pt', 
+              border: '1pt solid #000000',
+              textAlign: 'right',
+              fontWeight: 'bold'
+            }}>
+              {formatCurrency(summaryData.totalValue)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
-        {/* Footer */}
-        <div className="print-footer">
-          <div style={{ marginBottom: '15pt', fontWeight: 'bold', fontSize: '12pt', textAlign: 'center' }}>
-            Agricultural Subsidy Program Completion Report
-          </div>
-          <div style={{ marginBottom: '10pt', lineHeight: '1.6', textAlign: 'center' }}>
-            This comprehensive report documents the successful completion of the agricultural subsidy program.<br/>
-            All distribution records have been permanently saved and are available for audit and future reference.
-          </div>
-          <div style={{ 
-            marginTop: '20pt',
-            paddingTop: '15pt',
-            borderTop: '2pt solid #2d5016',
-            fontSize: '9pt', 
-            color: '#666',
-            textAlign: 'center'
+      {/* SECTION III - BENEFICIARY DISTRIBUTION LIST */}
+      {beneficiaries.length > 0 && (
+        <div style={{ pageBreakBefore: 'auto' }}>
+          <div style={{
+            fontSize: '14pt',
+            fontWeight: 'bold',
+            marginTop: '0.3in',
+            marginBottom: '12pt'
           }}>
-            <div style={{ marginBottom: '5pt' }}>
-              <strong>Generated by Agricultural Subsidy Management System</strong>
-            </div>
-            <div style={{ marginBottom: '5pt' }}>
-              Municipal Agriculture Office - Opol, Misamis Oriental, Philippines
-            </div>
-            <div style={{ marginBottom: '5pt' }}>
-              Report generated on {formatDate(new Date().toISOString())}
-            </div>
-            <div>
-              Document ID: {program.id || 'N/A'} | Program: {summaryData.programTitle}
-            </div>
+            III. BENEFICIARY DISTRIBUTION LIST
           </div>
+
+          <table style={{
+            width: '100%',
+            borderCollapse: 'collapse',
+            border: '1pt solid #000000',
+            fontSize: '10pt',
+            marginBottom: '0.25in'
+          }}>
+            <thead>
+              <tr>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'center'
+                }}>
+                  No.
+                </th>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'left'
+                }}>
+                  Beneficiary Name
+                </th>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'left'
+                }}>
+                  RSBSA Number
+                </th>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'left'
+                }}>
+                  Barangay
+                </th>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'left'
+                }}>
+                  Item Name
+                </th>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'center'
+                }}>
+                  Qty
+                </th>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'right'
+                }}>
+                  Unit Value
+                </th>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'right'
+                }}>
+                  Total Value
+                </th>
+                <th style={{ 
+                  padding: '8pt 6pt', 
+                  border: '1pt solid #000000',
+                  fontWeight: 'bold',
+                  textAlign: 'center'
+                }}>
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {beneficiaries.map((beneficiary, bIdx) => {
+                const items = beneficiary.items || [];
+                if (items.length === 0) return null;
+                
+                return items.map((item, iIdx) => (
+                  <tr key={`${bIdx}-${iIdx}`}>
+                    <td style={{ 
+                      padding: '6pt 6pt', 
+                      border: '1pt solid #000000',
+                      textAlign: 'center'
+                    }}>
+                      {iIdx === 0 ? bIdx + 1 : ''}
+                    </td>
+                    <td style={{ 
+                      padding: '6pt 6pt', 
+                      border: '1pt solid #000000'
+                    }}>
+                      {iIdx === 0 ? getBeneficiaryName(beneficiary) : ''}
+                    </td>
+                    <td style={{ 
+                      padding: '6pt 6pt', 
+                      border: '1pt solid #000000',
+                      fontSize: '9pt'
+                    }}>
+                      {iIdx === 0 ? getRSBSANumber(beneficiary) : ''}
+                    </td>
+                    <td style={{ 
+                      padding: '6pt 6pt', 
+                      border: '1pt solid #000000',
+                      fontSize: '9pt'
+                    }}>
+                      {iIdx === 0 ? getBeneficiaryAddress(beneficiary) : ''}
+                    </td>
+                    <td style={{ padding: '6pt 6pt', border: '1pt solid #000000' }}>
+                      {item.item_name || 'N/A'}
+                    </td>
+                    <td style={{ 
+                      padding: '6pt 6pt', 
+                      border: '1pt solid #000000',
+                      textAlign: 'center'
+                    }}>
+                      {item.quantity} {item.unit || ''}
+                    </td>
+                    <td style={{ 
+                      padding: '6pt 6pt', 
+                      border: '1pt solid #000000',
+                      textAlign: 'right'
+                    }}>
+                      {formatCurrency(item.unit_value || 0)}
+                    </td>
+                    <td style={{ 
+                      padding: '6pt 6pt', 
+                      border: '1pt solid #000000',
+                      textAlign: 'right'
+                    }}>
+                      {formatCurrency(item.total_value || 0)}
+                    </td>
+                    <td style={{ 
+                      padding: '6pt 6pt', 
+                      border: '1pt solid #000000',
+                      textAlign: 'center'
+                    }}>
+                      {getStatusLabel(item.status)}
+                    </td>
+                  </tr>
+                ));
+              })}
+            </tbody>
+          </table>
         </div>
+      )}
+
+      {/* FOOTER */}
+      <div style={{
+        marginTop: '0.5in',
+        paddingTop: '12pt',
+        borderTop: '1pt solid #000000',
+        display: 'flex',
+        justifyContent: 'space-between',
+        fontSize: '10pt'
+      }}>
+        <div>Document Reference: ASMS-{new Date().getFullYear()}-PCR-001</div>
+        <div>Page 1 of 1</div>
       </div>
     </div>
   );
@@ -831,7 +541,9 @@ ProgramSummaryReport.propTypes = {
   }).isRequired,
   formatCurrency: PropTypes.func.isRequired,
   formatDate: PropTypes.func.isRequired,
-  beneficiaries: PropTypes.array
+  beneficiaries: PropTypes.array,
+  daLogoUrl: PropTypes.string,
+  maoLogoUrl: PropTypes.string
 };
 
 export default ProgramSummaryReport;

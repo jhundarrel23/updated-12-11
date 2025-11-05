@@ -1,6 +1,7 @@
 /* eslint-disable no-unused-vars */
 import { useRef, useState } from 'react';
-import { useNavigate, NavLink } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
+import { useAuth } from '../../../../contexts/AuthContext';
 
 import {
   Avatar,
@@ -49,24 +50,22 @@ const UserBoxDescription = styled(Typography)(({ theme }) => `
 `);
 
 function HeaderUserbox() {
-  const storedUser = JSON.parse(localStorage.getItem('user')) || {};
-  const user = {
-    name: storedUser.name || storedUser.username || storedUser.email || 'Unknown User',
-    avatar: storedUser.avatar || '/static/images/avatars/profile.png',
-    jobtitle: storedUser.jobtitle || 'Administrator'
-  };
-
+  const { user: authUser, logout } = useAuth();
   const ref = useRef(null);
   const [isOpen, setOpen] = useState(false);
-  const navigate = useNavigate();
+
+  const user = {
+    name: authUser?.name || authUser?.username || authUser?.email || 'Unknown User',
+    avatar: authUser?.avatar || '/static/images/avatars/profile.png',
+    jobtitle: authUser?.jobtitle || 'Administrator'
+  };
 
   const handleOpen = () => setOpen(true);
   const handleClose = () => setOpen(false);
 
   const handleSignOut = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    navigate('/admin-login');
+    setOpen(false);
+    logout();
   };
 
   return (
@@ -83,11 +82,12 @@ function HeaderUserbox() {
           <ExpandMoreTwoToneIcon sx={{ ml: 1 }} />
         </Hidden>
       </UserBoxButton>
+
       <Popover
         anchorEl={ref.current}
         onClose={handleClose}
         open={isOpen}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}p
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
         <MenuUserBox sx={{ minWidth: 210 }} display="flex">
@@ -97,19 +97,22 @@ function HeaderUserbox() {
             <UserBoxDescription variant="body2">{user.jobtitle}</UserBoxDescription>
           </UserBoxText>
         </MenuUserBox>
+
         <Divider sx={{ mb: 0 }} />
         <List sx={{ p: 1 }} component="nav">
+          {/* 
           <ListItem button to="/management/profile/details" component={NavLink}>
             <AccountBoxTwoToneIcon fontSize="small" />
             <ListItemText primary="My Profile" />
           </ListItem>
-         
+          */}
 
           <ListItem button to="/management/profile/settings" component={NavLink}>
             <AccountTreeTwoToneIcon fontSize="small" />
             <ListItemText primary="Account Settings" />
           </ListItem>
         </List>
+
         <Divider />
         <Box sx={{ m: 1 }}>
           <Button color="primary" fullWidth onClick={handleSignOut}>

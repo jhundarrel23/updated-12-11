@@ -5,9 +5,6 @@ import PageTitleWrapper from 'src/components/PageTitleWrapper';
 import { Container, Tabs, Tab, Grid, styled } from '@mui/material';
 import Footer from 'src/components/Footer';
 
-import ActivityTab from './ActivityTab';
-import EditProfileTab from './EditProfileTab';
-import NotificationsTab from './NotificationsTab';
 import SecurityTab from './SecurityTab';
 
 const TabsWrapper = styled(Tabs)(
@@ -19,13 +16,10 @@ const TabsWrapper = styled(Tabs)(
 );
 
 function ManagementUserSettings() {
-  const [currentTab, setCurrentTab] = useState('activity');
+  const [currentTab, setCurrentTab] = useState('security');
 
   const tabs = [
-    { value: 'activity', label: 'Activity' },
-    { value: 'edit_profile', label: 'Edit Profile' },
-    { value: 'notifications', label: 'Notifications' },
-    { value: 'security', label: 'Passwords/Security' }
+    { value: 'security', label: 'Change Password' }
   ];
 
   const handleTabsChange = (event, value) => {
@@ -35,7 +29,7 @@ function ManagementUserSettings() {
   return (
     <>
       <Helmet>
-        <title>User Settings - Applications</title>
+        <title>User Settings - Change Password</title>
       </Helmet>
       <PageTitleWrapper>
         <PageHeader />
@@ -63,9 +57,6 @@ function ManagementUserSettings() {
             </TabsWrapper>
           </Grid>
           <Grid item xs={12}>
-            {currentTab === 'activity' && <ActivityTab />}
-            {currentTab === 'edit_profile' && <EditProfileTab />}
-            {currentTab === 'notifications' && <NotificationsTab />}
             {currentTab === 'security' && <SecurityTab />}
           </Grid>
         </Grid>

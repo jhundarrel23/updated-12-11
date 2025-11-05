@@ -8,6 +8,38 @@
   background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 50%, #fefbeb 100%);
 }
 
+/* MAO Logo Watermark - Centered on Hero Section */
+.logo-watermark {
+  position: absolute;
+  top: 45%;
+  left: 45%;
+  transform: translate(-50%, -50%) rotate(-5deg);
+  width: 650px;
+  height: 650px;
+  object-fit: contain;
+  opacity: 0.75;
+  z-index: 1;
+  pointer-events: auto;
+  user-select: none;
+  cursor: pointer;
+  transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  filter: drop-shadow(0 0 50px rgba(255, 255, 255, 1)) 
+          drop-shadow(0 0 100px rgba(16, 185, 129, 0.7))
+          drop-shadow(0 0 30px rgba(255, 255, 255, 1))
+          brightness(1.3)
+          contrast(1.2);
+}
+
+.logo-watermark:hover {
+  opacity: 0.95;
+  transform: translate(-50%, -50%) rotate(0deg) scale(1.15);
+  filter: drop-shadow(0 0 70px rgba(255, 255, 255, 1)) 
+          drop-shadow(0 0 140px rgba(16, 185, 129, 0.9))
+          drop-shadow(0 0 50px rgba(255, 255, 255, 1))
+          brightness(1.5)
+          contrast(1.4);
+}
+
 /* Animated background blobs */
 .background-blob {
   position: absolute;
@@ -67,6 +99,8 @@
   inset: 0;
   opacity: 0.05;
   background-image: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23000' fill-opacity='0.1' fill-rule='evenodd'%3E%3Ccircle cx='3' cy='3' r='3'/%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  z-index: 2;
+  pointer-events: none;
 }
 
 /* Layout containers */
@@ -83,6 +117,8 @@
   justify-content: center;
   padding-left: 3rem;
   padding-right: 3rem;
+  position: relative;
+  z-index: 3;
 }
 
 .form-section {
@@ -91,6 +127,8 @@
   align-items: center;
   justify-content: center;
   padding: 2rem;
+  position: relative;
+  z-index: 3;
 }
 
 /* Hero content */
@@ -662,6 +700,13 @@
   .hero-title {
     font-size: 3.75rem;
   }
+  
+  /* Adjust logo position for larger screens */
+  .logo-watermark {
+    width: 700px;
+    height: 700px;
+    opacity: 0.80;
+  }
 }
 
 @media (min-width: 1280px) {
@@ -672,6 +717,22 @@
   
   .hero-title {
     font-size: 4rem;
+  }
+  
+  /* Further adjust logo for extra large screens */
+  .logo-watermark {
+    width: 750px;
+    height: 750px;
+  }
+}
+
+@media (max-width: 1023px) {
+  /* Keep logo centered on smaller screens */
+  .logo-watermark {
+    left: 50%;
+    width: 500px;
+    height: 500px;
+    opacity: 0.65;
   }
 }
 
@@ -709,54 +770,13 @@
   .progress-steps {
     padding: 0 1rem;
   }
-}
-/* Add these styles to your Registration.css file */
-
-.error-message {
-  display: block;
-  color: #dc2626;
-  font-size: 0.875rem;
-  margin-top: 0.25rem;
-  margin-left: 0.25rem;
-  font-weight: 500;
-}
-
-/* Style for input fields with errors */
-.input-field.error {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 1px #dc2626;
-}
-
-.input-field.error:focus {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.1);
-}
-
-/* Style for password fields with errors */
-.password-field.error {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 1px #dc2626;
-}
-
-.password-field.error:focus {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.1);
-}
-
-/* Style for textarea fields with errors */
-.textarea-field.error {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 1px #dc2626;
-}
-
-.textarea-field.error:focus {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.1);
-}
-
-/* Style for checkbox fields with errors */
-.checkbox-field.error + label {
-  color: #dc2626;
+  
+  /* Smaller logo on mobile */
+  .logo-watermark {
+    width: 400px;
+    height: 400px;
+    opacity: 0.60;
+  }
 }
 
 /* Success message styles */
@@ -776,17 +796,6 @@
   animation: slideDown 0.2s ease-out;
 }
 
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* Loading spinner for username check */
 .animate-spin {
   animation: spin 1s linear infinite;
@@ -800,6 +809,7 @@
     transform: rotate(360deg);
   }
 }
+
 .terms-section {
   margin-top: 1rem;
 }
@@ -840,6 +850,7 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
 /* Add these styles to your existing auth.css file */
 
 /* Login Options Section */
@@ -1002,12 +1013,6 @@
   border-radius: 50%;
   border-top-color: white;
   animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
 }
 
 /* Mobile Responsiveness for Login Options */

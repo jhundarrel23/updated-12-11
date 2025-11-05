@@ -256,11 +256,14 @@ export const useRSBSAForm = () => {
     }
   }, []);
 
+  // FIXED: Check both sessionStorage and localStorage for user
   useEffect(() => {
     try {
-      const raw = localStorage.getItem('user');
-      if (!raw) return;
-      const user = JSON.parse(raw);
+      // Check sessionStorage first, then localStorage
+      const userJson = sessionStorage.getItem('user') || localStorage.getItem('user');
+      if (!userJson) return;
+      
+      const user = JSON.parse(userJson);
       if (!user?.id) return;
       
       setFormData(prev => ({
@@ -327,20 +330,18 @@ export const useRSBSAForm = () => {
     const newParcel = {
       id: Date.now(),
       farm_profile_id: null,
-      sector_id: 1,                      // Set default sector_id (1 = Agriculture, adjust as needed)
+      sector_id: 1,
       parcel_number: '',
       barangay: '',
-      total_farm_area: 0,                // Required - must be > 0
-      tenure_type: null,                 // Required - registered_owner, tenant, lessee
+      total_farm_area: 0,
+      tenure_type: null,
       landowner_name: '',
       ownership_document_number: '',
-      ownership_document_type: null,     // NEW: Added to match backend
+      ownership_document_type: null,
       is_ancestral_domain: false,
       is_agrarian_reform_beneficiary: false,
-      // REMOVED: farm_type (now in commodities)
-      // REMOVED: is_organic_practitioner (now in commodities)
       remarks: '',
-      commodities: [],                   // Required - at least one commodity
+      commodities: [],
       created_at: null,
       updated_at: null
     };
@@ -363,13 +364,12 @@ export const useRSBSAForm = () => {
     setFormData(prev => ({ ...prev, farmParcels: prev.farmParcels.filter((_, i) => i !== index) }));
   }, []);
 
-  // NEW: Add commodity to a specific parcel
   const addCommodityToParcel = useCallback((parcelIndex) => {
     const newCommodity = {
-      commodity_id: null,           // Required
-      size_hectares: null,          // Optional for crops
-      number_of_heads: null,        // Optional for livestock/poultry
-      farm_type: null,              // irrigated, rainfed upland, rainfed lowland
+      commodity_id: null,
+      size_hectares: null,
+      number_of_heads: null,
+      farm_type: null,
       is_organic_practitioner: false,
       remarks: ''
     };
@@ -384,7 +384,6 @@ export const useRSBSAForm = () => {
     }));
   }, []);
 
-  // NEW: Update commodity in a specific parcel
   const updateParcelCommodity = useCallback((parcelIndex, commodityIndex, field, value) => {
     setFormData(prev => ({
       ...prev,
@@ -402,7 +401,6 @@ export const useRSBSAForm = () => {
       )
     }));
 
-    // Clear related errors
     setErrors(prev => {
       const next = { ...prev };
       delete next[`farmParcels.${parcelIndex}.commodities.${commodityIndex}.${field}`];
@@ -410,7 +408,6 @@ export const useRSBSAForm = () => {
     });
   }, []);
 
-  // NEW: Remove commodity from a specific parcel
   const removeCommodityFromParcel = useCallback((parcelIndex, commodityIndex) => {
     setFormData(prev => ({
       ...prev,
@@ -440,7 +437,6 @@ export const useRSBSAForm = () => {
     }
   }, []);
 
-  // Updated validateForm to make farm data optional for farmworkers and agri-youth
   const validateForm = useCallback(() => {
     const newErrors = {};
     try {
@@ -455,8 +451,6 @@ export const useRSBSAForm = () => {
 
       if (!formData.farmProfile.livelihood_category_id) newErrors['farmProfile.livelihood_category_id'] = 'Livelihood category is required';
 
-      // Only validate farm parcels for Farmers (1) and Fisherfolk (3)
-      // Farmworkers (2) and Agri-Youth (4) don't need farm parcels
       const livelihoodId = formData.farmProfile.livelihood_category_id;
       if (requiresFarmData(livelihoodId)) {
         if (formData.farmParcels.length === 0) {
@@ -467,7 +461,6 @@ export const useRSBSAForm = () => {
             if (!p.tenure_type) newErrors[`farmParcels.${i}.tenure_type`] = 'Tenure type is required';
             if (!p.total_farm_area || p.total_farm_area <= 0) newErrors[`farmParcels.${i}.total_farm_area`] = 'Total farm area must be greater than 0';
             
-            // Updated commodity validation
             if (!p.commodities || p.commodities.length === 0) {
               newErrors[`farmParcels.${i}.commodities`] = 'At least one commodity is required';
             } else {
@@ -475,7 +468,6 @@ export const useRSBSAForm = () => {
                 if (!commodity.commodity_id) {
                   newErrors[`farmParcels.${i}.commodities.${j}.commodity_id`] = 'Commodity is required';
                 }
-                // Add more commodity-specific validation as needed
               });
             }
           });
@@ -498,7 +490,6 @@ export const useRSBSAForm = () => {
   }, [formData, validateLivelihoodActivities, requiresFarmData]);
 
   const submitForm = useCallback(async (userId) => {
-    // Prevent submission if user has active enrollment
     if (applicationStatus.hasActiveEnrollment) {
       setBackendErrors(prev => ({ 
         ...prev, 
@@ -518,7 +509,6 @@ export const useRSBSAForm = () => {
         setSubmissionResult(result);
         try { localStorage.removeItem('rsbsa_form_data'); } catch {}
         
-        // Update application status after successful submission
         setApplicationStatus(prev => ({
           ...prev,
           hasActiveEnrollment: true,
@@ -538,7 +528,6 @@ export const useRSBSAForm = () => {
   }, [formData, validateForm, applicationStatus.hasActiveEnrollment]);
 
   const saveDraft = useCallback(async (userId) => {
-    // Prevent draft saving if user has active enrollment
     if (applicationStatus.hasActiveEnrollment) {
       setBackendErrors(prev => ({ 
         ...prev, 
@@ -604,15 +593,13 @@ export const useRSBSAForm = () => {
     try { localStorage.removeItem('rsbsa_form_data'); } catch {}
   }, []);
 
-  // Updated getFormProgress to account for optional farm data
   const getFormProgress = useCallback(() => {
     try {
       const livelihoodId = formData.farmProfile.livelihood_category_id;
       const needsFarmData = requiresFarmData(livelihoodId);
       
-      // Base fields for all types (adjust total based on livelihood type)
-      const baseFields = 7; // barangay, contact, birth_date, sex, civil_status, livelihood, activities
-      const farmFields = needsFarmData ? 5 : 0; // farm parcels and related fields
+      const baseFields = 7;
+      const farmFields = needsFarmData ? 5 : 0;
       const totalFields = baseFields + farmFields;
       
       let completed = 0;
@@ -625,7 +612,6 @@ export const useRSBSAForm = () => {
       if (b.civil_status) completed++;
       if (formData.farmProfile.livelihood_category_id) completed++;
       
-      // Only count farm data if required for this livelihood type
       if (needsFarmData) {
         if (formData.farmParcels.length > 0) {
           completed++;
@@ -635,7 +621,6 @@ export const useRSBSAForm = () => {
         }
       }
       
-      // Check activity completion
       if (livelihoodId === 1) {
         const a = formData.farmerActivities;
         if (a.rice || a.corn || a.other_crops || a.livestock || a.poultry) completed++;
@@ -659,48 +644,32 @@ export const useRSBSAForm = () => {
   const prevStep = useCallback(() => { if (currentStep > 1) setCurrentStep(s => s - 1); }, [currentStep]);
   const goToStep = useCallback((s) => { if (s >= 1 && s <= totalSteps) setCurrentStep(s); }, [totalSteps]);
 
-// Updated canSubmit calculation to make farm data optional for farmworkers and agri-youth
   const canSubmit = useCallback(() => {
     try {
-      // Prevent submission if user has active enrollment
       if (applicationStatus.hasActiveEnrollment) return false;
-      
-      // Check if form is currently submitting
       if (isSubmitting) return false;
-      
-      // Check for validation errors
       if (Object.keys(errors).length > 0) return false;
-      
-      // Check for backend errors
       if (Object.keys(backendErrors).length > 0) return false;
       
-      // Check beneficiary details
       const b = formData.beneficiaryDetails;
       if (!b.barangay?.trim() || !b.contact_number?.trim() || !b.birth_date || !b.sex || !b.municipality?.trim() || !b.province?.trim() || !b.region?.trim()) {
         return false;
       }
       
-      // Check livelihood category is selected
       if (!formData.farmProfile.livelihood_category_id) return false;
       
       const livelihoodId = formData.farmProfile.livelihood_category_id;
       
-      // Only require farm data for Farmers (1) and Fisherfolk (3)
-      // Farmworkers (2) and Agri-Youth (4) can submit without farm parcels
       if (requiresFarmData(livelihoodId)) {
-        // Check farm parcels for farmers and fisherfolk
         if (formData.farmParcels.length === 0) return false;
         
-        // Check each farm parcel
         for (const parcel of formData.farmParcels) {
           if (!parcel.barangay?.trim() || !parcel.tenure_type || !parcel.total_farm_area || parcel.total_farm_area <= 0) {
             return false;
           }
-          // Check commodities (updated for new structure)
           if (!parcel.commodities || parcel.commodities.length === 0) {
             return false;
           }
-          // Check each commodity has required fields
           for (const commodity of parcel.commodities) {
             if (!commodity.commodity_id) {
               return false;
@@ -709,7 +678,6 @@ export const useRSBSAForm = () => {
         }
       }
       
-      // Check livelihood activities are selected
       if (livelihoodId === 1) {
         const a = formData.farmerActivities;
         if (!(a.rice || a.corn || a.other_crops || a.livestock || a.poultry)) return false;
@@ -729,12 +697,14 @@ export const useRSBSAForm = () => {
     }
   }, [formData, errors, backendErrors, isSubmitting, applicationStatus.hasActiveEnrollment, requiresFarmData]);
 
-  // Function to refresh application status
+  // FIXED: Function to refresh application status - check both storages
   const refreshApplicationStatus = useCallback(() => {
     try {
-      const raw = localStorage.getItem('user');
-      if (!raw) return;
-      const user = JSON.parse(raw);
+      // Check sessionStorage first, then localStorage
+      const userJson = sessionStorage.getItem('user') || localStorage.getItem('user');
+      if (!userJson) return;
+      
+      const user = JSON.parse(userJson);
       if (!user?.id) return;
       checkApplicationStatus(user.id);
     } catch {}

@@ -113,7 +113,7 @@ const sectorColors = {
 
 function SectorBeneficiariesCard() {
   const theme = useTheme();
-  const { sectorData, loading, error } = useAdminDashboard();
+  const { sectorData, loading, error, totalUniqueBeneficiaries } = useAdminDashboard();
 
   if (loading) {
     return (
@@ -211,7 +211,8 @@ function SectorBeneficiariesCard() {
   };
 
   const chartSeries = sectorData.map((s) => s.beneficiaries);
-  const totalBeneficiaries = chartSeries.reduce((a, b) => a + b, 0);
+  // Use the unique total from backend instead of summing sector counts
+  const totalBeneficiaries = totalUniqueBeneficiaries;
 
   return (
     <StyledCard>

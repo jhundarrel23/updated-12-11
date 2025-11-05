@@ -80,7 +80,7 @@ function ManagementUserProfile() {
     setMessage(null);
     try {
       const res = await axiosInstance.post(
-        "/api/coordinator/reset-password",
+        "/api/coordinator/change-password",
         {
           current_password: form.current_password,
           new_password: form.new_password,

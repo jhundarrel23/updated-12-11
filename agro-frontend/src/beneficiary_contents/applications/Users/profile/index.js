@@ -24,6 +24,7 @@ import axiosInstance from '../../../../api/axiosInstance';
 // Import existing components
 import ProfileCover from './ProfileCover';
 import PersonalDetails from './PersonalDetails';
+import usePersonalDetails from './hooks/userPersonalDetail';
 
 function ManagementUserProfile() {
   // State management
@@ -33,48 +34,54 @@ function ManagementUserProfile() {
   const [enrollmentData, setEnrollmentData] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Memoized user data retrieval with error handling
+  // Resolve stored user and fetch personal details from API
   const { storedUser, profileData } = useMemo(() => {
     try {
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      const profile = JSON.parse(
-        localStorage.getItem(`personal_details_${user?.id}`) || '{}'
-      );
+      const userRaw = localStorage.getItem('user') || sessionStorage.getItem('user') || '{}';
+      const user = JSON.parse(userRaw);
+      const profile = JSON.parse(localStorage.getItem(`personal_details_${user?.id}`) || '{}');
       return { storedUser: user, profileData: profile };
     } catch (err) {
-      console.error('Error parsing localStorage data:', err);
+      console.error('Error parsing stored user/profile data:', err);
       return { storedUser: {}, profileData: {} };
     }
   }, []);
 
+  const resolvedUserId = useMemo(() => {
+    return profileData?.user_id || storedUser?.id || storedUser?.user_id || null;
+  }, [profileData?.user_id, storedUser?.id, storedUser?.user_id]);
+
+  const { formData: apiPersonalDetails, loading: personalDetailsLoading } = usePersonalDetails(resolvedUserId);
+
   // Memoized computed values
   const computedData = useMemo(() => {
+    const source = Object.keys(apiPersonalDetails || {}).length ? apiPersonalDetails : profileData;
     const fullName = [
-      profileData.fname || storedUser.fname || '',
-      profileData.mname ? `${profileData.mname.charAt(0)}.` : '',
-      profileData.lname || storedUser.lname || '',
-      profileData.extension_name || ''
+      // Prefer mapped keys from usePersonalDetails, fallback to stored user keys
+      source.first_name || storedUser.fname || '',
+      source.middle_name ? `${source.middle_name.charAt(0)}.` : '',
+      source.last_name || storedUser.lname || '',
+      source.extension_name || ''
     ]
-      .filter((part) => part.trim())
+      .filter((part) => String(part).trim())
       .join(' ')
       .trim() || 'Name not available';
 
-    const rsbsaNumber =
-      profileData.system_generated_rsbsa_number ||
-      profileData.manual_rsbsa_number ||
-      null;
+    // usePersonalDetails maps rsbsa_number directly
+    const rsbsaNumber = source.rsbsa_number || null;
 
     const location =
-      profileData.municipality && profileData.province
-        ? `${profileData.municipality}, ${profileData.province}`
+      source.municipality && source.province
+        ? `${source.municipality}, ${source.province}`
         : storedUser.location || 'Opol, Misamis Oriental';
 
     return { fullName, rsbsaNumber, location };
-  }, [profileData, storedUser]);
+  }, [apiPersonalDetails, profileData, storedUser]);
 
-  // Enrollment status fetch with improved error handling
+  
   const fetchEnrollmentStatus = useCallback(async (isRefresh = false) => {
-    const userId = profileData?.id || storedUser?.id;
+    // Use resolved user id from API/cached sources
+    const userId = resolvedUserId;
     
     if (!userId) {
       setEnrollmentStatus('not_enrolled');
@@ -91,8 +98,9 @@ function ManagementUserProfile() {
 
       console.log(`Fetching enrollment status for user ID: ${userId}`);
       
+      // Updated endpoint to match route list
       const response = await axiosInstance.get(
-        `api/rsbsa/beneficiary-details/${userId}/enrollment-status`
+        `/api/rsbsa/beneficiaries/${userId}/enrollment-status`
       );
 
       console.log('Enrollment status response:', response.data);
@@ -133,12 +141,14 @@ function ManagementUserProfile() {
       setLoadingStatus(false);
       setRefreshing(false);
     }
-  }, [profileData?.id, storedUser?.id]);
+  }, [resolvedUserId]);
 
   // Initial fetch
   useEffect(() => {
-    fetchEnrollmentStatus();
-  }, [fetchEnrollmentStatus]);
+    if (resolvedUserId) {
+      fetchEnrollmentStatus();
+    }
+  }, [resolvedUserId, fetchEnrollmentStatus]);
 
   // Manual refresh function
   const handleRefresh = () => {
@@ -340,7 +350,7 @@ function ManagementUserProfile() {
   };
 
   // Enhanced loading state
-  if (loadingStatus && !storedUser?.id && !profileData?.id) {
+  if ((loadingStatus || personalDetailsLoading) && !storedUser?.id && !profileData?.id) {
     return (
       <Container sx={{ mt: 3, textAlign: 'center' }} maxWidth="lg">
         <CircularProgress size={40} />

@@ -1,295 +1,225 @@
-import { useState, useCallback, useEffect } from 'react';
-import axiosInstance from 'src/api/axiosInstance';
+import { useState, useEffect } from 'react';
+import axiosInstance from '../../../../../api/axiosInstance';
 
-const usePersonalDetails = (userId = null) => {
-  const [formData, setFormData] = useState({
-    system_generated_rsbsa_number: '',
-    manual_rsbsa_number: '',
-    rsbsa_verification_status: 'not_verified',
-    rsbsa_verification_notes: '',
-    barangay: '',
-    municipality: 'Opol',
-    province: 'Misamis Oriental',
-    region: 'Region X (Northern Mindanao)',
-    contact_number: '',
-    emergency_contact_number: '',
-    birth_date: '',
-    place_of_birth: '',
-    sex: '',
-    civil_status: '',
-    name_of_spouse: '',
-    highest_education: '',
-    religion: '',
-    is_pwd: false,
-    has_government_id: 'no',
-    gov_id_type: '',
-    gov_id_number: '',
-    is_association_member: 'no',
-    association_name: '',
-    mothers_maiden_name: '',
-    is_household_head: false,
-    household_head_name: '',
-    profile_completion_status: 'pending',
-    is_profile_verified: false,
-    verification_notes: '',
-    profile_verified_at: null,
-    profile_verified_by: null,
-    data_source: 'self_registration',
-  });
+/**
+ * Custom hook to fetch and manage beneficiary personal details
+ * @param {number|string} userId - The user ID to fetch details for
+ * @returns {Object} - Contains formData, loading state, error, and refresh function
+ */
+const usePersonalDetails = (userId) => {
+  const [formData, setFormData] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const [errors, setErrors] = useState({});
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [isExistingRecord, setIsExistingRecord] = useState(false);
-
-  // ✅ new states for enrollment status
-  const [enrollmentStatus, setEnrollmentStatus] = useState(null);
-  const [enrollmentLoading, setEnrollmentLoading] = useState(false);
-
-  const barangayOptions = [
-    'Awang','Bagocboc','Barra','Bonbon','Cauyonan','Igpit','Limonda',
-    'Luyong Bonbon','Malanang','Nangcaon','Patag','Poblacion','Taboc','Tingalan'
-  ];
-
-  const civilStatusOptions = [
-    { value: 'single', label: 'Single' },
-    { value: 'married', label: 'Married' },
-    { value: 'widowed', label: 'Widowed' },
-    { value: 'separated', label: 'Separated' },
-    { value: 'divorced', label: 'Divorced' }
-  ];
-
-  const educationOptions = [
-    { value: 'None', label: 'None' },
-    { value: 'Pre-school', label: 'Pre-school' },
-    { value: 'Elementary', label: 'Elementary' },
-    { value: 'Junior High School', label: 'Junior High School' },
-    { value: 'Senior High School', label: 'Senior High School' },
-    { value: 'Vocational', label: 'Vocational' },
-    { value: 'College', label: 'College' },
-    { value: 'Post Graduate', label: 'Post Graduate' }
-  ];
-
-  const yesNoOptions = [
-    { value: 'yes', label: 'Yes' },
-    { value: 'no', label: 'No' }
-  ];
-
-  const updateField = useCallback((field, value) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-
-    if (errors[field]) {
-      setErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[field];
-        return newErrors;
-      });
+  const fetchPersonalDetails = async () => {
+    // Resolve an effective userId from multiple sources if not provided
+    let effectiveUserId = userId;
+    if (!effectiveUserId) {
+      try {
+        const storedUserRaw = localStorage.getItem('user') || sessionStorage.getItem('user');
+        if (storedUserRaw) {
+          const storedUser = JSON.parse(storedUserRaw);
+          effectiveUserId = storedUser?.id || storedUser?.user_id || effectiveUserId;
+        }
+      } catch (e) { /* ignore parse errors */ }
+    }
+    if (!effectiveUserId) {
+      try {
+        const rsbsaFormRaw = localStorage.getItem('rsbsa_form_data');
+        if (rsbsaFormRaw) {
+          const rsbsaForm = JSON.parse(rsbsaFormRaw);
+          effectiveUserId = rsbsaForm?.beneficiaryDetails?.user_id || effectiveUserId;
+        }
+      } catch (e) { /* ignore parse errors */ }
+    }
+    if (!effectiveUserId) {
+      console.warn('usePersonalDetails: No userId could be resolved');
+      setLoading(false);
+      return;
     }
 
-    if (field === 'civil_status' && value !== 'married') {
-      setFormData(prev => ({ ...prev, name_of_spouse: '' }));
-    }
-
-    if (field === 'has_government_id' && value === 'no') {
-      setFormData(prev => ({ ...prev, gov_id_type: '', gov_id_number: '' }));
-    }
-
-    if (field === 'is_association_member' && value === 'no') {
-      setFormData(prev => ({ ...prev, association_name: '' }));
-    }
-
-    if (field === 'is_household_head' && value === true) {
-      setFormData(prev => ({ ...prev, household_head_name: '' }));
-    }
-  }, [errors]);
-
-  const validateForm = useCallback(() => {
-    const newErrors = {};
-
-    if (!formData.barangay) newErrors.barangay = 'Barangay is required';
-    if (!formData.contact_number) newErrors.contact_number = 'Contact number is required';
-    if (!formData.birth_date) newErrors.birth_date = 'Birth date is required';
-    if (!formData.sex) newErrors.sex = 'Sex is required';
-    if (formData.contact_number && !/^09\d{9}$/.test(formData.contact_number)) {
-      newErrors.contact_number = 'Contact number must be in format 09XXXXXXXXX';
-    }
-    if (formData.emergency_contact_number && !/^09\d{9}$/.test(formData.emergency_contact_number)) {
-      newErrors.emergency_contact_number = 'Emergency contact must be in format 09XXXXXXXXX';
-    }
-    if (formData.civil_status === 'married' && !formData.name_of_spouse) {
-      newErrors.name_of_spouse = 'Spouse name is required for married status';
-    }
-    if (formData.has_government_id === 'yes') {
-      if (!formData.gov_id_type) newErrors.gov_id_type = 'Government ID type is required';
-      if (!formData.gov_id_number) newErrors.gov_id_number = 'Government ID number is required';
-    }
-    if (formData.is_association_member === 'yes' && !formData.association_name) {
-      newErrors.association_name = 'Association name is required';
-    }
-    if (!formData.is_household_head && !formData.household_head_name) {
-      newErrors.household_head_name = 'Household head name is required';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  }, [formData]);
-
-  const loadPersonalDetails = useCallback(async () => {
-    if (!userId) return;
-    setLoading(true);
     try {
-      const response = await axiosInstance.get(`/api/rsbsa/beneficiary-details/user/${userId}`);
-      const backendData = response.data.data;
-      if (backendData) {
-        setFormData({
-          ...backendData,
-          sex: backendData.sex ? backendData.sex.charAt(0).toUpperCase() + backendData.sex.slice(1) : ''
-        });
-        setIsExistingRecord(true);
+      setLoading(true);
+      setError(null);
+
+      console.log(`Fetching personal details for user ID: ${userId}`);
+
+      // Fetch beneficiary details by user ID
+      // Using the correct endpoint from your API routes
+      const response = await axiosInstance.get(
+        `/api/rsbsa/beneficiary-details/user/${effectiveUserId}`
+      );
+
+      console.log('Personal details response:', response.data);
+
+      if (response.data?.success && response.data?.data) {
+        const beneficiaryData = response.data.data;
+        
+        // Map the beneficiary data to form data structure
+        const mappedData = {
+          // User information
+          first_name: beneficiaryData.user?.fname || '',
+          middle_name: beneficiaryData.user?.mname || '',
+          last_name: beneficiaryData.user?.lname || '',
+          extension_name: beneficiaryData.user?.extension_name || '',
+          email: beneficiaryData.user?.email || '',
+          
+          // RSBSA Information
+          rsbsa_number: beneficiaryData.rsbsa_number || '',
+          
+          // Location Information
+          barangay: beneficiaryData.barangay || '',
+          municipality: beneficiaryData.municipality || '',
+          province: beneficiaryData.province || '',
+          region: beneficiaryData.region || '',
+          
+          // Contact Information
+          contact_number: beneficiaryData.contact_number || '',
+          emergency_contact_number: beneficiaryData.emergency_contact_number || '',
+          
+          // Personal Information
+          birth_date: beneficiaryData.birth_date || '',
+          place_of_birth: beneficiaryData.place_of_birth || '',
+          sex: beneficiaryData.sex || '',
+          civil_status: beneficiaryData.civil_status || '',
+          name_of_spouse: beneficiaryData.name_of_spouse || '',
+          mothers_maiden_name: beneficiaryData.mothers_maiden_name || '',
+          
+          // Educational & Demographic
+          highest_education: beneficiaryData.highest_education || '',
+          religion: beneficiaryData.religion || '',
+          is_pwd: beneficiaryData.is_pwd || false,
+          
+          // Government ID
+          has_government_id: beneficiaryData.has_government_id || 'no',
+          gov_id_type: beneficiaryData.gov_id_type || '',
+          gov_id_number: beneficiaryData.gov_id_number || '',
+          
+          // Association
+          is_association_member: beneficiaryData.is_association_member || 'no',
+          association_name: beneficiaryData.association_name || '',
+          
+          // Household
+          is_household_head: beneficiaryData.is_household_head || false,
+          household_head_name: beneficiaryData.household_head_name || '',
+          
+          // Additional data
+          beneficiary_id: beneficiaryData.id || null,
+          user_id: beneficiaryData.user_id || userId,
+          data_source: beneficiaryData.data_source || '',
+          created_at: beneficiaryData.created_at || '',
+          updated_at: beneficiaryData.updated_at || '',
+          
+          // Related data
+          livelihoods: beneficiaryData.beneficiary_livelihoods || [],
+          farm_profiles: beneficiaryData.farm_profiles || [],
+          enrollments: beneficiaryData.rsbsa_enrollments || []
+        };
+
+        setFormData(mappedData);
+        
+        // Optionally cache to localStorage
+        try {
+          localStorage.setItem(
+            `personal_details_${effectiveUserId}`,
+            JSON.stringify(mappedData)
+          );
+        } catch (storageError) {
+          console.warn('Failed to cache personal details:', storageError);
+        }
       } else {
-        setIsExistingRecord(false);
+        console.warn('No beneficiary data found for user:', userId);
+        setFormData({});
       }
-    } catch (error) {
-      console.error("Error loading personal details:", error);
-      setIsExistingRecord(false);
-      setErrors({ general: 'Failed to load profile data' });
+    } catch (err) {
+      console.error('Error fetching personal details:', err);
+      
+      const errorMessage = err.response?.data?.message || 
+                          err.message || 
+                          'Failed to fetch personal details';
+      
+      setError(errorMessage);
+      
+      // Try to load from localStorage cache as fallback
+      try {
+        // 1) Prefer previously cached mapped data
+        const cachedData = localStorage.getItem(`personal_details_${effectiveUserId}`);
+        if (cachedData) {
+          console.log('Using cached personal details');
+          setFormData(JSON.parse(cachedData));
+          return;
+        }
+
+        // 2) Fallback to rsbsa_form_data if available (maps on the fly)
+        const rsbsaFormRaw = localStorage.getItem('rsbsa_form_data');
+        if (rsbsaFormRaw) {
+          const rsbsaForm = JSON.parse(rsbsaFormRaw);
+          const beneficiaryData = rsbsaForm?.beneficiaryDetails;
+          if (beneficiaryData) {
+            const mappedData = {
+              first_name: beneficiaryData.user?.fname || '',
+              middle_name: beneficiaryData.user?.mname || '',
+              last_name: beneficiaryData.user?.lname || '',
+              extension_name: beneficiaryData.user?.extension_name || '',
+              email: beneficiaryData.user?.email || '',
+              rsbsa_number: beneficiaryData.rsbsa_number || '',
+              barangay: beneficiaryData.barangay || '',
+              municipality: beneficiaryData.municipality || '',
+              province: beneficiaryData.province || '',
+              region: beneficiaryData.region || '',
+              contact_number: beneficiaryData.contact_number || '',
+              emergency_contact_number: beneficiaryData.emergency_contact_number || '',
+              birth_date: beneficiaryData.birth_date || '',
+              place_of_birth: beneficiaryData.place_of_birth || '',
+              sex: beneficiaryData.sex || '',
+              civil_status: beneficiaryData.civil_status || '',
+              name_of_spouse: beneficiaryData.name_of_spouse || '',
+              mothers_maiden_name: beneficiaryData.mothers_maiden_name || '',
+              highest_education: beneficiaryData.highest_education || '',
+              religion: beneficiaryData.religion || '',
+              is_pwd: beneficiaryData.is_pwd || false,
+              has_government_id: beneficiaryData.has_government_id || 'no',
+              gov_id_type: beneficiaryData.gov_id_type || '',
+              gov_id_number: beneficiaryData.gov_id_number || '',
+              is_association_member: beneficiaryData.is_association_member || 'no',
+              association_name: beneficiaryData.association_name || '',
+              is_household_head: beneficiaryData.is_household_head || false,
+              household_head_name: beneficiaryData.household_head_name || '',
+              beneficiary_id: beneficiaryData.id || null,
+              user_id: beneficiaryData.user_id || effectiveUserId,
+              data_source: beneficiaryData.data_source || 'self_registration',
+              created_at: beneficiaryData.created_at || '',
+              updated_at: beneficiaryData.updated_at || '',
+              livelihoods: beneficiaryData.beneficiary_livelihoods || [],
+              farm_profiles: beneficiaryData.farm_profiles || [],
+              enrollments: beneficiaryData.rsbsa_enrollments || []
+            };
+            setFormData(mappedData);
+          }
+        }
+      } catch (cacheError) {
+        console.warn('Failed to load cached data:', cacheError);
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  // Fetch data on mount and when userId changes
+  useEffect(() => {
+    fetchPersonalDetails();
   }, [userId]);
 
-  const savePersonalDetails = useCallback(async () => {
-    if (!validateForm()) return false;
-    if (!userId) return false;
-    setSaving(true);
-    try {
-      const backendData = { ...formData, sex: formData.sex.toLowerCase() };
-      const payload = { user_id: userId, ...backendData };
-      let response;
-
-      if (isExistingRecord) {
-        response = await axiosInstance.put(`/api/rsbsa/beneficiary-details/user/${userId}`, payload);
-      } else {
-        response = await axiosInstance.post('/api/rsbsa/beneficiary-details', payload);
-      }
-
-      const savedData = response.data.data;
-      setFormData({
-        ...savedData,
-        sex: savedData.sex ? savedData.sex.charAt(0).toUpperCase() + savedData.sex.slice(1) : ''
-      });
-      setIsExistingRecord(true);
-
-      localStorage.setItem(`personal_details_${userId}`, JSON.stringify(savedData));
-
-      return true;
-    } catch (error) {
-      console.error("Error saving personal details:", error.response?.data || error.message);
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [formData, userId, validateForm, isExistingRecord]);
-
-  const getCompletionPercentage = useCallback(() => {
-    const ignoredFields = [
-      'system_generated_rsbsa_number','manual_rsbsa_number',
-      'rsbsa_verification_status','rsbsa_verification_notes',
-      'data_source'
-    ];
-    const relevantKeys = Object.keys(formData).filter(k => !ignoredFields.includes(k));
-    const completedFields = relevantKeys.filter(key => {
-      const value = formData[key];
-      return value !== '' && value !== null && value !== undefined && value !== false;
-    }).length;
-    return Math.round((completedFields / relevantKeys.length) * 100);
-  }, [formData]);
-
-  const resetForm = useCallback(() => {
-    setFormData({
-      system_generated_rsbsa_number: '',
-      manual_rsbsa_number: '',
-      rsbsa_verification_status: 'not_verified',
-      rsbsa_verification_notes: '',
-      barangay: '',
-      municipality: 'Opol',
-      province: 'Misamis Oriental',
-      region: 'Region X (Northern Mindanao)',
-      contact_number: '',
-      emergency_contact_number: '',
-      birth_date: '',
-      place_of_birth: '',
-      sex: '',
-      civil_status: '',
-      name_of_spouse: '',
-      highest_education: '',
-      religion: '',
-      is_pwd: false,
-      has_government_id: 'no',
-      gov_id_type: '',
-      gov_id_number: '',
-      is_association_member: 'no',
-      association_name: '',
-      mothers_maiden_name: '',
-      is_household_head: false,
-      household_head_name: '',
-      profile_completion_status: 'pending',
-      is_profile_verified: false,
-      verification_notes: '',
-      profile_verified_at: null,
-      profile_verified_by: null,
-      data_source: 'self_registration',
-    });
-    setErrors({});
-    setIsExistingRecord(false);
-    setEnrollmentStatus(null);
-  }, []);
-
-  // ✅ new function to fetch enrollment status
-  const loadEnrollmentStatus = useCallback(async (beneficiaryId) => {
-    if (!beneficiaryId) return;
-    setEnrollmentLoading(true);
-    try {
-      const response = await axiosInstance.get(`/api/rsbsa/beneficiary-details/${beneficiaryId}/enrollment-status`);
-      setEnrollmentStatus(response.data.status || null);
-    } catch (error) {
-      console.error("Error loading enrollment status:", error);
-      setEnrollmentStatus(null);
-    } finally {
-      setEnrollmentLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (userId) {
-      loadPersonalDetails();
-      // call enrollment status loader only if you already know the beneficiary id
-      // e.g., once backend gives you BeneficiaryDetail.id
-    }
-  }, [userId, loadPersonalDetails]);
+  const refresh = () => {
+    fetchPersonalDetails();
+  };
 
   return {
     formData,
-    errors,
     loading,
-    saving,
-    isExistingRecord,
-    barangayOptions,
-    civilStatusOptions,
-    educationOptions,
-    yesNoOptions,
-    updateField,
-    validateForm,
-    loadPersonalDetails,
-    savePersonalDetails,
-    resetForm,
-    getCompletionPercentage,
-    isCreate: !isExistingRecord,
-    isUpdate: isExistingRecord,
-    // ✅ new returns
-    enrollmentStatus,
-    enrollmentLoading,
-    loadEnrollmentStatus,
+    error,
+    refresh,
+    setFormData 
   };
 };
 

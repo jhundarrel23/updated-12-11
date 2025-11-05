@@ -30,7 +30,7 @@ class SubsidyAnalyticsController extends Controller
         ])->findOrFail($id);
 
         // Role-based access control
-        if ($user->role === 'coordinator' && $program->created_by !== $user->id) {
+        if ($user && $user->role === 'coordinator' && $program->created_by !== $user->id) {
             return response()->json(['error' => 'Unauthorized access'], 403);
         }
 
@@ -75,12 +75,12 @@ class SubsidyAnalyticsController extends Controller
             'creator.sector:id,sector_name',
             'beneficiaries.beneficiary:id,user_id,barangay,rsbsa_number',
             'beneficiaries.beneficiary.user:id,fname,lname',
-            'beneficiaries.items'
+            'beneficiaries.items.inventory:id,item_name,unit'
         ])->whereIn('status', ['ongoing', 'completed', 'pending'])
           ->where('approval_status', 'approved');
 
         // Role-based filtering
-        if ($user->role === 'coordinator') {
+        if ($user && $user->role === 'coordinator') {
             $query->where('created_by', $user->id);
         }
 
@@ -113,7 +113,10 @@ class SubsidyAnalyticsController extends Controller
                 )
             ],
             'ongoing_programs_progress' => [],
-            'recent_distributions' => $this->getRecentDistributions($user)
+            'recent_distributions' => $this->getRecentDistributions($user),
+            
+            // Items breakdown across all programs
+            'items_breakdown' => $this->getAllItemsBreakdown($programs)
         ];
 
         // Calculate overall completion rate
@@ -156,10 +159,36 @@ class SubsidyAnalyticsController extends Controller
                         'distributed_items' => $b->items->where('status', 'distributed')->count(),
                         'pending_items' => $b->items->where('status', 'pending')->count(),
                         'unclaimed_items' => $b->items->where('status', 'unclaimed')->count(),
+                        // Individual items for this beneficiary
+                        'items' => $b->items->map(function ($item) {
+                            return [
+                                'id' => $item->id,
+                                'item_name' => $item->item_name,
+                                'quantity' => $item->quantity,
+                                'unit' => $item->unit,
+                                'assistance_type' => $item->assistance_type,
+                                'status' => $item->status,
+                                'unit_value' => $item->unit_value,
+                                'total_value' => $item->total_value,
+                                'distributed_at' => $item->distributed_at,
+                                'distributed_by' => $item->distributed_by,
+                                'unclaimed_at' => $item->unclaimed_at,
+                                'unclaimed_reason' => $item->unclaimed_reason,
+                                'coordinator_notes' => $item->coordinator_notes,
+                                'inventory' => $item->inventory ? [
+                                    'id' => $item->inventory->id,
+                                    'item_name' => $item->inventory->item_name,
+                                    'unit' => $item->inventory->unit
+                                ] : null
+                            ];
+                        })
                     ];
                 }),
                 'progress' => $analytics['progress_summary'],
-                'beneficiary_progress' => $analytics['beneficiary_summary']
+                'beneficiary_progress' => $analytics['beneficiary_summary'],
+                
+                // Item details for this program
+                'items_detail' => $this->getProgramItemsDetail($program)
             ];
         }
 
@@ -182,7 +211,7 @@ class SubsidyAnalyticsController extends Controller
         ])->findOrFail($id);
 
         // Role-based access control
-        if ($user->role === 'coordinator' && $program->created_by !== $user->id) {
+        if ($user && $user->role === 'coordinator' && $program->created_by !== $user->id) {
             return response()->json(['error' => 'Unauthorized access'], 403);
         }
 
@@ -297,7 +326,7 @@ class SubsidyAnalyticsController extends Controller
         ])->where('status', 'completed')->findOrFail($id);
 
         // Role-based access control
-        if ($user->role === 'coordinator' && $program->created_by !== $user->id) {
+        if ($user && $user->role === 'coordinator' && $program->created_by !== $user->id) {
             return response()->json(['error' => 'Unauthorized access'], 403);
         }
 
@@ -381,7 +410,7 @@ class SubsidyAnalyticsController extends Controller
         $program = SubsidyProgram::findOrFail($id);
 
         // Role-based access control
-        if ($user->role === 'coordinator' && $program->created_by !== $user->id) {
+        if ($user && $user->role === 'coordinator' && $program->created_by !== $user->id) {
             return response()->json(['error' => 'Unauthorized access'], 403);
         }
 
@@ -425,7 +454,7 @@ class SubsidyAnalyticsController extends Controller
         ])->findOrFail($id);
 
         // Role-based access control
-        if ($user->role === 'coordinator' && $program->created_by !== $user->id) {
+        if ($user && $user->role === 'coordinator' && $program->created_by !== $user->id) {
             return response()->json(['error' => 'Unauthorized access'], 403);
         }
 
@@ -646,7 +675,7 @@ class SubsidyAnalyticsController extends Controller
             ->whereNotNull('program_beneficiary_items.distributed_at');
 
         // Role-based filtering
-        if ($user->role === 'coordinator') {
+        if ($user && $user->role === 'coordinator') {
             $query->where('subsidy_programs.created_by', $user->id);
         }
 
@@ -676,6 +705,114 @@ class SubsidyAnalyticsController extends Controller
                     'barangay' => $item->barangay
                 ];
             });
+    }
+
+    /**
+     * Get detailed breakdown of all items across programs
+     */
+    private function getAllItemsBreakdown($programs)
+    {
+        $itemsBreakdown = [];
+
+        foreach ($programs as $program) {
+            foreach ($program->beneficiaries as $beneficiary) {
+                foreach ($beneficiary->items as $item) {
+                    $key = $item->item_name;
+                    
+                    if (!isset($itemsBreakdown[$key])) {
+                        $itemsBreakdown[$key] = [
+                            'item_name' => $item->item_name,
+                            'unit' => $item->unit,
+                            'assistance_type' => $item->assistance_type,
+                            'total_quantity' => 0,
+                            'distributed_quantity' => 0,
+                            'pending_quantity' => 0,
+                            'unclaimed_quantity' => 0,
+                            'cancelled_quantity' => 0,
+                            'total_value' => 0,
+                            'distributed_value' => 0
+                        ];
+                    }
+                    
+                    $itemsBreakdown[$key]['total_quantity'] += $item->quantity;
+                    $itemsBreakdown[$key]['total_value'] += $item->total_value ?? 0;
+                    
+                    if ($item->status === 'distributed') {
+                        $itemsBreakdown[$key]['distributed_quantity'] += $item->quantity;
+                        $itemsBreakdown[$key]['distributed_value'] += $item->total_value ?? 0;
+                    } elseif ($item->status === 'pending') {
+                        $itemsBreakdown[$key]['pending_quantity'] += $item->quantity;
+                    } elseif ($item->status === 'unclaimed') {
+                        $itemsBreakdown[$key]['unclaimed_quantity'] += $item->quantity;
+                    } elseif ($item->status === 'cancelled') {
+                        $itemsBreakdown[$key]['cancelled_quantity'] += $item->quantity;
+                    }
+                }
+            }
+        }
+
+        // Calculate completion rate
+        foreach ($itemsBreakdown as $key => &$item) {
+            $item['completion_rate'] = $item['total_quantity'] > 0 
+                ? round(($item['distributed_quantity'] / $item['total_quantity']) * 100, 2) 
+                : 0;
+        }
+
+        return array_values($itemsBreakdown);
+    }
+
+    /**
+     * Get item details for a specific program
+     */
+    private function getProgramItemsDetail($program)
+    {
+        $itemsDetail = [];
+
+        foreach ($program->beneficiaries as $beneficiary) {
+            foreach ($beneficiary->items as $item) {
+                $key = $item->item_name;
+                
+                if (!isset($itemsDetail[$key])) {
+                    $itemsDetail[$key] = [
+                        'item_name' => $item->item_name,
+                        'unit' => $item->unit,
+                        'assistance_type' => $item->assistance_type,
+                        'total_quantity' => 0,
+                        'distributed_quantity' => 0,
+                        'pending_quantity' => 0,
+                        'unclaimed_quantity' => 0,
+                        'cancelled_quantity' => 0,
+                        'beneficiaries_count' => 0,
+                        'total_value' => 0,
+                        'distributed_value' => 0
+                    ];
+                }
+                
+                $itemsDetail[$key]['total_quantity'] += $item->quantity;
+                $itemsDetail[$key]['total_value'] += $item->total_value ?? 0;
+                $itemsDetail[$key]['beneficiaries_count']++;
+                
+                if ($item->status === 'distributed') {
+                    $itemsDetail[$key]['distributed_quantity'] += $item->quantity;
+                    $itemsDetail[$key]['distributed_value'] += $item->total_value ?? 0;
+                } elseif ($item->status === 'pending') {
+                    $itemsDetail[$key]['pending_quantity'] += $item->quantity;
+                } elseif ($item->status === 'unclaimed') {
+                    $itemsDetail[$key]['unclaimed_quantity'] += $item->quantity;
+                } elseif ($item->status === 'cancelled') {
+                    $itemsDetail[$key]['cancelled_quantity'] += $item->quantity;
+                }
+            }
+        }
+
+        // Calculate completion rate
+        foreach ($itemsDetail as $key => &$item) {
+            $item['completion_rate'] = $item['total_quantity'] > 0 
+                ? round(($item['distributed_quantity'] / $item['total_quantity']) * 100, 2) 
+                : 0;
+        }
+
+        return array_values($itemsDetail);
     }
 
     /**

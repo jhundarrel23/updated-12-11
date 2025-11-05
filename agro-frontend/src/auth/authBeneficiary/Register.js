@@ -112,7 +112,6 @@ By checking the box below, you acknowledge that you have read, understood, and a
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       errors.email = 'Please enter a valid email address';
     } else if (formErrors.email) {
-      // Include backend validation errors (like email taken)
       errors.email = formErrors.email;
     }
     
@@ -127,7 +126,6 @@ By checking the box below, you acknowledge that you have read, understood, and a
     } else if (formData.username.length < 3) {
       errors.username = 'Username must be at least 3 characters long';
     } else if (formErrors.username) {
-      // Include backend validation errors (like username taken)
       errors.username = formErrors.username;
     }
     
@@ -138,7 +136,6 @@ By checking the box below, you acknowledge that you have read, understood, and a
     } else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
       errors.password = 'Password must contain at least one uppercase letter, one lowercase letter, and one number';
     } else if (formErrors.password) {
-      // Include the password/username matching error from the hook
       errors.password = formErrors.password;
     }
     
@@ -147,7 +144,6 @@ By checking the box below, you acknowledge that you have read, understood, and a
     } else if (formData.password !== formData.confirmPassword) {
       errors.confirmPassword = 'Passwords do not match';
     } else if (formErrors.confirmPassword) {
-      // Include password confirmation errors from the hook
       errors.confirmPassword = formErrors.confirmPassword;
     }
     
@@ -188,13 +184,13 @@ By checking the box below, you acknowledge that you have read, understood, and a
   const nextStep = () => {
     if (validateCurrentStep()) {
       setCurrentStep((prev) => Math.min(prev + 1, 3));
-      setValidationErrors({}); // Clear errors when moving to next step
+      setValidationErrors({});
     }
   };
 
   const prevStep = () => {
     setCurrentStep((prev) => Math.max(prev - 1, 1));
-    setValidationErrors({}); // Clear errors when going back
+    setValidationErrors({});
   };
 
   const handleSubmit = (e) => {
@@ -208,12 +204,10 @@ By checking the box below, you acknowledge that you have read, understood, and a
     }
   };
 
-  // Enhanced input change handler to clear validation errors
   const handleInputChange = (e) => {
     const { name } = e.target;
-    handleChange(e); // This will trigger username check in the hook
+    handleChange(e);
     
-    // Clear local validation error for this field when user starts typing
     if (validationErrors[name]) {
       setValidationErrors(prev => {
         const newErrors = { ...prev };
@@ -383,7 +377,6 @@ By checking the box below, you acknowledge that you have read, understood, and a
       title="Almost There!"
       subtitle="Review and accept the beneficiary program terms"
     >
-      {/* Terms and Conditions Section */}
       <div className="terms-section">
         <div className="terms-container">
           <h3 className="terms-title">Municipal Agricultural Office Beneficiary Agreement</h3>
@@ -397,7 +390,6 @@ By checking the box below, you acknowledge that you have read, understood, and a
             checked={agreedToTerms}
             onChange={(e) => {
               setAgreedToTerms(e.target.checked);
-              // Clear terms error when user agrees
               if (e.target.checked && validationErrors.terms) {
                 setValidationErrors(prev => {
                   const newErrors = { ...prev };
@@ -421,6 +413,14 @@ By checking the box below, you acknowledge that you have read, understood, and a
 
   return (
     <div className="registration-container">
+      {/* MAO Logo Watermark */}
+      <img 
+        src={`${process.env.PUBLIC_URL}/static/images/logo/logo.png`}
+        alt=""
+        className="logo-watermark"
+        aria-hidden="true"
+      />
+
       {/* Animated background elements */}
       <div className="background-blob blob-1" />
       <div className="background-blob blob-2" />
@@ -463,7 +463,6 @@ By checking the box below, you acknowledge that you have read, understood, and a
         {/* Right side - Form */}
         <div className="form-section">
           <div className="w-full max-w-md">
-            {/* Progress indicator */}
             <ProgressIndicator currentStep={currentStep} totalSteps={3} />
 
             <div className="form-container">

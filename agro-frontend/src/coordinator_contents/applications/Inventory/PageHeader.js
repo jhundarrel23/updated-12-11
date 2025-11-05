@@ -8,6 +8,7 @@ import {
   Tabs,
   Tab
 } from '@mui/material';
+import DashboardIcon from '@mui/icons-material/Dashboard';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import StorageIcon from '@mui/icons-material/Storage';
 import HistoryIcon from '@mui/icons-material/History';
@@ -16,25 +17,26 @@ import AnalyticsIcon from '@mui/icons-material/Analytics';
 function PageHeader({ activeTab = 0, onTabChange }) {
   const navigationTabs = [
     {
-      label: 'Item Management',
-      icon: <InventoryIcon fontSize="small" />,
+      label: 'Dashboard',
+      icon: <DashboardIcon fontSize="small" />,
       value: 0
     },
     {
-      label: 'Stock Management',
-      icon: <StorageIcon fontSize="small" />,
+      label: 'Inventory List',
+      icon: <InventoryIcon fontSize="small" />,
       value: 1
+    },
+    {
+      label: 'Batch Management',
+      icon: <StorageIcon fontSize="small" />,
+      value: 2
     },
     {
       label: 'Transaction History',
       icon: <HistoryIcon fontSize="small" />,
-      value: 2
-    },
-    {
-      label: 'Reports & Analytics',
-      icon: <AnalyticsIcon fontSize="small" />,
       value: 3
-    }
+    },
+  
   ];
 
   const handleTabChange = (event, newValue) => {

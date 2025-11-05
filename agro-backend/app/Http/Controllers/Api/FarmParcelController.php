@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\FarmParcel;
+use App\Models\RsbsaEnrollment;
+use App\Models\BeneficiaryDetail;
+use App\Models\FarmProfile;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
@@ -325,29 +328,97 @@ class FarmParcelController extends Controller
             ], 500);
         }
     }
+/**
+ * Get farm parcels for a specific user
+ * Route: GET /api/rsbsa/farm-parcels/user/{userId}
+ */
+public function forUser(string $userId): JsonResponse
+{
+    try {
+        Log::info('Fetching farm parcels for user ID: ' . $userId);
+        
+        // Step 1: Try to get from latest enrollment
+        $enrollment = RsbsaEnrollment::with([
+            'farmProfile.farmParcels.commodities',
+            'farmProfile.farmParcels.sector'
+        ])
+        ->where('user_id', $userId)
+        ->latest('created_at')
+        ->first();
 
-    public function forUser(string $userId): \Illuminate\Http\JsonResponse
-    {
-        $enrollment = \App\Models\RsbsaEnrollment::with([
-            'farmProfile.farmParcels.commodities'
-        ])->where('user_id', $userId)->latest()->first();
+        if ($enrollment && $enrollment->farmProfile && $enrollment->farmProfile->farmParcels->isNotEmpty()) {
+            $parcels = $enrollment->farmProfile->farmParcels;
+            
+            Log::info('Farm parcels found via enrollment', [
+                'user_id' => $userId,
+                'enrollment_id' => $enrollment->id,
+                'parcel_count' => $parcels->count()
+            ]);
 
-        if (!$enrollment || !$enrollment->farmProfile) {
             return response()->json([
                 'success' => true,
-                'data' => [],
-                'total_count' => 0,
-                'message' => 'No farm profile or parcels found for this user'
+                'data' => $parcels->load(['commodities', 'sector']),
+                'total_count' => $parcels->count(),
+                'message' => 'Farm parcels retrieved successfully'
             ]);
         }
 
-        $parcels = $enrollment->farmProfile->farmParcels;
+        // Step 2: If no enrollment, try getting farm profile directly via beneficiary
+        $beneficiaryDetail = BeneficiaryDetail::where('user_id', $userId)->first();
+        
+        if ($beneficiaryDetail) {
+            $farmProfile = FarmProfile::where('beneficiary_id', $beneficiaryDetail->id)
+                ->with(['farmParcels.commodities', 'farmParcels.sector'])
+                ->latest()
+                ->first();
+            
+            if ($farmProfile && $farmProfile->farmParcels->isNotEmpty()) {
+                $parcels = $farmProfile->farmParcels;
+                
+                Log::info('Farm parcels found via farm profile', [
+                    'user_id' => $userId,
+                    'beneficiary_id' => $beneficiaryDetail->id,
+                    'farm_profile_id' => $farmProfile->id,
+                    'parcel_count' => $parcels->count()
+                ]);
+
+                return response()->json([
+                    'success' => true,
+                    'data' => $parcels->load(['commodities', 'sector']),
+                    'total_count' => $parcels->count(),
+                    'message' => 'Farm parcels retrieved successfully'
+                ]);
+            }
+        }
+
+        // Step 3: No data found
+        Log::info('No farm parcels found for user', [
+            'user_id' => $userId,
+            'has_beneficiary_detail' => isset($beneficiaryDetail),
+            'has_enrollment' => isset($enrollment)
+        ]);
 
         return response()->json([
             'success' => true,
-            'data' => $parcels->load(['commodities']),
-            'total_count' => $parcels->count(),
-            'message' => 'Farm parcels retrieved successfully'
+            'data' => [],
+            'total_count' => 0,
+            'message' => 'No farm parcels found for this user'
         ]);
+
+    } catch (\Exception $e) {
+        Log::error('Error fetching farm parcels for user', [
+            'user_id' => $userId,
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'data' => [],
+            'total_count' => 0,
+            'message' => 'Failed to retrieve farm parcels',
+            'error' => $e->getMessage()
+        ], 500);
     }
+}
 }

@@ -1,3 +1,4 @@
+/* eslint-disable camelcase */
 import React from 'react';
 import PropTypes from 'prop-types';
 
@@ -8,10 +9,20 @@ const ProgramDocument = ({
   coordinatorName = "Program Coordinator"
 }) => {
   const getBeneficiaryName = (beneficiary) => {
+    // Check nested structure first (from API)
+    if (beneficiary.beneficiary?.user) {
+      const { fname, lname } = beneficiary.beneficiary.user;
+      if (fname || lname) {
+        return `${fname || ''} ${lname || ''}`.trim();
+      }
+    }
+    
+    // Check direct properties
     if (beneficiary.beneficiary_name) return beneficiary.beneficiary_name;
     if (beneficiary.full_name) return beneficiary.full_name;
     if (beneficiary.name) return beneficiary.name;
     
+    // Check various field names
     const firstName = beneficiary.firstName || beneficiary.fname || beneficiary.first_name;
     const middleName = beneficiary.middleName || beneficiary.mname || beneficiary.middle_name;
     const lastName = beneficiary.lastName || beneficiary.lname || beneficiary.last_name;
@@ -19,21 +30,33 @@ const ProgramDocument = ({
     if (firstName || middleName || lastName) {
       return [firstName, middleName, lastName].filter(Boolean).join(' ');
     }
-    return '';
+    
+    return 'Unknown Beneficiary';
   };
 
   const getRSBSANumber = (beneficiary) => {
+    // Check nested structure first
+    if (beneficiary.beneficiary?.rsbsa_number) {
+      return beneficiary.beneficiary.rsbsa_number;
+    }
+    
     return beneficiary.rsbsa_number || 
            beneficiary.rsbsaNumber || 
            'Not Available';
   };
 
   const getBeneficiaryAddress = (beneficiary) => {
+    // Check nested structure first
+    if (beneficiary.beneficiary?.barangay) {
+      return beneficiary.beneficiary.barangay;
+    }
+    
     const address = beneficiary.address || 
                    beneficiary.streetPurokBarangay ||
                    beneficiary.barangay ||
                    '';
     
+    // Clean up address by removing redundant text
     if (address.toLowerCase().includes('misamis oriental')) {
       return address.replace(/misamis oriental/gi, '').trim().replace(/,$/, '');
     }
@@ -43,6 +66,20 @@ const ProgramDocument = ({
     }
     
     return address;
+  };
+
+  const getCoordinatorName = () => {
+    // Check if program has creator (coordinator)
+    if (program.creator) {
+      const { fname, mname, lname, extension_name } = program.creator;
+      const nameParts = [fname, mname, lname, extension_name].filter(Boolean);
+      if (nameParts.length > 0) {
+        return nameParts.join(' ');
+      }
+    }
+    
+    // Fallback to provided coordinatorName prop
+    return coordinatorName;
   };
 
   return (
@@ -209,14 +246,22 @@ const ProgramDocument = ({
         }
         
         .signature-line {
-          border-top: 2px solid #000;
           margin: 60px 10px 5px;
           padding-top: 5px;
+        }
+        
+        .signature-line.with-underline {
+          border-top: 2px solid #000;
         }
         
         .signature-name {
           font-weight: bold;
           margin-bottom: 3px;
+          text-decoration: none;
+        }
+        
+        .signature-name.name-underline {
+          text-decoration: underline;
         }
         
         .signature-title {
@@ -327,12 +372,7 @@ const ProgramDocument = ({
           </div>
           <div className="info-item">
             <span className="info-label">Coordinator:</span>
-            <span className="info-value">
-              {program.creator 
-                ? `${program.creator.fname || ''} ${program.creator.lname || ''}`.trim()
-                : coordinatorName
-              }
-            </span>
+            <span className="info-value">{getCoordinatorName()}</span>
           </div>
         </div>
       </div>
@@ -385,12 +425,7 @@ const ProgramDocument = ({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '40px', maxWidth: '700px', margin: '0 auto' }}>
           <div className="signature-block">
             <div className="signature-line">
-              <div className="signature-name">
-                {program.creator 
-                  ? `${program.creator.fname || ''} ${program.creator.lname || ''}`.trim()
-                  : coordinatorName
-                }
-              </div>
+              <div className="signature-name">{getCoordinatorName()}</div>
               <div className="signature-title">Program Coordinator</div>
             </div>
           </div>

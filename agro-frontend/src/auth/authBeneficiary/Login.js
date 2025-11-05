@@ -173,6 +173,14 @@ export default function LoginBeneficiary() {
 
   return (
     <div className="registration-container">
+      {/* MAO Logo Watermark */}
+      <img 
+        src={`${process.env.PUBLIC_URL}/static/images/logo/logo.png`}
+        alt=""
+        className="logo-watermark"
+        aria-hidden="true"
+      />
+
       {/* Animated background elements */}
       <div className="background-blob blob-1" />
       <div className="background-blob blob-2" />

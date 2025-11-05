@@ -2,12 +2,11 @@
 import axios from 'axios';
 
 const axiosInstance = axios.create({
-  baseURL: 'http://localhost:8000',
+  baseURL: 'http://192.168.254.101:8000',
   headers: {
     Accept: 'application/json',
   },
 });
-
 
 axiosInstance.interceptors.request.use(
   (config) => {

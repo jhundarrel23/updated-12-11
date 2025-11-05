@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 import { useState } from 'react';
 import {
   Table,
@@ -25,7 +26,9 @@ import {
   Users,
   Boxes,
   Search,
-  FileText
+  FileText,
+  UserCheck,
+  UserPlus
 } from 'lucide-react';
 
 const ServiceEventHistoryTable = ({ events, onView, loading }) => {
@@ -39,7 +42,8 @@ const ServiceEventHistoryTable = ({ events, onView, loading }) => {
     return (
       event.catalog?.name?.toLowerCase().includes(searchLower) ||
       event.barangay?.toLowerCase().includes(searchLower) ||
-      event.status?.toLowerCase().includes(searchLower)
+      event.status?.toLowerCase().includes(searchLower) ||
+      event.event_type?.toLowerCase().includes(searchLower)
     );
   });
 
@@ -64,12 +68,101 @@ const ServiceEventHistoryTable = ({ events, onView, loading }) => {
     }
   };
 
+  const getEventTypeColor = (eventType) => {
+    switch (eventType) {
+      case 'registered':
+        return 'primary';
+      case 'community':
+        return 'secondary';
+      case 'mixed':
+        return 'warning';
+      default:
+        return 'default';
+    }
+  };
+
+  const getEventTypeLabel = (eventType) => {
+    switch (eventType) {
+      case 'registered':
+        return 'Registered Only';
+      case 'community':
+        return 'Community Only';
+      case 'mixed':
+        return 'Mixed Event';
+      default:
+        return 'Standard';
+    }
+  };
+
   const formatDate = (dateString) => {
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
     });
+  };
+
+  // Get participant breakdown
+  const getParticipantBreakdown = (event) => {
+    const registeredCount = event.beneficiaries?.length || 0;
+    const communityCount = event.service_aggregates?.length || 0;
+    return { registeredCount, communityCount };
+  };
+
+  // Render participant display based on event type
+  const renderParticipants = (event) => {
+    const { registeredCount, communityCount } = getParticipantBreakdown(event);
+    const totalParticipants = registeredCount + communityCount;
+
+    // If no participants at all
+    if (totalParticipants === 0) {
+      return (
+        <Chip 
+          label="0"
+          size="small"
+          variant="outlined"
+          color="default"
+        />
+      );
+    }
+
+    // If only one type of participant, show just the total
+    if (registeredCount === 0 || communityCount === 0) {
+      return (
+        <Chip 
+          label={totalParticipants}
+          size="small"
+          variant="outlined"
+          color={registeredCount > 0 ? 'primary' : 'secondary'}
+        />
+      );
+    }
+
+    // If mixed event, show breakdown
+    return (
+      <Stack direction="row" spacing={1} justifyContent="center">
+        <Tooltip title={`${registeredCount} Registered`}>
+          <Chip 
+            icon={<UserCheck size={12} />}
+            label={registeredCount}
+            size="small"
+            variant="outlined"
+            color="primary"
+            sx={{ fontSize: '0.7rem' }}
+          />
+        </Tooltip>
+        <Tooltip title={`${communityCount} Community`}>
+          <Chip 
+            icon={<UserPlus size={12} />}
+            label={communityCount}
+            size="small"
+            variant="outlined"
+            color="secondary"
+            sx={{ fontSize: '0.7rem' }}
+          />
+        </Tooltip>
+      </Stack>
+    );
   };
 
   const paginatedEvents = filteredEvents.slice(
@@ -141,7 +234,7 @@ const ServiceEventHistoryTable = ({ events, onView, loading }) => {
               <TableCell sx={{ fontWeight: 600 }} align="center">
                 <Stack direction="row" alignItems="center" justifyContent="center" spacing={1}>
                   <Users size={16} />
-                  <span>Beneficiaries</span>
+                  <span>Participants</span>
                 </Stack>
               </TableCell>
               <TableCell sx={{ fontWeight: 600 }} align="center">
@@ -150,6 +243,7 @@ const ServiceEventHistoryTable = ({ events, onView, loading }) => {
                   <span>Items</span>
                 </Stack>
               </TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>Type</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>Remarks</TableCell>
               <TableCell sx={{ fontWeight: 600 }} align="right">Actions</TableCell>
@@ -182,16 +276,20 @@ const ServiceEventHistoryTable = ({ events, onView, loading }) => {
                   </Typography>
                 </TableCell>
                 <TableCell align="center">
-                  <Chip 
-                    label={event.beneficiaries?.length || 0}
-                    size="small"
-                    variant="outlined"
-                  />
+                  {renderParticipants(event)}
                 </TableCell>
                 <TableCell align="center">
                   <Chip 
                     label={event.stocks?.length || 0}
                     size="small"
+                    variant="outlined"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Chip 
+                    label={getEventTypeLabel(event.event_type)}
+                    size="small"
+                    color={getEventTypeColor(event.event_type)}
                     variant="outlined"
                   />
                 </TableCell>

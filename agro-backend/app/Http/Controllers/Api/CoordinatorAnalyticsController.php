@@ -102,6 +102,18 @@ class CoordinatorAnalyticsController extends Controller
 			];
 		}
 
+		// Get additional stats for mobile app
+		$totalPrograms = DB::table('subsidy_programs')
+			->where('created_by', $coordinatorId)
+			->count();
+
+		$totalDistributions = DB::table('program_beneficiary_items')
+			->join('program_beneficiaries', 'program_beneficiary_items.program_beneficiary_id', '=', 'program_beneficiaries.id')
+			->join('subsidy_programs', 'program_beneficiaries.subsidy_program_id', '=', 'subsidy_programs.id')
+			->where('subsidy_programs.created_by', $coordinatorId)
+			->where('program_beneficiary_items.status', 'distributed')
+			->count();
+
 		return response()->json([
 			// Original keys
 			'assigned_beneficiaries' => $assignedBeneficiaries,
@@ -116,6 +128,9 @@ class CoordinatorAnalyticsController extends Controller
 			'farm_distribution' => $farmDistribution,
 			'top_commodities' => $topCommoditiesArr,
 			'monthly_assignments' => $monthlySeries,
+			// Mobile app specific fields
+			'total_programs' => (int) $totalPrograms,
+			'total_distributions' => (int) $totalDistributions,
 			'filters' => [
 				'commodity_id' => $commodityId,
 			],

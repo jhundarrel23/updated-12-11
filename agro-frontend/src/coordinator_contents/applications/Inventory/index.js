@@ -7,8 +7,9 @@ import { Grid, Container, Box, Typography, Card, CardContent, Button } from '@mu
 import Footer from 'src/components/Footer';
 import AnalyticsIcon from '@mui/icons-material/Analytics';
 
+import Dashboard from './Dashboard';
 import ItemList from './ItemList';
-import StockList from './stockList';
+import BatchList from './BatchList';
 import TransactionHistoryTable from './TransactionHistoryTable';
 import useHistoryList from './useHistoryList';
 
@@ -69,15 +70,17 @@ function InventoryManagement() {
   const renderTabContent = () => {
     switch (activeTab) {
       case 0:
-        return <ItemList />;
+        return <Dashboard onTabChange={setActiveTab} />;
       case 1:
-        return <StockList />;
+        return <ItemList />;
       case 2:
-        return <TransactionHistory />;
+        return <BatchList />;
       case 3:
+        return <TransactionHistory />;
+      case 4:
         return <ReportsAnalytics />;
       default:
-        return <ItemList />;
+        return <Dashboard onTabChange={setActiveTab} />;
     }
   };
 

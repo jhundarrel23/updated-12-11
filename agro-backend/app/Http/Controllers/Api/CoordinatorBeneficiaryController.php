@@ -17,6 +17,8 @@ class CoordinatorBeneficiaryController extends Controller
     const STATUS_APPROVED = 'approved';
     const DEFAULT_VALUE = 'N/A';
     const RBO_SECTOR_ID = 6;
+    const USER_STATUS_ACTIVE = 'active';
+    const USER_STATUS_INACTIVE = 'inactive';
 
     /**
      * Extract commodities from a beneficiary (with category filtering).
@@ -56,6 +58,10 @@ class CoordinatorBeneficiaryController extends Controller
 
         if (!$beneficiary || !$user) return null;
 
+        // ✅ NEW: Check user status
+        $userStatus = $user->status ?? self::USER_STATUS_ACTIVE;
+        $isInactive = ($userStatus === self::USER_STATUS_INACTIVE);
+
         $commodities = $this->extractCommodities($beneficiary, $categoryId);
 
         if ($mode === 'modal') {
@@ -69,6 +75,8 @@ class CoordinatorBeneficiaryController extends Controller
                 'commodities'     => $commodities,
                 'enrollment_year' => $enrollment->enrollment_year,
                 'enrollment_type' => $enrollment->enrollment_type,
+                'user_status'     => $userStatus, // ✅ NEW
+                'is_inactive'     => $isInactive, // ✅ NEW
             ];
         }
 
@@ -101,6 +109,8 @@ class CoordinatorBeneficiaryController extends Controller
             'farmTypes'         => collect($commodities)->pluck('farm_type')->unique()->filter()->values()->all(),
 
             'status'            => $enrollment->application_status ?? 'pending',
+            'user_status'       => $userStatus, // ✅ NEW
+            'is_inactive'       => $isInactive, // ✅ NEW
             'createdAt'         => $assignmentData['created_at'] ?? $enrollment->created_at,
             'updatedAt'         => $enrollment->updated_at,
 
@@ -209,14 +219,12 @@ class CoordinatorBeneficiaryController extends Controller
                     $sectors[$sector]['count']++;
                 }
                 
-                // Use appropriate measurement based on sector
                 if ($sector === 'livestock') {
                     $sectors[$sector]['total_heads'] += $numberOfHeads;
                 } else {
                     $sectors[$sector]['total_area'] += $parcelArea;
                 }
 
-                // Track farm types for rice and corn
                 if (($sector === 'rice' || $sector === 'corn') && $farmType) {
                     if (isset($sectors[$sector]['farm_types'][$farmType])) {
                         $sectors[$sector]['farm_types'][$farmType]++;
@@ -395,6 +403,7 @@ class CoordinatorBeneficiaryController extends Controller
 
     /**
      * Fetch enrollments (for modal) - CATEGORY-BASED FILTERING
+     * ✅ UPDATED: Exclude inactive users
      */
     public function enrollmentList(Request $request)
     {
@@ -452,6 +461,10 @@ class CoordinatorBeneficiaryController extends Controller
                     'beneficiaryDetail.user',
                     'beneficiaryDetail.farmProfiles.farmParcels.commodities.category',
                 ])
+                // ✅ NEW: Only include active users
+                ->whereHas('beneficiaryDetail.user', function($q) {
+                    $q->where('status', self::USER_STATUS_ACTIVE);
+                })
                 ->whereDoesntHave('coordinatorBeneficiaries', function($q) use ($coordinatorId) {
                     $q->where('coordinator_id', $coordinatorId);
                 });
@@ -509,6 +522,7 @@ class CoordinatorBeneficiaryController extends Controller
 
     /**
      * Fetch my beneficiaries (for table) with sector statistics
+     * ✅ UPDATED: Exclude inactive users
      */
     public function myBeneficiaries(Request $request)
     {
@@ -523,7 +537,8 @@ class CoordinatorBeneficiaryController extends Controller
                     'message' => 'Coordinator sector not set.',
                     'data' => [],
                     'total_count' => 0,
-                    'statistics' => $this->getEmptyStatistics()
+                    'statistics' => $this->getEmptyStatistics(),
+                    'coordinator_info' => null
                 ]);
             }
 
@@ -541,7 +556,8 @@ class CoordinatorBeneficiaryController extends Controller
                         'message' => 'No category found for your sector.',
                         'data' => [],
                         'total_count' => 0,
-                        'statistics' => $this->getEmptyStatistics()
+                        'statistics' => $this->getEmptyStatistics(),
+                        'coordinator_info' => null
                     ]);
                 }
             }
@@ -549,7 +565,12 @@ class CoordinatorBeneficiaryController extends Controller
             $beneficiariesQuery = CoordinatorBeneficiary::with([
                 'enrollment.beneficiaryDetail.user',
                 'enrollment.beneficiaryDetail.farmProfiles.farmParcels.commodities.category',
-            ])->where('coordinator_id', $coordinatorId);
+            ])
+            ->where('coordinator_id', $coordinatorId)
+            // ✅ NEW: Only include active users
+            ->whereHas('enrollment.beneficiaryDetail.user', function($q) {
+                $q->where('status', self::USER_STATUS_ACTIVE);
+            });
 
             if (!$isRBO && $coordinatorCategoryId) {
                 $beneficiariesQuery->whereHas('enrollment.beneficiaryDetail.farmProfiles.farmParcels.commodities', function($q) use ($coordinatorCategoryId) {
@@ -571,6 +592,25 @@ class CoordinatorBeneficiaryController extends Controller
 
             $statistics = $this->calculateSectorStatistics($flattened);
 
+            $coordinatorInfo = [
+                'id' => $coordinator->id,
+                'name' => trim(implode(' ', array_filter([
+                    strtoupper($coordinator->fname ?? ''),
+                    strtoupper($coordinator->mname ?? ''),
+                    strtoupper($coordinator->lname ?? ''),
+                    strtoupper($coordinator->extension_name ?? '')
+                ]))),
+                'first_name' => $coordinator->fname ?? '',
+                'middle_name' => $coordinator->mname ?? '',
+                'last_name' => $coordinator->lname ?? '',
+                'extension' => $coordinator->extension_name ?? '',
+                'email' => $coordinator->email ?? '',
+                'sector' => $coordinator->sector->sector_name ?? 'Agricultural',
+                'sector_id' => $coordinatorSectorId,
+                'designation' => 'L.Agri',
+                'role' => $coordinator->role ?? 'coordinator'
+            ];
+
             return response()->json([
                 'success' => !$flattened->isEmpty(),
                 'message' => $flattened->isEmpty() 
@@ -578,7 +618,8 @@ class CoordinatorBeneficiaryController extends Controller
                     : 'Assigned beneficiaries retrieved successfully',
                 'data' => $flattened->values(),
                 'total_count' => $flattened->count(),
-                'statistics' => $statistics
+                'statistics' => $statistics,
+                'coordinator_info' => $coordinatorInfo
             ]);
 
         } catch (\Exception $e) {
@@ -592,13 +633,93 @@ class CoordinatorBeneficiaryController extends Controller
                 'message' => 'An error occurred while fetching assigned beneficiaries.',
                 'data' => [],
                 'total_count' => 0,
-                'statistics' => $this->getEmptyStatistics()
+                'statistics' => $this->getEmptyStatistics(),
+                'coordinator_info' => null
+            ], 500);
+        }
+    }
+
+    /**
+     * Get single beneficiary by assignment ID
+     * ✅ UPDATED: Check if user is active
+     */
+    public function getBeneficiaryById($id)
+    {
+        try {
+            $coordinatorId = Auth::id();
+            $coordinator = Auth::user();
+            $coordinatorSectorId = $coordinator->sector_id ?? null;
+
+            if (!$coordinatorSectorId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coordinator sector not set.',
+                    'data' => null
+                ], 400);
+            }
+
+            $isRBO = ($coordinatorSectorId == self::RBO_SECTOR_ID);
+            $coordinatorCategoryId = null;
+
+            if (!$isRBO) {
+                $coordinatorCategoryId = DB::table('commodities')
+                    ->where('sector_id', $coordinatorSectorId)
+                    ->value('category_id');
+            }
+
+            $assignment = CoordinatorBeneficiary::with([
+                'enrollment.beneficiaryDetail.user',
+                'enrollment.beneficiaryDetail.farmProfiles.farmParcels.commodities.category',
+            ])
+            ->where('id', $id)
+            ->where('coordinator_id', $coordinatorId)
+            // ✅ NEW: Only include active users
+            ->whereHas('enrollment.beneficiaryDetail.user', function($q) {
+                $q->where('status', self::USER_STATUS_ACTIVE);
+            })
+            ->first();
+
+            if (!$assignment) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Beneficiary not found, not assigned to you, or account is inactive.',
+                    'data' => null
+                ], 404);
+            }
+
+            $beneficiary = $this->transformBeneficiaryData(
+                $assignment->enrollment,
+                [
+                    'assignment_id' => $assignment->id,
+                    'created_at' => $assignment->created_at
+                ],
+                'full',
+                $coordinatorCategoryId
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Beneficiary details retrieved successfully',
+                'data' => $beneficiary
+            ]);
+
+        } catch (Exception $e) {
+            Log::error('Error in getBeneficiaryById: ' . $e->getMessage(), [
+                'user_id' => Auth::id(),
+                'beneficiary_id' => $id
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'An error occurred while fetching beneficiary details.',
+                'data' => null
             ], 500);
         }
     }
 
     /**
      * Assign beneficiaries to coordinator.
+     * ✅ UPDATED: Validate user is active before assignment
      */
     public function addBeneficiaries(Request $request)
     {
@@ -613,10 +734,39 @@ class CoordinatorBeneficiaryController extends Controller
             
             $assignedCount = 0;
             $alreadyAssignedCount = 0;
+            $inactiveCount = 0;
             $totalRequested = count($enrollmentIds);
+            $inactiveUsers = [];
 
-            DB::transaction(function () use ($enrollmentIds, $coordinatorId, &$assignedCount, &$alreadyAssignedCount) {
+            DB::transaction(function () use ($enrollmentIds, $coordinatorId, &$assignedCount, &$alreadyAssignedCount, &$inactiveCount, &$inactiveUsers) {
                 foreach ($enrollmentIds as $enrollmentId) {
+                    // ✅ NEW: Check if user is active before assigning
+                    $enrollment = RsbsaEnrollment::with('beneficiaryDetail.user')
+                        ->find($enrollmentId);
+                    
+                    if (!$enrollment || !$enrollment->beneficiaryDetail || !$enrollment->beneficiaryDetail->user) {
+                        continue;
+                    }
+
+                    $user = $enrollment->beneficiaryDetail->user;
+                    
+                    // Skip inactive users
+                    if ($user->status === self::USER_STATUS_INACTIVE) {
+                        $inactiveCount++;
+                        $inactiveUsers[] = [
+                            'name' => trim($user->fname . ' ' . $user->lname),
+                            'rsbsa' => $enrollment->beneficiaryDetail->rsbsa_number ?? 'N/A',
+                            'reason' => 'Account is inactive'
+                        ];
+                        Log::warning('Attempted to assign inactive user', [
+                            'enrollment_id' => $enrollmentId,
+                            'user_id' => $user->id,
+                            'user_name' => $user->fname . ' ' . $user->lname,
+                            'user_status' => $user->status
+                        ]);
+                        continue;
+                    }
+
                     $assignment = CoordinatorBeneficiary::firstOrCreate([
                         'coordinator_id' => $coordinatorId,
                         'enrollment_id' => $enrollmentId
@@ -630,19 +780,33 @@ class CoordinatorBeneficiaryController extends Controller
                 }
             });
 
+            // Build response message
+            $messages = [];
             if ($assignedCount > 0) {
+                $messages[] = "Successfully assigned {$assignedCount} beneficiaries!";
                 $this->notifyBeneficiariesAssigned($coordinatorId, $assignedCount);
             }
+            if ($alreadyAssignedCount > 0) {
+                $messages[] = "{$alreadyAssignedCount} beneficiaries were already assigned.";
+            }
+            if ($inactiveCount > 0) {
+                $messages[] = "{$inactiveCount} beneficiaries could not be assigned (inactive accounts).";
+            }
+
+            $mainMessage = $assignedCount > 0 
+                ? "Successfully assigned {$assignedCount} beneficiaries!" 
+                : "No new beneficiaries were assigned.";
 
             return response()->json([
-                'success' => true,
-                'message' => $assignedCount > 0 
-                    ? "Successfully assigned {$assignedCount} beneficiaries!" 
-                    : "All selected beneficiaries were already assigned.",
+                'success' => $assignedCount > 0,
+                'message' => $mainMessage,
+                'details' => implode(' ', $messages),
                 'data' => [
                     'assigned_count' => $assignedCount,
                     'already_assigned_count' => $alreadyAssignedCount,
-                    'total_requested' => $totalRequested
+                    'inactive_count' => $inactiveCount,
+                    'total_requested' => $totalRequested,
+                    'inactive_users' => $inactiveUsers
                 ]
             ]);
 
@@ -769,6 +933,67 @@ class CoordinatorBeneficiaryController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'An error occurred during the transfer'
+            ], 500);
+        }
+    }
+
+    /**
+     * ✅ NEW: Auto-cleanup inactive beneficiaries (can be called by admin or scheduled task)
+     */
+    public function cleanupInactiveBeneficiaries()
+    {
+        if (Auth::user()->role !== 'admin') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized. Admin access required.'
+            ], 403);
+        }
+
+        try {
+            // Get all assignments with inactive users
+            $inactiveAssignments = CoordinatorBeneficiary::whereHas('enrollment.beneficiaryDetail.user', function($q) {
+                $q->where('status', self::USER_STATUS_INACTIVE);
+            })->with('enrollment.beneficiaryDetail.user')->get();
+
+            $removedCount = 0;
+            $details = [];
+
+            foreach ($inactiveAssignments as $assignment) {
+                $user = $assignment->enrollment->beneficiaryDetail->user ?? null;
+                if ($user) {
+                    $details[] = [
+                        'coordinator_id' => $assignment->coordinator_id,
+                        'enrollment_id' => $assignment->enrollment_id,
+                        'beneficiary_name' => trim($user->fname . ' ' . $user->lname),
+                        'user_status' => $user->status
+                    ];
+                }
+                
+                $assignment->delete();
+                $removedCount++;
+            }
+
+            Log::info('Cleanup inactive beneficiaries completed', [
+                'removed_count' => $removedCount,
+                'executed_by' => Auth::id(),
+                'details' => $details
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => "Successfully removed {$removedCount} inactive beneficiary assignments",
+                'data' => [
+                    'removed_count' => $removedCount,
+                    'removed_assignments' => $details
+                ]
+            ]);
+
+        } catch (Exception $e) {
+            Log::error('Error in cleanupInactiveBeneficiaries: ' . $e->getMessage());
+            
+            return response()->json([
+                'success' => false,
+                'message' => 'An error occurred during cleanup'
             ], 500);
         }
     }

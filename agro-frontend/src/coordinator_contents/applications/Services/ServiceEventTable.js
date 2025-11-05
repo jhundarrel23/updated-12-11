@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 import { useState } from 'react';
 import {
   Table,
@@ -15,7 +16,8 @@ import {
   Stack,
   TextField,
   InputAdornment,
-  TablePagination
+  TablePagination,
+  Alert
 } from '@mui/material';
 import { 
   Eye, 
@@ -27,7 +29,8 @@ import {
   Package,
   Users,
   Boxes,
-  Search
+  Search,
+  AlertCircle
 } from 'lucide-react';
 
 const ServiceEventTable = ({ 
@@ -36,7 +39,8 @@ const ServiceEventTable = ({
   onDelete, 
   onView, 
   onComplete,
-  loading 
+  loading,
+  error 
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -80,17 +84,51 @@ const ServiceEventTable = ({
   };
 
   const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
+    try {
+      return new Date(dateString).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      });
+    } catch (error) {
+      return 'Invalid Date';
+    }
+  };
+
+  // ✅ ADDED: Get beneficiaries count with fallback
+  const getBeneficiariesCount = (event) => {
+    return event.beneficiaries_count || 
+           event.beneficiaries?.length || 
+           0;
+  };
+
+  // ✅ ADDED: Get stocks count with fallback
+  const getStocksCount = (event) => {
+    return event.stocks_count || 
+           event.stocks?.length || 
+           0;
   };
 
   const paginatedEvents = filteredEvents.slice(
     page * rowsPerPage,
     page * rowsPerPage + rowsPerPage
   );
+
+  // ✅ ADDED: Error handling
+  if (error) {
+    return (
+      <Box p={3}>
+        <Alert severity="error" icon={<AlertCircle size={20} />}>
+          <Typography variant="subtitle2" gutterBottom>
+            Failed to load events
+          </Typography>
+          <Typography variant="body2">
+            {error}
+          </Typography>
+        </Alert>
+      </Box>
+    );
+  }
 
   if (events.length === 0 && !loading) {
     return (
@@ -166,98 +204,114 @@ const ServiceEventTable = ({
             </TableRow>
           </TableHead>
           <TableBody>
-            {paginatedEvents.map((event) => (
-              <TableRow key={event.id} hover>
-                <TableCell>
-                  <Typography variant="body2" fontWeight={600}>
-                    {event.catalog?.name || 'N/A'}
-                  </Typography>
-                  {event.catalog?.unit && (
-                    <Typography variant="caption" color="text.secondary">
-                      Unit: {event.catalog.unit}
+            {paginatedEvents.map((event) => {
+              const beneficiariesCount = getBeneficiariesCount(event);
+              const stocksCount = getStocksCount(event);
+              
+              return (
+                <TableRow key={event.id} hover>
+                  <TableCell>
+                    <Typography variant="body2" fontWeight={600}>
+                      {event.catalog?.name || 'N/A'}
                     </Typography>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Typography variant="body2">
-                    {event.barangay}
-                  </Typography>
-                </TableCell>
-                <TableCell>
-                  <Typography variant="body2">
-                    {formatDate(event.service_date)}
-                  </Typography>
-                </TableCell>
-                <TableCell align="center">
-                  <Chip 
-                    label={event.beneficiaries?.length || 0}
-                    size="small"
-                    color={event.beneficiaries?.length > 0 ? 'primary' : 'default'}
-                  />
-                </TableCell>
-                <TableCell align="center">
-                  <Chip 
-                    label={event.stocks?.length || 0}
-                    size="small"
-                    color={event.stocks?.length > 0 ? 'secondary' : 'default'}
-                  />
-                </TableCell>
-                <TableCell>
-                  <Chip 
-                    label={event.status || 'pending'}
-                    size="small"
-                    color={getStatusColor(event.status)}
-                  />
-                </TableCell>
-                <TableCell align="right">
-                  <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                    <Tooltip title="View Details">
-                      <IconButton 
-                        size="small" 
-                        onClick={() => onView?.(event)}
-                        sx={{ color: '#1976d2' }}
-                      >
-                        <Eye size={18} />
-                      </IconButton>
-                    </Tooltip>
-                    
-                    {event.status !== 'completed' && (
-                      <>
-                        <Tooltip title="Edit">
-                          <IconButton 
-                            size="small" 
-                            onClick={() => onEdit?.(event)}
-                            sx={{ color: '#ed6c02' }}
-                          >
-                            <Edit3 size={18} />
-                          </IconButton>
-                        </Tooltip>
-                        
-                        <Tooltip title="Complete">
-                          <IconButton 
-                            size="small" 
-                            onClick={() => onComplete?.(event)}
-                            sx={{ color: '#2e7d32' }}
-                          >
-                            <CheckCircle size={18} />
-                          </IconButton>
-                        </Tooltip>
-                        
-                        <Tooltip title="Delete">
-                          <IconButton 
-                            size="small" 
-                            onClick={() => onDelete?.(event)}
-                            sx={{ color: '#d32f2f' }}
-                          >
-                            <Trash2 size={18} />
-                          </IconButton>
-                        </Tooltip>
-                      </>
+                    {event.catalog?.unit && (
+                      <Typography variant="caption" color="text.secondary">
+                        Unit: {event.catalog.unit}
+                      </Typography>
                     )}
-                  </Stack>
-                </TableCell>
-              </TableRow>
-            ))}
+                    {event.catalog?.sector && (
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        Sector: {event.catalog.sector.sector_name}
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2">
+                      {event.barangay}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2">
+                      {formatDate(event.service_date)}
+                    </Typography>
+                  </TableCell>
+                  <TableCell align="center">
+                    <Chip 
+                      label={beneficiariesCount}
+                      size="small"
+                      color={beneficiariesCount > 0 ? 'primary' : 'default'}
+                      variant={beneficiariesCount > 0 ? 'filled' : 'outlined'}
+                    />
+                  </TableCell>
+                  <TableCell align="center">
+                    <Chip 
+                      label={stocksCount}
+                      size="small"
+                      color={stocksCount > 0 ? 'secondary' : 'default'}
+                      variant={stocksCount > 0 ? 'filled' : 'outlined'}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Chip 
+                      label={event.status || 'pending'}
+                      size="small"
+                      color={getStatusColor(event.status)}
+                    />
+                  </TableCell>
+                  <TableCell align="right">
+                    <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                      <Tooltip title="View Details">
+                        <IconButton 
+                          size="small" 
+                          onClick={() => onView?.(event)}
+                          sx={{ color: '#1976d2' }}
+                        >
+                          <Eye size={18} />
+                        </IconButton>
+                      </Tooltip>
+                      
+                      {event.status !== 'completed' && event.status !== 'cancelled' && (
+                        <>
+                          <Tooltip title="Edit">
+                            <IconButton 
+                              size="small" 
+                              onClick={() => onEdit?.(event)}
+                              sx={{ color: '#ed6c02' }}
+                            >
+                              <Edit3 size={18} />
+                            </IconButton>
+                          </Tooltip>
+                          
+                          {(event.status === 'pending' || event.status === 'scheduled') && (
+                            <Tooltip title="Complete">
+                              <IconButton 
+                                size="small" 
+                                onClick={() => onComplete?.(event)}
+                                sx={{ color: '#2e7d32' }}
+                              >
+                                <CheckCircle size={18} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                          
+                          {event.status === 'pending' && (
+                            <Tooltip title="Delete">
+                              <IconButton 
+                                size="small" 
+                                onClick={() => onDelete?.(event)}
+                                sx={{ color: '#d32f2f' }}
+                              >
+                                <Trash2 size={18} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </>
+                      )}
+                    </Stack>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </TableContainer>

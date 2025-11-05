@@ -31,6 +31,11 @@ use App\Http\Controllers\Api\ServiceCatalogController;
 use App\Http\Controllers\Api\ServiceEventController;
 use App\Http\Controllers\Api\ServiceBeneficiaryController;
 use App\Http\Controllers\Api\ServiceEventStockController;
+use App\Http\Controllers\Api\ServiceAggregateController;
+use App\Http\Controllers\Api\DocumentController;
+use App\Http\Controllers\Api\InventoryBatchController;
+use App\Http\Controllers\Api\InventoryLocationController;
+use App\Http\Controllers\Api\InventoryAttachmentController;
 
 // ==================== PUBLIC ROUTES (NO AUTHENTICATION) ====================
 
@@ -59,6 +64,20 @@ Route::middleware('auth:sanctum')->group(function () {
     // Me endpoint
     Route::get('/user', fn (Request $request) => $request->user());
     
+        // Modern user profile endpoints
+        Route::get('/user/profile', [App\Http\Controllers\Api\Modern\ModernProfileController::class, 'getProfile']);
+        Route::put('/user/profile', [App\Http\Controllers\Api\Modern\ModernProfileController::class, 'updateProfile']);
+        Route::post('/user/profile/avatar', [App\Http\Controllers\Api\Modern\ModernProfileController::class, 'uploadAvatar']);
+        Route::get('/user/stats', [App\Http\Controllers\Api\Modern\ModernProfileController::class, 'getStats']);
+    
+    // Distribution photo endpoints
+    Route::prefix('distribution-photos')->group(function () {
+        Route::post('/items/{itemId}/upload', [App\Http\Controllers\Api\DistributionPhotoController::class, 'uploadPhoto']);
+        Route::get('/items/{itemId}', [App\Http\Controllers\Api\DistributionPhotoController::class, 'getPhoto']);
+        Route::delete('/items/{itemId}', [App\Http\Controllers\Api\DistributionPhotoController::class, 'deletePhoto']);
+        Route::get('/programs/{programId}', [App\Http\Controllers\Api\DistributionPhotoController::class, 'getProgramPhotos']);
+    });
+    
     // Notifications (dynamic)
     Route::prefix('notifications')->group(function () {
         Route::get('/', [App\Http\Controllers\Api\NotificationController::class, 'index']);
@@ -74,6 +93,7 @@ Route::middleware('auth:sanctum')->group(function () {
     
     // Authenticated admin/beneficiary actions
     Route::post('/admin/logout', [AdminSanctumController::class, 'logout']);
+    Route::post('/admin/change-password', [AdminSanctumController::class, 'changePassword']);
     Route::post('/beneficiary/logout', [BeneficiaryAuthController::class, 'logout']);
     Route::put('/user/change-password', [BeneficiaryAuthController::class, 'changePassword']);
 
@@ -93,23 +113,49 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // -------------------- INVENTORY MANAGEMENT --------------------
 
-    // Inventory master items
     Route::prefix('inventory')->group(function () {
-        Route::get('/items', [InventoryController::class, 'index'])->name('inventory.index');
-        Route::post('/items', [InventoryController::class, 'store'])->name('inventory.store');
-        Route::get('/items/{id}', [InventoryController::class, 'show'])->name('inventory.show');
-        Route::put('/items/{id}', [InventoryController::class, 'update'])->name('inventory.update');
-        Route::delete('/items/{id}', [InventoryController::class, 'destroy'])->name('inventory.destroy');
-        
-        // Stock management
-        Route::get('/stocks', [StockListController::class, 'index'])->name('stocks.index');
-        Route::post('/stocks', [StockListController::class, 'store'])->name('stocks.store');
-        Route::get('/stocks/{id}', [StockListController::class, 'show'])->name('stocks.show');
-        Route::put('/stocks/{id}', [StockListController::class, 'update'])->name('stocks.update');
-        Route::put('/stocks/{id}/verify', [StockListController::class, 'verify'])->name('stocks.verify');
-        Route::delete('/stocks/{id}', [StockListController::class, 'destroy'])->name('stocks.destroy');
-        Route::get('/stocks/check/{inventoryId}/{quantity}', [StockListController::class, 'checkStockAvailability']);
-        Route::get('/inventories/available', [InventoryStockController::class, 'getAvailableInventory']);
+        // Inventory master items
+        Route::get('/items', [InventoryController::class, 'index']);
+        Route::post('/items', [InventoryController::class, 'store']);
+        Route::get('/items/{id}', [InventoryController::class, 'show']);
+        Route::put('/items/{id}', [InventoryController::class, 'update']);
+        Route::delete('/items/{id}', [InventoryController::class, 'destroy']);
+
+        // Inventory Batches
+        Route::prefix('batches')->group(function () {
+            Route::get('/', [InventoryBatchController::class, 'index']);
+            Route::post('/', [InventoryBatchController::class, 'store']);
+            Route::get('/{id}', [InventoryBatchController::class, 'show']);
+            Route::put('/{id}', [InventoryBatchController::class, 'update']);
+            Route::delete('/{id}', [InventoryBatchController::class, 'destroy']);
+        });
+
+        // Inventory Locations
+        Route::prefix('locations')->group(function () {
+            Route::get('/', [InventoryLocationController::class, 'index']);
+            Route::post('/', [InventoryLocationController::class, 'store']);
+            Route::get('/{id}', [InventoryLocationController::class, 'show']);
+            Route::put('/{id}', [InventoryLocationController::class, 'update']);
+            Route::delete('/{id}', [InventoryLocationController::class, 'destroy']);
+        });
+
+        // Stock Management
+        Route::prefix('stocks')->group(function () {
+            Route::get('/', [InventoryStockController::class, 'index']);
+            Route::post('/', [InventoryStockController::class, 'store']);
+            Route::get('/{id}', [InventoryStockController::class, 'show']);
+            Route::put('/{id}', [InventoryStockController::class, 'update']);
+            Route::delete('/{id}', [InventoryStockController::class, 'destroy']);
+        });
+
+        // Inventory Attachments
+        Route::prefix('attachments')->group(function () {
+            Route::get('/', [InventoryAttachmentController::class, 'index']);
+            Route::post('/', [InventoryAttachmentController::class, 'store']);
+            Route::get('/{id}', [InventoryAttachmentController::class, 'show']);
+            Route::delete('/{id}', [InventoryAttachmentController::class, 'destroy']);
+            Route::get('/stock/{stockId}', [InventoryAttachmentController::class, 'getByStock']);
+        });
     });
 
     // Subsidy Programs
@@ -151,15 +197,22 @@ Route::middleware('auth:sanctum')->group(function () {
     // -------------------- RSBSA System Routes --------------------
     Route::prefix('rsbsa')->group(function () {
         // Beneficiary Details
-        Route::prefix('beneficiary-details')->group(function () {
-            Route::get('/', [BeneficiaryDetailsController::class, 'index']);              
-            Route::post('/', [BeneficiaryDetailsController::class, 'store']);              
-            Route::get('/{id}', [BeneficiaryDetailsController::class, 'show']);            
-            Route::put('/{id}', [BeneficiaryDetailsController::class, 'update']);          
-            Route::get('/user/{userId}', [BeneficiaryDetailsController::class, 'getByUserId']); 
-            Route::get('/check-rsbsa/{rsbsaNumber}', [BeneficiaryDetailsController::class, 'checkRsbsaAvailability']);
-            Route::get('/{id}/enrollment-status', [BeneficiaryDetailsController::class, 'checkEnrollmentStatus']);
-        });
+      Route::prefix('beneficiary-details')->group(function () {
+        // Collection routes
+        Route::get('/', [BeneficiaryDetailsController::class, 'index']);
+        Route::post('/', [BeneficiaryDetailsController::class, 'store']);
+        
+        // Specific static routes (MUST be before dynamic routes)
+        Route::get('/profile', [BeneficiaryDetailsController::class, 'getProfile']);
+        Route::get('/my-enrollment-status', [BeneficiaryDetailsController::class, 'checkEnrollmentStatus']);
+        Route::get('/user/{userId}', [BeneficiaryDetailsController::class, 'getByUserId']); 
+        Route::get('/check-rsbsa/{rsbsaNumber}', [BeneficiaryDetailsController::class, 'checkRsbsaAvailability']);
+        
+        // Dynamic resource routes (MUST be last)
+        Route::get('/{id}', [BeneficiaryDetailsController::class, 'show']);
+        Route::put('/{id}', [BeneficiaryDetailsController::class, 'update']);
+        Route::get('/{id}/enrollment-status', [BeneficiaryDetailsController::class, 'checkEnrollmentStatus']);
+    });
         
         Route::get('/beneficiaries/{id}/enrollment-status', [BeneficiaryDetailsController::class, 'checkEnrollmentStatus']);
         
@@ -227,29 +280,39 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Beneficiary dashboard endpoints
         Route::prefix('beneficiary/dashboard')->group(function () {
-            Route::get('/overview', [BeneficiaryDashboardController::class, 'overview']);
+            Route::get('/overview', [BeneficiaryDashboardController::class, 'overview']);   
             Route::get('/programs', [BeneficiaryDashboardController::class, 'programs']);
             Route::get('/notifications', [BeneficiaryDashboardController::class, 'notifications']);
         });
 
       // Coordinator-Beneficiary Assignment
 Route::prefix('coordinator-beneficiaries')->group(function () {
-            Route::get('/enrollments', [CoordinatorBeneficiaryController::class, 'enrollmentList']); 
-            Route::post('/assign', [CoordinatorBeneficiaryController::class, 'addBeneficiaries']); 
-            Route::get('/my-beneficiaries', [CoordinatorBeneficiaryController::class, 'myBeneficiaries']); 
-            Route::delete('/{enrollmentId}', [CoordinatorBeneficiaryController::class, 'removeBeneficiary']);
-            Route::post('/transfer', [CoordinatorBeneficiaryController::class, 'transferBeneficiaries']);
-        });
-    }); 
+    // Specific routes first
+    Route::get('/enrollments', [CoordinatorBeneficiaryController::class, 'enrollmentList']); 
+    Route::get('/my-beneficiaries', [CoordinatorBeneficiaryController::class, 'myBeneficiaries']); 
+    Route::post('/assign', [CoordinatorBeneficiaryController::class, 'addBeneficiaries']); 
+    Route::post('/transfer', [CoordinatorBeneficiaryController::class, 'transferBeneficiaries']);
+    // Dynamic routes last
+    Route::get('/{id}', [CoordinatorBeneficiaryController::class, 'getBeneficiaryById']);
+    Route::delete('/{id}', [CoordinatorBeneficiaryController::class, 'removeBeneficiary']);
+});
 
+
+});
     // Admin analytics
-    Route::prefix('admin/analytics')->group(function () {
-        Route::get('/dashboard-overview', [AdminAnalyticsController::class, 'dashboardOverview']);
-        Route::get('/inventory', [AdminAnalyticsController::class, 'inventoryAnalytics']);
-        Route::get('/programs', [AdminAnalyticsController::class, 'programAnalytics']);
-        Route::get('/beneficiaries', [AdminAnalyticsController::class, 'beneficiaryAnalytics']);
-        Route::get('/financials', [AdminAnalyticsController::class, 'financialAnalytics']);
-    });
+  Route::prefix('admin/analytics')->group(function () {
+    Route::get('/dashboard-overview', [AdminAnalyticsController::class, 'dashboardOverview']);
+    Route::get('/inventory', [AdminAnalyticsController::class, 'inventoryAnalytics']);
+    Route::get('/programs', [AdminAnalyticsController::class, 'programAnalytics']);
+    Route::get('/beneficiaries', [AdminAnalyticsController::class, 'beneficiaryAnalytics']);
+    Route::get('/financials', [AdminAnalyticsController::class, 'financialAnalytics']);
+    
+    // REMOVE /admin/analytics/ from these three routes!
+    Route::get('/stock-movement-trends', [AdminAnalyticsController::class, 'stockMovementTrends']);
+    Route::get('/item-stock-movement/{inventoryId}', [AdminAnalyticsController::class, 'itemStockMovementGraph']);
+    Route::get('/compare-items-stock-movement', [AdminAnalyticsController::class, 'compareItemsStockMovement']);
+});
+
 
     // Admin user management routes
     Route::prefix('admin')->group(function () {
@@ -287,17 +350,84 @@ Route::prefix('coordinator-beneficiaries')->group(function () {
     Route::get('/test', function () {
     return response()->json(['message' => 'CORS working!']);
 }); 
+   // -------------------- SERVICE MANAGEMENT (MAIN FOCUS) --------------------
+    
+    // Service Catalogs
+    Route::prefix('service-catalogs')->group(function () {
+        Route::get('/', [ServiceCatalogController::class, 'index']);
+        Route::post('/', [ServiceCatalogController::class, 'store']);
+        Route::get('/{id}', [ServiceCatalogController::class, 'show']);
+        Route::put('/{id}', [ServiceCatalogController::class, 'update']);
+        Route::delete('/{id}', [ServiceCatalogController::class, 'destroy']);
+        Route::post('/{id}/toggle-active', [ServiceCatalogController::class, 'toggleActive']);
+    });
 
-  // Services
-Route::middleware('auth:sanctum')->group(function () {
-    Route::apiResource('service-catalogs', ServiceCatalogController::class);
-    Route::apiResource('service-events', ServiceEventController::class);
-    Route::post('service-events/{id}/upload-document', [ServiceEventController::class, 'uploadDocuments']);
-    Route::post('service-events/{event}/beneficiaries', [ServiceBeneficiaryController::class, 'store']);
-    Route::delete('service-events/{event}/beneficiaries/{id}', [ServiceBeneficiaryController::class, 'destroy']);
-    Route::post('service-events/{event}/stocks', [ServiceEventStockController::class, 'store']);
-    Route::delete('service-events/{event}/stocks/{id}', [ServiceEventStockController::class, 'destroy']);
+ // Service Events - MAIN SERVICE ROUTES
+Route::prefix('service-events')->group(function () {
+    // ------------------------
+    // Main CRUD operations
+    // ------------------------
+    Route::get('/', [ServiceEventController::class, 'index']);
+    Route::post('/', [ServiceEventController::class, 'store']);
+    Route::get('/statistics', [ServiceEventController::class, 'statistics']); // keep before /{id}
+    Route::get('/{id}/monitor', [ServiceEventController::class, 'monitor']);
+    Route::get('/{id}/monitor/details', [ServiceEventController::class, 'monitorDetails']);
+    Route::get('/{id}', [ServiceEventController::class, 'show']);
+    Route::put('/{id}', [ServiceEventController::class, 'update']);
+    Route::delete('/{id}', [ServiceEventController::class, 'destroy']); // delete whole event
+    
+    // ------------------------
+    // Event Status Management
+    // ------------------------
+    Route::post('/{id}/mark-scheduled', [ServiceEventController::class, 'markAsScheduled']);
+    Route::post('/{id}/mark-completed', [ServiceEventController::class, 'markAsCompleted']);
+    Route::post('/{id}/cancel', [ServiceEventController::class, 'cancel']);
+    
+    // ------------------------
+    // Auto-scheduling (Admin only)
+    // ------------------------
+    Route::post('/auto-schedule', [ServiceEventController::class, 'autoScheduleEvents']);
+    Route::get('/{id}/check-scheduling', [ServiceEventController::class, 'checkEventScheduling']);
+    Route::post('/{id}/schedule', [ServiceEventController::class, 'scheduleEvent']);
+    
+    // ------------------------
+    // Beneficiaries Management (Registered Users)
+    // ------------------------
+    Route::get('/{event}/beneficiaries', [ServiceBeneficiaryController::class, 'index']);
+    Route::post('/{event}/beneficiaries', [ServiceBeneficiaryController::class, 'store']);
+    Route::post('/{event}/beneficiaries/bulk', [ServiceBeneficiaryController::class, 'bulkStore']);
+    Route::get('/{event}/beneficiaries/statistics', [ServiceBeneficiaryController::class, 'statistics']);
+    Route::put('/{event}/beneficiaries/{id}', [ServiceBeneficiaryController::class, 'update']);
+    Route::patch('/{event}/beneficiaries/{id}', [ServiceBeneficiaryController::class, 'update']);
+    Route::delete('/{event}/beneficiaries/{id}', [ServiceBeneficiaryController::class, 'destroy']);
+    Route::post('/{event}/beneficiaries/{id}/mark-provided', [ServiceBeneficiaryController::class, 'markAsProvided']);
+    Route::post('/{event}/beneficiaries/{id}/mark-cancelled', [ServiceBeneficiaryController::class, 'markAsCancelled']);
+    
+    // ------------------------
+    // Walk-in Participants Management (Service Aggregates)
+    // ------------------------
+    Route::get('/{event}/service-aggregates', [ServiceAggregateController::class, 'index']);
+    Route::post('/{event}/service-aggregates', [ServiceAggregateController::class, 'store']);
+    Route::post('/{event}/service-aggregates/bulk', [ServiceAggregateController::class, 'bulkStore']);
+    Route::get('/{event}/service-aggregates/statistics', [ServiceAggregateController::class, 'statistics']);
+    Route::put('/{event}/service-aggregates/{id}', [ServiceAggregateController::class, 'update']);
+    Route::patch('/{event}/service-aggregates/{id}', [ServiceAggregateController::class, 'update']);
+    Route::delete('/{event}/service-aggregates/{id}', [ServiceAggregateController::class, 'destroy']);
+    Route::post('/{event}/service-aggregates/{id}/mark-provided', [ServiceAggregateController::class, 'markAsProvided']);
+    Route::post('/{event}/service-aggregates/{id}/mark-cancelled', [ServiceAggregateController::class, 'markAsCancelled']);
+    Route::post('/{event}/service-aggregates/{id}/mark-no-show', [ServiceAggregateController::class, 'markAsNoShow']);
+    
+    // ------------------------
+    // Stock Management (inside events)
+    // ------------------------
+   Route::get('/{event}/stocks', [ServiceEventStockController::class, 'index']);
+    Route::post('/{event}/stocks', [ServiceEventStockController::class, 'store']);
+    Route::delete('/{event}/stocks/{movement}', [ServiceEventStockController::class, 'destroy']);
+});
+
+// ✅ Service-related Inventory Stocks (OUTSIDE service-events group)
+
+
 });
 
 
-});

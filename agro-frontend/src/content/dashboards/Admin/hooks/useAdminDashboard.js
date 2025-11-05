@@ -8,6 +8,7 @@ const useAdminDashboard = () => {
   const [programsData, setProgramsData] = useState([]);
   const [coordinatorPerformanceData, setCoordinatorPerformanceData] = useState([]);
   const [distributionAnalytics, setDistributionAnalytics] = useState(null);
+  const [totalUniqueBeneficiaries, setTotalUniqueBeneficiaries] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastFetch, setLastFetch] = useState(null);
@@ -34,6 +35,7 @@ const useAdminDashboard = () => {
       setProgramsData(programsRes.data.data || []);
       setCoordinatorPerformanceData(performanceRes.data.data || []);
       setDistributionAnalytics(analyticsRes.data || null);
+      setTotalUniqueBeneficiaries(sectorRes.data.total_unique_beneficiaries || 0);
       setLastFetch(new Date());
     } catch (err) {
       if (!isMounted) return;
@@ -46,6 +48,7 @@ const useAdminDashboard = () => {
       setProgramsData([]);
       setCoordinatorPerformanceData([]);
       setDistributionAnalytics(null);
+      setTotalUniqueBeneficiaries(0);
     } finally {
       if (isMounted) setLoading(false);
     }
@@ -65,8 +68,8 @@ const useAdminDashboard = () => {
 
   // Derived values
   const totalBeneficiaries = useMemo(
-    () => sectorData.reduce((sum, sector) => sum + (sector.beneficiaries || 0), 0),
-    [sectorData]
+    () => totalUniqueBeneficiaries,
+    [totalUniqueBeneficiaries]
   );
 
   const totalCoordinators = useMemo(
@@ -160,6 +163,7 @@ const useAdminDashboard = () => {
       endDate: program.end_date,
       daysRemaining: program.days_remaining,
       beneficiaries: program.beneficiaries || [],
+      items_detail: program.items_detail || [], // ✅ FIXED: Added items_detail
       progress: {
         completionRate: program.progress?.completion_rate || 0,
         distributedItems: program.progress?.distributed_items || 0,
@@ -177,7 +181,7 @@ const useAdminDashboard = () => {
   const recentDistributions = useMemo(() => {
     if (!distributionAnalytics?.recent_distributions) return [];
     return distributionAnalytics.recent_distributions.map(distribution => ({
-      distributedAt: distribution.distributed_at, // ✅ FIXED: changed from released_at
+      distributedAt: distribution.distributed_at,
       itemName: distribution.item_name,
       quantity: distribution.quantity,
       unit: distribution.unit,
@@ -195,6 +199,7 @@ const useAdminDashboard = () => {
     programsData,
     coordinatorPerformanceData,
     distributionAnalytics,
+    totalUniqueBeneficiaries,
 
     // State
     loading,

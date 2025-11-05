@@ -1,7 +1,8 @@
- import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../api/axiosInstance';
 import { beneficiaryDetailsService } from '../../api/rsbsaService';
+import { useAuth } from '../../contexts/AuthContext';
 
 const useLoginBeneficiary = () => {
   const [formData, setFormData] = useState({ username: '', password: '', rememberMe: false });
@@ -10,28 +11,14 @@ const useLoginBeneficiary = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   const navigate = useNavigate();
+  const { login, isAuthenticated, user } = useAuth();
 
   // Prevent access to login form if already logged in
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    const userStr = localStorage.getItem('user');
-
-    if (token && userStr) {
-      try {
-        const user = JSON.parse(userStr);
-        if (user.role === 'beneficiary') {
-          // Redirect to dashboard
-          navigate('/beneficiary/dashboard', { replace: true });
-        }
-      } catch (err) {
-        console.error('Error parsing user from localStorage', err);
-        // If invalid, clear storage just in case
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        localStorage.removeItem('userRole');
-      }
+    if (isAuthenticated && user?.role === 'beneficiary') {
+      navigate('/beneficiary/dashboard', { replace: true });
     }
-  }, [navigate]);
+  }, [isAuthenticated, user, navigate]);
 
   const handleChange = useCallback((e) => {
     const { name, value, type, checked } = e.target;
@@ -112,16 +99,13 @@ const useLoginBeneficiary = () => {
         throw new Error('Invalid login or role.');
       }
 
-      storeAuth(token, user);
-      
       // Fetch beneficiary details after successful login
       await fetchBeneficiaryDetails(user.id);
       
+      // Use centralized login function
+      login(user, token, formData.rememberMe);
+      
       setSuccess('Login successful! Redirecting...');
-
-      setTimeout(() => {
-        navigate('/beneficiary/dashboard', { replace: true });
-      }, 1500);
 
     } catch (err) {
       console.error(err);

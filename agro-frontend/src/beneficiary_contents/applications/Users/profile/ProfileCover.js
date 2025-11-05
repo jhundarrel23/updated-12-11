@@ -3,20 +3,16 @@ import {
   Box,
   Typography,
   Card,
-  Tooltip,
   Avatar,
-  CardMedia,
   Button,
   IconButton,
   styled
 } from '@mui/material';
 
 import ArrowBackTwoToneIcon from '@mui/icons-material/ArrowBackTwoTone';
-import ArrowForwardTwoToneIcon from '@mui/icons-material/ArrowForwardTwoTone';
 import UploadTwoToneIcon from '@mui/icons-material/UploadTwoTone';
-import MoreHorizTwoToneIcon from '@mui/icons-material/MoreHorizTwoTone';
-import AgricultureIcon from '@mui/icons-material/Agriculture';
 import VerifiedIcon from '@mui/icons-material/Verified';
+import { Sprout, Leaf, TreePine } from 'lucide-react';
 
 const Input = styled('input')({
   display: 'none'
@@ -24,7 +20,6 @@ const Input = styled('input')({
 
 const AvatarWrapper = styled(Card)(
   ({ theme }) => `
-
     position: relative;
     overflow: visible;
     display: inline-block;
@@ -34,6 +29,9 @@ const AvatarWrapper = styled(Card)(
     .MuiAvatar-root {
       width: ${theme.spacing(16)};
       height: ${theme.spacing(16)};
+      background-color: #f5f5f5;
+      border: 4px solid white;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
     }
 `
 );
@@ -65,33 +63,46 @@ const ButtonUploadWrapper = styled(Box)(
 const CardCover = styled(Card)(
   ({ theme }) => `
     position: relative;
-
-    .MuiCardMedia-root {
-      height: ${theme.spacing(26)};
-    }
+    background: linear-gradient(135deg, #2e7d32 0%, #4caf50 25%, #81c784 50%, #1976d2 75%, #42a5f5 100%);
+    height: ${theme.spacing(26)};
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: ${theme.spacing(2)};
 `
 );
+
+const IconPattern = styled(Box)`
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+  opacity: 0.3;
+  z-index: 1;
+  overflow: hidden;
+`;
 
 const CardCoverAction = styled(Box)(
   ({ theme }) => `
     position: absolute;
     right: ${theme.spacing(2)};
     bottom: ${theme.spacing(2)};
+    z-index: 2;
 `
 );
 
 const ProfileCover = ({ user }) => {
   return (
-    <>
+    <Box sx={{ mb: 4, position: 'relative' }}>
       <Box display="flex" mb={3}>
-        <Tooltip arrow placement="top" title="Go back">
-          <IconButton color="primary" sx={{ p: 2, mr: 2 }}>
-            <ArrowBackTwoToneIcon />
-          </IconButton>
-        </Tooltip>
+        <IconButton color="primary" sx={{ p: 2, mr: 2 }}>
+          <ArrowBackTwoToneIcon />
+        </IconButton>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <Avatar sx={{ bgcolor: 'primary.main', width: 56, height: 56 }}>
-            <AgricultureIcon sx={{ fontSize: 32 }} />
+            <Sprout size={32} />
           </Avatar>
           <Box>
             <Typography variant="h3" component="h3" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -107,7 +118,15 @@ const ProfileCover = ({ user }) => {
         </Box>
       </Box>
       <CardCover>
-        <CardMedia image={user.coverImg} />
+        <IconPattern>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 4, p: 2 }}>
+            {[...Array(20)].map((_, i) => (
+              <Box key={i} sx={{ color: 'white' }}>
+                {i % 3 === 0 ? <Sprout size={40} /> : i % 3 === 1 ? <Leaf size={40} /> : <TreePine size={40} />}
+              </Box>
+            ))}
+          </Box>
+        </IconPattern>
         <CardCoverAction>
           <Input accept="image/*" id="change-cover" multiple type="file" />
           <label htmlFor="change-cover">
@@ -115,6 +134,17 @@ const ProfileCover = ({ user }) => {
               startIcon={<UploadTwoToneIcon />}
               variant="contained"
               component="span"
+              sx={{
+                bgcolor: 'rgba(255,255,255,0.95)',
+                color: 'primary.main',
+                fontWeight: 'bold',
+                '&:hover': {
+                  bgcolor: 'white',
+                  transform: 'translateY(-2px)',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.2)'
+                },
+                transition: 'all 0.3s ease'
+              }}
             >
               Change cover
             </Button>
@@ -145,33 +175,8 @@ const ProfileCover = ({ user }) => {
         <Typography sx={{ py: 2 }} variant="subtitle2" color="text.primary">
           {user.jobtitle} | {user.location} | Status: {user.followers}
         </Typography>
-        <Box
-          display={{ xs: 'block', md: 'flex' }}
-          alignItems="center"
-          justifyContent="space-between"
-        >
-          <Box>
-            <Button size="small" variant="contained">
-              Follow
-            </Button>
-            <Button size="small" sx={{ mx: 1 }} variant="outlined">
-              View website
-            </Button>
-            <IconButton color="primary" sx={{ p: 0.5 }}>
-              <MoreHorizTwoToneIcon />
-            </IconButton>
-          </Box>
-          <Button
-            sx={{ mt: { xs: 2, md: 0 } }}
-            size="small"
-            variant="text"
-            endIcon={<ArrowForwardTwoToneIcon />}
-          >
-            See all {user.followers} connections
-          </Button>
-        </Box>
       </Box>
-    </>
+    </Box>
   );
 };
 

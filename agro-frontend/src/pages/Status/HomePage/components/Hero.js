@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Leaf, Users, TrendingUp, Sprout, Award, Globe, ArrowRight, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Leaf, Users, TrendingUp, Sprout, Award, Globe, ArrowRight, Facebook } from 'lucide-react';
 
 const Hero = () => {
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -383,8 +383,10 @@ const Hero = () => {
                 <ArrowRight size={18} />
               </button>
               
-              <button 
-                type="button"
+              <a 
+                href="https://www.facebook.com/profile.php?id=61574929095078"
+                target="_blank"
+                rel="noopener noreferrer"
                 style={{
                   padding: '16px 32px',
                   backgroundColor: 'transparent',
@@ -399,7 +401,8 @@ const Hero = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
-                  fontSize: '1rem'
+                  fontSize: '1rem',
+                  textDecoration: 'none'
                 }}
                 onMouseEnter={(e) => {
                   e.target.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
@@ -412,9 +415,9 @@ const Hero = () => {
                   e.target.style.transform = 'translateY(0)';
                 }}
               >
-                <Play size={16} />
-                Watch Demo
-              </button>
+                <Facebook size={16} />
+                Visit Facebook
+              </a>
             </div>
 
             {/* Stats */}

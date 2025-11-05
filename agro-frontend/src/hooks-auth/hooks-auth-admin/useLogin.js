@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import axiosInstance from '../../api/axiosInstance';
+import { useAuth } from '../../contexts/AuthContext';
 
-const useLogin = (setIsLoggedIn, setUser, role = '') => {
+const useLogin = (role = '') => {
   const [formData, setFormData] = useState({
     emailOrUsername: '',
     password: '',
@@ -10,7 +10,7 @@ const useLogin = (setIsLoggedIn, setUser, role = '') => {
 
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const navigate = useNavigate();
+  const { login } = useAuth();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -19,9 +19,7 @@ const useLogin = (setIsLoggedIn, setUser, role = '') => {
       [name]: value,
     }));
 
-    if (error) {
-      setError('');
-    }
+    if (error) setError('');
   };
 
   const handleLogin = async () => {
@@ -37,44 +35,25 @@ const useLogin = (setIsLoggedIn, setUser, role = '') => {
     }
 
     try {
-      const response = await axios.post(
-        'http://localhost:8000/api/admin/login',
-        {
-          emailOrUsername: emailOrUsername, 
-          password: password,
-          role: role,   
-        },
-        {
-          withCredentials: true,
-        }
-      );
+      // ✅ Use axiosInstance instead of axios
+      const response = await axiosInstance.post('/api/admin/login', {
+        emailOrUsername,
+        password,
+        role,
+      });
 
-      // Log the response for debugging purposes
-      console.log(response.data);
+      console.log('Login response:', response.data);
 
       const { access_token: accessToken, user } = response.data;
 
       if (accessToken && user) {
-        localStorage.setItem('token', accessToken);
-        localStorage.setItem('user', JSON.stringify(user));
-        axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
-
-
-        if (setIsLoggedIn) setIsLoggedIn(true);
-        if (setUser) setUser(user);
-
-      
-        if (user.role === 'admin') {
-          navigate('/admin/dashboard');
-        } else if (user.role === 'coordinator') {
-          navigate('/dashboard');
-        } else {
-          navigate('/error');  // 
-        }
+        login(user, accessToken, true); // Admin login always uses localStorage
       } else {
         setError('Login failed. Missing token or user data.');
-      } 
+      }
     } catch (err) {
+      console.error('Login error:', err);
+
       if (err.response) {
         const { status, data } = err.response;
         if (status === 401 || status === 422) {
@@ -84,8 +63,8 @@ const useLogin = (setIsLoggedIn, setUser, role = '') => {
         } else {
           setError(`Unexpected error: ${data?.message || status}`);
         }
-
-
+      } else {
+        setError('Network error. Please check your connection.');
       }
     } finally {
       setIsLoading(false);

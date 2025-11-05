@@ -12,8 +12,6 @@ import '../authBeneficiary/auth.css';
 import useLogin from '../../hooks-auth/hooks-auth-admin/useLogin';
 
 export default function LoginAdmin() {
-  const [, setIsLoggedIn] = useState(false);
-  const [, setUser] = useState(null);
   const [rememberMe, setRememberMe] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
   const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -24,7 +22,7 @@ export default function LoginAdmin() {
     isLoading,
     handleChange,
     handleLogin
-  } = useLogin(setIsLoggedIn, setUser, 'admin');
+  } = useLogin('admin');
 
   // Validation functions
   const validateForm = () => {
@@ -46,7 +44,7 @@ export default function LoginAdmin() {
     e.preventDefault();
     
     if (validateForm()) {
-      handleLogin({ ...formData, rememberMe });
+      handleLogin();
     }
   };
 
@@ -159,6 +157,14 @@ export default function LoginAdmin() {
 
   return (
     <div className="registration-container">
+      {/* MAO Logo Watermark */}
+      <img 
+        src={`${process.env.PUBLIC_URL}/static/images/logo/logo.png`}
+        alt=""
+        className="logo-watermark"
+        aria-hidden="true"
+      />
+
       {/* Animated background elements */}
       <div className="background-blob blob-1" />
       <div className="background-blob blob-2" />
@@ -238,7 +244,7 @@ export default function LoginAdmin() {
               {showForgotPassword && (
                 <div className="login-link">
                   <p className="login-text">
-                    Remember yourdddddddddddd password?{' '}
+                    Remember your password?{' '}
                     <button
                       type="button"
                       onClick={() => setShowForgotPassword(false)}

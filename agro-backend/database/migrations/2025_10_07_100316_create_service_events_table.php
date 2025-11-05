@@ -13,7 +13,7 @@ return new class extends Migration {
             $table->string('barangay');
             $table->date('service_date');
             $table->text('remarks')->nullable();
-            $table->enum('status', ['scheduled', 'completed', 'cancelled'])->default('scheduled');
+            $table->enum('status', ['pending', 'scheduled', 'completed', 'cancelled'])->default('pending');
             $table->timestamps();
         });
     }

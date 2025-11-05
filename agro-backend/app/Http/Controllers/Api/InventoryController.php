@@ -2,233 +2,195 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
 use App\Models\Inventory;
 use App\Models\InventoryStock;
-use App\Models\ProgramBeneficiaryItem;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use App\Models\InventoryBatch;
+use Illuminate\Support\Facades\DB;
 
 class InventoryController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index(Request $request)
+    public function index()
     {
-        $inventories = Inventory::with('stocks')->get()->map(function ($inventory) {
-            // Get the latest running_balance from InventoryStock
-            $lastStock = $inventory->stocks()->latest('id')->first();
-            $onHand = $lastStock ? $lastStock->running_balance : ($inventory->current_stock ?? 0);
-
-            // Calculate reserved quantity from pending program beneficiary items
-            $reserved = ProgramBeneficiaryItem::join('program_beneficiaries', 'program_beneficiary_items.program_beneficiary_id', '=', 'program_beneficiaries.id')
-                ->join('subsidy_programs', 'program_beneficiaries.subsidy_program_id', '=', 'subsidy_programs.id')
-                ->where('subsidy_programs.approval_status', 'pending')
-                ->where('subsidy_programs.status', 'pending')
-                ->where('program_beneficiary_items.inventory_id', $inventory->id)
-                ->sum('program_beneficiary_items.quantity');
-
-            return [    
-                'id' => $inventory->id,
-                'item_name' => $inventory->item_name,
-                'unit' => $inventory->unit,
-                'unit_value' => $inventory->unit_value,
-                'item_type' => $inventory->item_type,
-                'assistance_category' => $inventory->assistance_category,
-                'is_trackable_stock' => $inventory->is_trackable_stock,
-                'on_hand' => $onHand,
-                'reserved' => $reserved,
-                'available' => max(0, $onHand - $reserved), // Added available field
-                'description' => $inventory->description,
-            ];
+        $inventories = Inventory::all();
+        
+        // Calculate stock for each inventory item
+        $inventoriesWithStock = $inventories->map(function ($inventory) {
+            // Method 1: Try to get running_balance from latest inventory_stocks record
+            $lastStock = InventoryStock::where('inventory_id', $inventory->id)
+                ->where('status', 'approved')
+                ->where('is_verified', true)
+                ->latest('id')
+                ->first();
+            
+            $onHand = 0;
+            
+            if ($lastStock && isset($lastStock->running_balance) && $lastStock->running_balance !== null) {
+                // Use running_balance if it exists
+                $onHand = (float) $lastStock->running_balance;
+            } else {
+                // Calculate from inventory_stocks quantities (sum stock_in, subtract stock_out/distribution)
+                $stockIn = InventoryStock::where('inventory_id', $inventory->id)
+                    ->where('movement_type', 'stock_in')
+                    ->where('status', 'approved')
+                    ->where('is_verified', true)
+                    ->sum('quantity') ?? 0;
+                
+                $stockOut = InventoryStock::where('inventory_id', $inventory->id)
+                    ->whereIn('movement_type', ['stock_out', 'distribution'])
+                    ->where('status', 'approved')
+                    ->where('is_verified', true)
+                    ->sum('quantity') ?? 0;
+                
+                $onHand = (float) ($stockIn - $stockOut);
+                
+                // Fallback: If no stock records, use batches
+                if ($onHand == 0) {
+                    $batchSum = InventoryBatch::where('inventory_id', $inventory->id)
+                        ->sum('current_balance');
+                    $onHand = (float) $batchSum;
+                }
+            }
+            
+            // Calculate reserved stock from pending programs
+            $reserved = DB::table('program_beneficiary_items as items')
+                ->join('program_beneficiaries as b', 'items.program_beneficiary_id', '=', 'b.id')
+                ->join('subsidy_programs as p', 'b.subsidy_program_id', '=', 'p.id')
+                ->where('items.inventory_id', $inventory->id)
+                ->whereIn('p.approval_status', ['pending', 'approved'])
+                ->whereIn('p.status', ['pending', 'ongoing'])
+                ->sum('items.quantity');
+            
+            $available = max(0, $onHand - $reserved);
+            
+            // Calculate total value from batches
+            $batchValue = InventoryBatch::where('inventory_id', $inventory->id)
+                ->selectRaw('SUM(current_balance * unit_cost) as total')
+                ->value('total') ?? 0;
+            
+            // Add stock information to inventory item
+            $inventory->available = (float) $available;
+            $inventory->available_stock = (float) $available;
+            $inventory->current_stock = (float) $available;
+            $inventory->on_hand = (float) $onHand;
+            $inventory->reserved = (float) $reserved;
+            $inventory->total_value = $batchValue > 0 ? (float) $batchValue : ($inventory->total_value ?? 0);
+            
+            return $inventory;
         });
-
-        return response()->json($inventories);
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-   public function store(Request $request)
-{
-    $validator = Validator::make($request->all(), [
-        'item_name' => 'required|string|max:150',
-        'unit' => 'required_if:assistance_category,aid,monetary|string|max:50|nullable',
-        'item_type' => 'required|in:seed,fertilizer,pesticide,equipment,fuel,cash,other',
-        'assistance_category' => 'required|in:aid,monetary,service',
-        'is_trackable_stock' => 'boolean',
-        'unit_value' => 'nullable|numeric|min:0',
-        'description' => 'nullable|string|max:1000',
-    ]);
-
-    if ($validator->fails()) {
-        return response()->json(['errors' => $validator->errors()], 422);
-    }
-
-    $data = $request->only([
-        'item_name',
-        'unit',
-        'item_type',
-        'assistance_category',
-        'is_trackable_stock',
-        'unit_value',
-        'description',
-    ]);
-
-    // Enforce defaults for non-physical items
-    if ($data['assistance_category'] === 'monetary') {
-        $data['item_type'] = 'cash';
-        $data['unit'] = 'php';
-        $data['is_trackable_stock'] = false;
-    } elseif ($data['assistance_category'] === 'service') {
-        $data['item_type'] = 'other';
-        $data['unit'] = null;
-        $data['is_trackable_stock'] = false;
-    }
-
-    // ✅ Create the inventory item
-    $inventory = Inventory::create($data);
-
-    return response()->json([
-        'message' => 'Inventory item created successfully',
-        'data' => $inventory
-    ], 201);
-}
-
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        $inventory = Inventory::with('stocks')->findOrFail($id);
-
-        $lastStock = $inventory->stocks()->latest('id')->first();
-        $onHand = $lastStock ? $lastStock->running_balance : ($inventory->current_stock ?? 0);
-
-        $reserved = ProgramBeneficiaryItem::join('program_beneficiaries', 'program_beneficiary_items.program_beneficiary_id', '=', 'program_beneficiaries.id')
-            ->join('subsidy_programs', 'program_beneficiaries.subsidy_program_id', '=', 'subsidy_programs.id')
-            ->where('subsidy_programs.approval_status', 'pending')
-            ->where('subsidy_programs.status', 'pending')
-            ->where('program_beneficiary_items.inventory_id', $inventory->id)
-            ->sum('program_beneficiary_items.quantity');
-
+        
         return response()->json([
-            'id' => $inventory->id,
-            'item_name' => $inventory->item_name,
-            'unit' => $inventory->unit,
-            'unit_value' => $inventory->unit_value,
-            'item_type' => $inventory->item_type,
-            'assistance_category' => $inventory->assistance_category,
-            'is_trackable_stock' => $inventory->is_trackable_stock,
-            'on_hand' => $onHand,
-            'reserved' => $reserved,
-            'available' => max(0, $onHand - $reserved), // Added available field
-            'description' => $inventory->description,
-            'current_stock' => $inventory->current_stock,
-            'stocks' => $inventory->stocks,
+            'data' => $inventoriesWithStock
         ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     * 
-     * THIS IS THE FOCUS METHOD - handles updating inventory items
-     */
-    public function update(Request $request, string $id)
+    public function show($id)
     {
         $inventory = Inventory::findOrFail($id);
-
-        $validator = Validator::make($request->all(), [
-            'item_name' => 'sometimes|required|string|max:150',
-            'unit' => 'sometimes|required_if:assistance_category,aid,monetary|string|max:50|nullable',
-            'item_type' => 'sometimes|required|in:seed,fertilizer,pesticide,equipment,fuel,cash,other',
-            'assistance_category' => 'sometimes|required|in:aid,monetary,service',
-            'is_trackable_stock' => 'boolean',
-            'unit_value' => 'nullable|numeric|min:0',
-            'description' => 'nullable|string|max:1000',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 422);
-        }
-
-        $data = $request->only([
-            'item_name',
-            'unit',
-            'item_type',
-            'assistance_category',
-            'is_trackable_stock',
-            'unit_value',
-            'description',
-        ]);
-
-        // Enforce defaults for non-physical items
-        if (isset($data['assistance_category']) && $data['assistance_category'] === 'monetary') {
-            $data['item_type'] = 'cash';
-            $data['unit'] = 'php';
-            $data['is_trackable_stock'] = false;
-        } elseif (isset($data['assistance_category']) && $data['assistance_category'] === 'service') {
-            $data['item_type'] = 'other';
-            $data['unit'] = null;
-            $data['is_trackable_stock'] = false;
-        }
-
-        $inventory->update($data);
-
-        // Calculate current stock values for response
-        $onHand = $inventory->stocks()->latest('id')->first()?->running_balance ?? ($inventory->current_stock ?? 0);
         
-        $reserved = ProgramBeneficiaryItem::join('program_beneficiaries', 'program_beneficiary_items.program_beneficiary_id', '=', 'program_beneficiaries.id')
-            ->join('subsidy_programs', 'program_beneficiaries.subsidy_program_id', '=', 'subsidy_programs.id')
-            ->where('subsidy_programs.approval_status', 'pending')
-            ->where('subsidy_programs.status', 'pending')
-            ->where('program_beneficiary_items.inventory_id', $inventory->id)
-            ->sum('program_beneficiary_items.quantity');
+        // Calculate stock for this inventory item
+        $lastStock = InventoryStock::where('inventory_id', $inventory->id)
+            ->where('status', 'approved')
+            ->where('is_verified', true)
+            ->latest('id')
+            ->first();
+        
+        $onHand = 0;
+        if ($lastStock && isset($lastStock->running_balance) && $lastStock->running_balance !== null) {
+            $onHand = (float) $lastStock->running_balance;
+        } else {
+            // Calculate from inventory_stocks quantities
+            $stockIn = InventoryStock::where('inventory_id', $inventory->id)
+                ->where('movement_type', 'stock_in')
+                ->where('status', 'approved')
+                ->where('is_verified', true)
+                ->sum('quantity') ?? 0;
+            
+            $stockOut = InventoryStock::where('inventory_id', $inventory->id)
+                ->whereIn('movement_type', ['stock_out', 'distribution'])
+                ->where('status', 'approved')
+                ->where('is_verified', true)
+                ->sum('quantity') ?? 0;
+            
+            $onHand = (float) ($stockIn - $stockOut);
+            
+            // Fallback: If no stock records, use batches
+            if ($onHand == 0) {
+                $batchSum = InventoryBatch::where('inventory_id', $inventory->id)
+                    ->sum('current_balance');
+                $onHand = (float) $batchSum;
+            }
+        }
+        
+        $reserved = DB::table('program_beneficiary_items as items')
+            ->join('program_beneficiaries as b', 'items.program_beneficiary_id', '=', 'b.id')
+            ->join('subsidy_programs as p', 'b.subsidy_program_id', '=', 'p.id')
+            ->where('items.inventory_id', $inventory->id)
+            ->whereIn('p.approval_status', ['pending', 'approved'])
+            ->whereIn('p.status', ['pending', 'ongoing'])
+            ->sum('items.quantity');
+        
+        $available = max(0, $onHand - $reserved);
+        
+        $batchValue = InventoryBatch::where('inventory_id', $inventory->id)
+            ->selectRaw('SUM(current_balance * unit_cost) as total')
+            ->value('total') ?? 0;
+        
+        $inventory->available = (float) $available;
+        $inventory->available_stock = (float) $available;
+        $inventory->current_stock = (float) $available;
+        $inventory->on_hand = (float) $onHand;
+        $inventory->reserved = (float) $reserved;
+        $inventory->total_value = $batchValue > 0 ? (float) $batchValue : ($inventory->total_value ?? 0);
+        
+        return response()->json([
+            'data' => $inventory
+        ]);
+    }
 
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'item_name' => 'required|string|max:255',
+            'item_code' => 'nullable|string|max:100|unique:inventories,item_code',
+            'unit_of_measure' => 'required|string|max:50',
+            'item_type' => 'nullable|string|max:100',
+            'category' => 'nullable|string|max:100',
+            'is_trackable_stock' => 'boolean',
+            'total_value' => 'nullable|numeric',
+            'description' => 'nullable|string',
+        ]);
+        $inventory = Inventory::create($data);
+        return response()->json([
+            'message' => 'Inventory item created successfully',
+            'data' => $inventory
+        ], 201);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $inventory = Inventory::findOrFail($id);
+        $data = $request->validate([
+            'item_name' => 'sometimes|required|string|max:255',
+            'item_code' => 'nullable|string|max:100|unique:inventories,item_code,'.$id,
+            'unit_of_measure' => 'sometimes|required|string|max:50',
+            'item_type' => 'nullable|string|max:100',
+            'category' => 'nullable|string|max:100',
+            'is_trackable_stock' => 'boolean',
+            'total_value' => 'nullable|numeric',
+            'description' => 'nullable|string',
+        ]);
+        $inventory->update($data);
         return response()->json([
             'message' => 'Inventory item updated successfully',
-            'data' => [
-                'id' => $inventory->id,
-                'item_name' => $inventory->item_name,
-                'unit' => $inventory->unit,
-                'unit_value' => $inventory->unit_value,
-                'item_type' => $inventory->item_type,
-                'assistance_category' => $inventory->assistance_category,
-                'is_trackable_stock' => $inventory->is_trackable_stock,
-                'description' => $inventory->description,
-                'on_hand' => $onHand,
-                'reserved' => $reserved,
-                'available' => max(0, $onHand - $reserved),
-            ]
+            'data' => $inventory
         ]);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
+    public function destroy($id)
     {
         $inventory = Inventory::findOrFail($id);
-
-        // Prevent deletion if inventory is reserved in pending programs
-        $reserved = ProgramBeneficiaryItem::join('program_beneficiaries', 'program_beneficiary_items.program_beneficiary_id', '=', 'program_beneficiaries.id')
-            ->join('subsidy_programs', 'program_beneficiaries.subsidy_program_id', '=', 'subsidy_programs.id')
-            ->where('subsidy_programs.approval_status', 'pending')
-            ->where('subsidy_programs.status', 'pending')
-            ->where('program_beneficiary_items.inventory_id', $inventory->id)
-            ->exists();
-
-        if ($reserved) {
-            return response()->json([
-                'error' => 'Cannot delete inventory item with pending program reservations.'
-            ], 422);
-        }
-
         $inventory->delete();
-
-        return response()->json([
-            'message' => 'Inventory item deleted successfully'
-        ]);
+        return response()->json(['message' => 'Deleted']);
     }
 }

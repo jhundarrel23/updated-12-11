@@ -569,4 +569,197 @@ class CoordinatorController extends Controller
             'data' => $userData
         ], 200);
     }
+
+    /**
+     * Get current user profile (works for all user types)
+     */
+    public function getProfile(Request $request)
+    {
+        try {
+            $user = $request->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not authenticated'
+                ], 401);
+            }
+
+            // Load necessary relationships
+            $user->load(['sector', 'beneficiaryDetail']);
+
+            // Base user data
+            $profileData = [
+                'id' => $user->id,
+                'fname' => $user->fname,
+                'mname' => $user->mname,
+                'lname' => $user->lname,
+                'extension_name' => $user->extension_name,
+                'email' => $user->email,
+                'username' => $user->username,
+                'role' => $user->role,
+                'status' => $user->status,
+                'force_password_reset' => $user->role === 'coordinator' 
+                    ? (bool) $user->force_password_reset 
+                    : false,
+                'created_at' => $user->created_at,
+                'updated_at' => $user->updated_at,
+            ];
+
+            // Add role-specific data
+            switch ($user->role) {
+                case 'beneficiary':
+                    if ($user->beneficiaryDetail) {
+                        $profileData['beneficiaryDetail'] = [
+                            'id' => $user->beneficiaryDetail->id,
+                            'rsbsa_number' => $user->beneficiaryDetail->rsbsa_number,
+                            'barangay' => $user->beneficiaryDetail->barangay,
+                            'municipality' => $user->beneficiaryDetail->municipality,
+                            'province' => $user->beneficiaryDetail->province,
+                            'region' => $user->beneficiaryDetail->region,
+                            'contact_number' => $user->beneficiaryDetail->contact_number,
+                            'emergency_contact_number' => $user->beneficiaryDetail->emergency_contact_number,
+                            'birth_date' => $user->beneficiaryDetail->birth_date,
+                            'place_of_birth' => $user->beneficiaryDetail->place_of_birth,
+                            'sex' => $user->beneficiaryDetail->sex,
+                            'civil_status' => $user->beneficiaryDetail->civil_status,
+                            'highest_education' => $user->beneficiaryDetail->highest_education,
+                            'religion' => $user->beneficiaryDetail->religion,
+                            'is_pwd' => $user->beneficiaryDetail->is_pwd,
+                            'is_association_member' => $user->beneficiaryDetail->is_association_member,
+                            'association_name' => $user->beneficiaryDetail->association_name,
+                            'is_household_head' => $user->beneficiaryDetail->is_household_head,
+                        ];
+                    }
+                    break;
+
+                case 'coordinator':
+                    $profileData['coordinatorDetail'] = [
+                        'sector_id' => $user->sector_id,
+                        'force_password_reset' => $user->role === 'coordinator' 
+                            ? (bool) $user->force_password_reset 
+                            : false,
+                        'sector' => $user->sector ? [
+                            'id' => $user->sector->id,
+                            'sector_name' => $user->sector->sector_name
+                        ] : null,
+                        'full_name' => trim(
+                            $user->fname . ' ' .
+                            ($user->mname ? $user->mname . ' ' : '') .
+                            $user->lname .
+                            ($user->extension_name ? ' ' . $user->extension_name : '')
+                        ),
+                        'assigned_at' => $user->created_at,
+                    ];
+                    break;
+
+                case 'admin':
+                    $profileData['adminDetail'] = [
+                        'is_super_admin' => $user->is_super_admin ?? false,
+                        'permissions' => $user->permissions ?? [],
+                    ];
+                    break;
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => $profileData,
+                'message' => 'Profile retrieved successfully'
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('Error fetching user profile: ' . $e->getMessage(), [
+                'exception' => $e,
+                'user_id' => $request->user()?->id
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch profile',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Get user statistics based on role
+     */
+    public function getUserStats(Request $request)
+    {
+        try {
+            $user = $request->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not authenticated'
+                ], 401);
+            }
+
+            $stats = [
+                'total_programs' => 0,
+                'total_beneficiaries' => 0,
+                'total_distributions' => 0
+            ];
+
+            switch ($user->role) {
+                case 'coordinator':
+                    // Get programs created by this coordinator
+                    $stats['total_programs'] = \App\Models\SubsidyProgram::where('created_by', $user->id)->count();
+                    
+                    // Get beneficiaries assigned to this coordinator
+                    $stats['total_beneficiaries'] = \App\Models\CoordinatorBeneficiary::where('coordinator_id', $user->id)->distinct('enrollment_id')->count();
+                    
+                    // Get distributions by this coordinator
+                    $stats['total_distributions'] = \App\Models\ProgramBeneficiaryItem::where('distributed_by', $user->id)
+                        ->where('status', 'distributed')
+                        ->count();
+                    break;
+
+                case 'beneficiary':
+                    // Get programs this beneficiary is enrolled in
+                    $stats['total_programs'] = \App\Models\ProgramBeneficiary::whereHas('beneficiary', function($q) use ($user) {
+                        $q->where('user_id', $user->id);
+                    })->count();
+                    
+                    // Beneficiaries count is always 1 (themselves)
+                    $stats['total_beneficiaries'] = 1;
+                    
+                    // Get items distributed to this beneficiary
+                    $stats['total_distributions'] = \App\Models\ProgramBeneficiaryItem::whereHas('programBeneficiary.beneficiary', function($q) use ($user) {
+                        $q->where('user_id', $user->id);
+                    })->where('status', 'distributed')->count();
+                    break;
+
+                case 'admin':
+                    // Get all programs
+                    $stats['total_programs'] = \App\Models\SubsidyProgram::count();
+                    
+                    // Get all beneficiaries
+                    $stats['total_beneficiaries'] = \App\Models\BeneficiaryDetail::count();
+                    
+                    // Get all distributions
+                    $stats['total_distributions'] = \App\Models\ProgramBeneficiaryItem::where('status', 'distributed')->count();
+                    break;
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => $stats,
+                'message' => 'User statistics retrieved successfully'
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('Error fetching user statistics: ' . $e->getMessage(), [
+                'exception' => $e,
+                'user_id' => $request->user()?->id
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch user statistics',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
 }

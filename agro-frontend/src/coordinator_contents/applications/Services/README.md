@@ -20,7 +20,7 @@ The module connects to the following Laravel backend endpoints:
 - `GET /api/service-events/{id}` - Get event details
 - `PUT /api/service-events/{id}` - Update event
 - `DELETE /api/service-events/{id}` - Delete event
-
+   
 #### Event Beneficiaries
 - `POST /api/service-events/{event}/beneficiaries` - Add beneficiary to event
 - `DELETE /api/service-events/{event}/beneficiaries/{id}` - Remove beneficiary

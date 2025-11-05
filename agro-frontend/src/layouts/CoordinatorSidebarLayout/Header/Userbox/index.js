@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { useNavigate, NavLink } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
+import { useAuth } from '../../../../contexts/AuthContext';
 import {
   Avatar,
   Box,
@@ -47,36 +48,26 @@ const UserBoxDescription = styled(Typography)(({ theme }) => `
 `);
 
 function HeaderUserbox() {
+  const { user: authUser, logout } = useAuth();
   const ref = useRef(null);
   const [isOpen, setOpen] = useState(false);
-  const navigate = useNavigate();
-
-  // ✅ Look for user in sessionStorage first, then localStorage
-  const storedUser =
-    JSON.parse(sessionStorage.getItem('user')) ||
-    JSON.parse(localStorage.getItem('user')) ||
-    {};
 
   const user = {
     name:
-      storedUser.fname && storedUser.lname
-        ? `${storedUser.fname} ${storedUser.lname}`
-        : storedUser.username || storedUser.email || 'Unknown User',
-    avatar: storedUser.avatar || '/static/images/avatars/coordinator.png',
-    role: storedUser.role || 'No Role',
-    sector: storedUser?.sector?.sector_name || 'No Sector Assigned'
+      authUser?.fname && authUser?.lname
+        ? `${authUser.fname} ${authUser.lname}`
+        : authUser?.username || authUser?.email || 'Unknown User',
+    avatar: authUser?.avatar || '/static/images/avatars/coordinator.png',
+    role: authUser?.role || 'No Role',
+    sector: authUser?.sector?.sector_name || 'No Sector Assigned'
   };
 
   const handleOpen = () => setOpen(true);
   const handleClose = () => setOpen(false);
 
   const handleSignOut = () => {
-    // ✅ Clear both storages
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    sessionStorage.removeItem('token');
-    sessionStorage.removeItem('user');
-    navigate('/coordinator-login');
+    setOpen(false);
+    logout();
   };
 
   return (

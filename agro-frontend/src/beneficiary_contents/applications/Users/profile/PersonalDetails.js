@@ -36,7 +36,7 @@ import {
   Favorite as HeartIcon,
   Work as WorkIcon,
   Accessibility as AccessibilityIcon
-} from '@mui/icons-material'; // ✅ Correct import path
+} from '@mui/icons-material';
 
 import { styled, alpha } from '@mui/material/styles';
 
@@ -190,19 +190,11 @@ const PersonalDetails = () => {
             <AccordionDetails>
               <Box>
                 <InfoItem>
-                  <InfoLabel>System Generated RSBSA:</InfoLabel>
+                  <InfoLabel>RSBSA NUMBER:</InfoLabel>
                   <InfoValue>
-                    {formatValue(formData.system_generated_rsbsa_number, 'Not yet assigned')}
+                    {formatValue(formData.rsbsa_number, 'Not yet assigned')}
                   </InfoValue>
                 </InfoItem>
-                {formData.manual_rsbsa_number && (
-                  <InfoItem>
-                    <InfoLabel>Manual RSBSA Number:</InfoLabel>
-                    <InfoValue>
-                      {formData.manual_rsbsa_number}
-                    </InfoValue>
-                  </InfoItem>
-                )}
               </Box>
             </AccordionDetails>
           </Accordion>

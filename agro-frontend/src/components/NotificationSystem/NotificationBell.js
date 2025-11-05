@@ -36,10 +36,9 @@ const NotificationBell = () => {
     unreadCount, 
     markAsRead, 
     markAllAsRead, 
+    removeNotification,  // <-- ADDED THIS
     formatTimestamp
   } = useNotifications();
-
-  // Production ready - console logs removed
 
   const handleClick = (event) => {
     setAnchorEl(event.currentTarget);
@@ -103,7 +102,7 @@ const NotificationBell = () => {
   const getPriorityColor = (priority) => {
     switch (priority) {
       case 'high':
-        return '#f44336';
+        return '#eba39dff';
       case 'medium':
         return '#ff9800';
       case 'low':
@@ -169,7 +168,6 @@ const NotificationBell = () => {
                 Mark all as read
               </Button>
             )}
-            {/* Debug button removed - notification system is production ready */}
           </Stack>
 
           <Divider sx={{ mb: 1 }} />

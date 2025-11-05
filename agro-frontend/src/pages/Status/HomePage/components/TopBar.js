@@ -4,8 +4,6 @@ import Logo from "src/components/LogoSign"; // Your redesigned Logo component
 
 const sections = [
   { id: "program-overview", label: "Program Overview" },
-  { id: "moa-information", label: "MOA Information" },
-  { id: "beneficiary-directory", label: "Beneficiary Directory" },
   { id: "news-updates", label: "News & Updates" },
   { id: "photo-gallery", label: "Photo Gallery" },
   { id: "contact-information", label: "Contact Information" }

@@ -235,6 +235,14 @@ export default function LoginCoordinator() {
 
   return (
     <div className="registration-container">
+      {/* MAO Logo Watermark */}
+      <img 
+        src={`${process.env.PUBLIC_URL}/static/images/logo/logo.png`}
+        alt=""
+        className="logo-watermark"
+        aria-hidden="true"
+      />
+      
       {/* Background */}
       <div className="background-blob blob-1" />
       <div className="background-blob blob-2" />
@@ -295,18 +303,6 @@ export default function LoginCoordinator() {
                   </div>
                 )}
               </form>
-
-              {/* Links */}
-              {!showForgotPassword && (
-                <div className="login-link">
-                  <p className="login-text">
-                    Don't have an account?{' '}
-                    <a href="/coordinator-register" className="login-link-text">
-                      Register here
-                    </a>
-                  </p>
-                </div>
-              )}
 
               {showForgotPassword && !recoverySuccess && (
                 <div className="login-link">

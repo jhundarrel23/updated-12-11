@@ -3,9 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 
-class ServiceEventStock extends Model
+class ServiceEventStock extends Pivot
 {
     use HasFactory;
 
@@ -23,7 +23,7 @@ class ServiceEventStock extends Model
     }
 
     public function inventoryStock()
-    {
+    {   
         return $this->belongsTo(InventoryStock::class, 'inventory_stock_id');
     }
 }

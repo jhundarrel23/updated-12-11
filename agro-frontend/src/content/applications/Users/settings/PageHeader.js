@@ -1,10 +1,30 @@
 import { Typography } from '@mui/material';
+import { useState, useEffect } from 'react';
 
 function PageHeader() {
-  const user = {
-    name: 'Catherine Pike',
-    avatar: '/static/images/avatars/1.jpg'
-  };
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    // Try sessionStorage first
+    let userData = sessionStorage.getItem('user');
+    
+    // If not in sessionStorage, try localStorage
+    if (!userData) {
+      userData = localStorage.getItem('user');
+    }
+
+    if (userData) {
+      try {
+        setUser(JSON.parse(userData));
+      } catch (error) {
+        console.error('Error parsing user data:', error);
+      }
+    }
+  }, []);
+
+  const fullName = user 
+    ? `${user.fname} ${user.lname}`.trim() 
+    : 'User';
 
   return (
     <>
@@ -12,7 +32,7 @@ function PageHeader() {
         User Settings
       </Typography>
       <Typography variant="subtitle2">
-        {user.name}, this could be your user settings panel.
+        {fullName}, manage your account settings here.
       </Typography>
     </>
   );
