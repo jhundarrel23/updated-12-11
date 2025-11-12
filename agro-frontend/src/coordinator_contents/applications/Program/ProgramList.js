@@ -1,3 +1,4 @@
+/* eslint-disable no-alert */
 import { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { 
   Card, 
@@ -10,8 +11,9 @@ import {
 } from '@mui/material';
 import axiosInstance from '../../../api/axiosInstance';
 import ProgramTable from './ProgramTable';
-import ProgramDetailsModal from './ProgramDetailsModal';
 import ProgramHistoryTable from './ProgramHistoryTable';
+import ProgramDetailsModal from './ProgramDetailsModal';
+import useProgramDetailsModal from './useProgramDetailsModal';
 
 const ProgramList = forwardRef(({ onOperation }, ref) => {
   const [programs, setPrograms] = useState([]);
@@ -24,8 +26,19 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
     total: 0
   });
 
-  const [viewProgram, setViewProgram] = useState(null);
   const [activeTab, setActiveTab] = useState('active');
+
+  const {
+    open: modalOpen,
+    program: selectedProgram,
+    loading: modalLoading,
+    error: modalError,
+    openModal,
+    closeModal,
+    handleDistribute,
+    handleUnclaim,
+    handleCompleteProgram,
+  } = useProgramDetailsModal();
 
   const getFilterStatus = () => {
     if (activeTab === 'active') {
@@ -40,11 +53,6 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
   const isHistoryView = activeTab === 'history';
 
   const fetchPrograms = async (page = 1, perPage = 10, filters = {}) => {
-    if (activeTab === 'distributions') {
-      setLoading(false);
-      return;
-    }
-
     try {
       setLoading(true);
       setError('');
@@ -117,8 +125,8 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
     setPagination(prev => ({ ...prev, current_page: 1 }));
   };
 
-  const handleView = (program) => {
-    setViewProgram(program);
+  const handleView = async (program) => {
+    await openModal(program);
   };
 
   const handleEdit = (program) => {
@@ -192,8 +200,40 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
     fetchPrograms(1, pagination.per_page, filters);
   };
 
-  const handleCloseModal = () => {
-    setViewProgram(null);
+  const handleDistributeItem = async (itemId) => {
+    const result = await handleDistribute(itemId);
+    if (result.success) {
+      onOperation?.('Item marked as distributed successfully', 'success');
+    } else {
+      onOperation?.(result.error || 'Failed to distribute item', 'error');
+    }
+    return result;
+  };
+
+  const handleUnclaimItem = async (itemId, reason) => {
+    const result = await handleUnclaim(itemId, reason);
+    if (result.success) {
+      onOperation?.('Item marked as unclaimed successfully', 'success');
+    } else {
+      onOperation?.(result.error || 'Failed to unclaim item', 'error');
+    }
+    return result;
+  };
+
+  const handleCompleteProgramFromModal = async (programId) => {
+    console.log('🟣 handleCompleteProgramFromModal called in ProgramList');
+    console.log('🟣 programId:', programId);
+    
+    const result = await handleCompleteProgram(programId);
+    console.log('🟣 Result from handleCompleteProgram:', result);
+    
+    if (result.success) {
+      onOperation?.('Program completed successfully', 'success');
+      await fetchPrograms(pagination.current_page, pagination.per_page);
+    } else {
+      onOperation?.(result.error || 'Failed to complete program', 'error');
+    }
+    return result;
   };
 
   return (
@@ -211,11 +251,6 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
               sx={{ textTransform: 'none' }}
             />
             <Tab 
-              label="Walk-in Distributions" 
-              value="distributions"
-              sx={{ textTransform: 'none' }}
-            />
-            <Tab 
               label="Program History" 
               value="history"
               sx={{ textTransform: 'none' }}
@@ -223,79 +258,66 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
           </Tabs>
         </Box>
 
-        {activeTab === 'distributions' ? (
-          <Box p={3} textAlign="center">
-            <Typography variant="h6" color="text.secondary">
-              Walk-in Distribution System
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              This section handles walk-in beneficiary distributions.
+        {loading ? (
+          <Box display="flex" justifyContent="center" alignItems="center" height={300}>
+            <CircularProgress size={40} />
+            <Typography variant="body2" sx={{ ml: 2 }}>
+              Loading {activeTab === 'active' ? 'active programs' : 'program history'}...
             </Typography>
           </Box>
+        ) : error ? (
+          <Box p={3} textAlign="center">
+            <Typography color="error" variant="h6" gutterBottom>
+              Error Loading Programs
+            </Typography>
+            <Typography color="text.secondary" paragraph>
+              {error}
+            </Typography>
+            <Button 
+              variant="contained" 
+              onClick={() => fetchPrograms()}
+              sx={{ mt: 2 }}
+            >
+              Retry
+            </Button>
+          </Box>
+        ) : isHistoryView ? (
+          <ProgramHistoryTable 
+            programs={programs}
+            pagination={pagination}
+            onPageChange={handlePageChange}
+            onRowsPerPageChange={handleRowsPerPageChange}
+          />
         ) : (
-          <>
-            {loading ? (
-              <Box display="flex" justifyContent="center" alignItems="center" height={300}>
-                <CircularProgress size={40} />
-                <Typography variant="body2" sx={{ ml: 2 }}>
-                  Loading {activeTab === 'active' ? 'active programs' : 'program history'}...
-                </Typography>
-              </Box>
-            ) : error ? (
-              <Box p={3} textAlign="center">
-                <Typography color="error" variant="h6" gutterBottom>
-                  Error Loading Programs
-                </Typography>
-                <Typography color="text.secondary" paragraph>
-                  {error}
-                </Typography>
-                <Button 
-                  variant="contained" 
-                  onClick={() => fetchPrograms()}
-                  sx={{ mt: 2 }}
-                >
-                  Retry
-                </Button>
-              </Box>
-            ) : isHistoryView ? (
-              <ProgramHistoryTable 
-                programs={programs}
-                onView={handleView}
-                pagination={pagination}
-                onPageChange={handlePageChange}
-                onRowsPerPageChange={handleRowsPerPageChange}
-              />
-            ) : (
-              <ProgramTable 
-                programs={programs}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onView={handleView}
-                onComplete={handleComplete}
-                onPageChange={handlePageChange}
-                onRowsPerPageChange={handleRowsPerPageChange}
-                onFiltersChange={handleFiltersChange}
-                pagination={pagination}
-                loading={loading}
-                isHistoryView={isHistoryView}
-              />
-            )}
-          </>
+          <ProgramTable 
+            programs={programs}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onView={handleView}
+            onComplete={handleComplete}
+            onPageChange={handlePageChange}
+            onRowsPerPageChange={handleRowsPerPageChange}
+            onFiltersChange={handleFiltersChange}
+            pagination={pagination}
+            loading={loading}
+            isHistoryView={isHistoryView}
+          />
         )}
       </Card>
 
       <ProgramDetailsModal
-        open={!!viewProgram}
-        onClose={handleCloseModal}
-        program={viewProgram}
-        onComplete={handleComplete}
-        onRefresh={() => fetchPrograms(pagination.current_page, pagination.per_page)}
-        isHistoryView={isHistoryView}
+        open={modalOpen}
+        onClose={closeModal}
+        program={selectedProgram}
+        loading={modalLoading}
+        error={modalError}
+        onDistribute={handleDistributeItem}
+        onUnclaim={handleUnclaimItem}
+        onCompleteProgram={handleCompleteProgramFromModal}
       />
     </>
   );
 });
 
 ProgramList.displayName = 'ProgramList';
-
 export default ProgramList;

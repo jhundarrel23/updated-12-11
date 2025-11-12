@@ -63,4 +63,16 @@ class User extends Authenticatable
             }
         });
     }
+
+  public function getFullNameAttribute()
+{
+    $parts = array_filter([
+        $this->fname,
+        $this->mname,
+        $this->lname,
+        $this->extension_name
+    ]);
+    
+    return implode(' ', $parts);
+}
 }

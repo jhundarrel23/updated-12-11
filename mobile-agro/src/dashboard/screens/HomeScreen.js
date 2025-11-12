@@ -1,595 +1,673 @@
-import React, { useState, useRef } from 'react';
-import { 
-  View, 
-  ScrollView, 
-  Alert,
-  RefreshControl,
-  Text,
-  TouchableOpacity
-} from 'react-native';
-import { 
-  TextInput, 
-  Card, 
-  Title, 
-  Paragraph, 
-  Avatar,
-  useTheme,
-  IconButton,
-} from 'react-native-paper';
+  import React, { useState, useRef } from 'react';
+  import { 
+    View, 
+    ScrollView, 
+    Alert,
+    RefreshControl,
+    Text,
+    TouchableOpacity,
+    Image
+  } from 'react-native';
+  import { 
+    TextInput, 
+    Card, 
+    Title, 
+    Paragraph, 
+    Avatar,
+    useTheme,
+    IconButton,
+    Badge,
+    Chip
+  } from 'react-native-paper';
 
-// Import components
-import FeaturedBanner from '../components/FeaturedBanner';
-import QuickStats from '../components/QuickStats';
-import ProgramCard from '../components/ProgramCard';
-import RecentActivity from '../components/RecentActivity';
-import { DashboardSkeleton } from '../components/SkeletonLoader';
+  // Import components
+  import FeaturedBanner from '../components/FeaturedBanner';
+  import QuickStats from '../components/QuickStats';
+  import ProgramCard from '../components/ProgramCard';
+  import RecentActivity from '../components/RecentActivity';
+  import { DashboardSkeleton } from '../components/SkeletonLoader';
 
-// Import hooks
-import useDashboardStats from '../hooks/useDashboardStats';
-import useDashboardData from '../hooks/useDashboardData';
-import useDistribution from '../hooks/useDistribution';
+  // Import hooks
+  import useDashboardStats from '../hooks/useDashboardStats';
+  import useDashboardData from '../hooks/useDashboardData';
+  import useDistribution from '../hooks/useDistribution';
 
-// Import styles
-import { styles } from './HomeScreen.styles';
+  // Import styles
+  import { styles } from './HomeScreen.styles';
 
-const HomeScreen = ({ user, onLogout, onNavigateToProfile }) => {
-  const [currentView, setCurrentView] = useState('home');
-  const [selectedProgram, setSelectedProgram] = useState(null);
-  const [selectedBeneficiary, setSelectedBeneficiary] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [itemPhotos, setItemPhotos] = useState({});
-  const [currentItemIndex, setCurrentItemIndex] = useState(0);
-  const [signature, setSignature] = useState(null);
-  const [isDrawing, setIsDrawing] = useState(false);
-  const canvasRef = useRef(null);
-  const [lastPos, setLastPos] = useState({ x: 0, y: 0 });
-  const theme = useTheme();
+  const HomeScreen = ({ user, onLogout, onNavigateToProfile }) => {
+    const [currentView, setCurrentView] = useState('home');
+    const [selectedProgram, setSelectedProgram] = useState(null);
+    const [selectedBeneficiary, setSelectedBeneficiary] = useState(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [itemPhotos, setItemPhotos] = useState({});
+    const [signature, setSignature] = useState(null);
+    const theme = useTheme();
 
-  // Use custom hooks
-  const { stats, refreshing, refreshStats } = useDashboardStats();
-  const { programs, beneficiaries, loading, error, refreshData } = useDashboardData();
-  const { 
-    loading: distributionLoading, 
-    error: distributionError, 
-    confirmDistribution: confirmDistributionAPI, 
-    uploadDistributionPhotos, 
-    uploadSignature,
-    completeDistribution 
-  } = useDistribution();
+    // Use custom hooks
+    const { stats, refreshing, refreshStats } = useDashboardStats();
+    const { programs, beneficiaries, loading, error, refreshData } = useDashboardData();
+    const { 
+      loading: distributionLoading, 
+      error: distributionError, 
+      confirmDistribution: confirmDistributionAPI,
+      completeDistribution 
+    } = useDistribution();
 
-  const handleProgramPress = (program) => {
-    setSelectedProgram(program);
-    setCurrentView('beneficiaries');
-  };
-
-  const handleBeneficiaryPress = (beneficiary) => {
-    setSelectedBeneficiary(beneficiary);
-    setCurrentView('distribute');
-  };
-
-  const handleDistribute = () => {
-    setCurrentView('capture');
-    setCurrentItemIndex(0);
-    setItemPhotos({});
-  };
-
-  const handleItemPhotoCapture = (itemId) => {
-    setItemPhotos(prev => ({
-      ...prev,
-      [itemId]: `photo-${itemId}-${Date.now()}.jpg`
-    }));
-  };
-
-  const allItemsPhotographed = () => {
-    return selectedBeneficiary?.items.every(item => itemPhotos[item.id]);
-  };
-
-  const initCanvas = () => {
-    // Canvas initialization would go here for signature capture
-  };
-
-  const startDrawing = (e) => {
-    setIsDrawing(true);
-  };
-
-  const draw = (e) => {
-    if (!isDrawing) return;
-  };
-
-  const stopDrawing = () => {
-    setIsDrawing(false);
-  };
-
-  const saveSignature = () => {
-    setSignature('signature-captured');
-  };
-
-  const clearSignature = () => {
-    setSignature(null);
-  };
-
-  const confirmDistribution = async () => {
-    try {
-      if (!selectedBeneficiary) {
-        Alert.alert('Error', 'No beneficiary selected');
-        return;
+    // Get user initials for avatar
+    const getUserInitials = () => {
+      if (user?.fname && user?.lname) {
+        return `${user.fname[0]}${user.lname[0]}`.toUpperCase();
       }
+      return 'U';
+    };
 
-      const distributionData = {
-        photos: Object.values(itemPhotos),
-        signature: signature,
-        items_distributed: selectedBeneficiary.items.map(item => ({
-          item_id: item.id,
-          quantity: item.quantity,
-          status: itemPhotos[item.id] ? 'distributed' : 'pending'
-        }))
-      };
+    const handleProgramPress = (program) => {
+      setSelectedProgram(program);
+      // Filter beneficiaries for this program
+      const programBeneficiaries = beneficiaries.filter(b => 
+        b.programId === program.id
+      );
+      setCurrentView('beneficiaries');
+    };
 
-      const result = await completeDistribution(selectedBeneficiary.id, distributionData);
-      
-      if (result.success) {
-        Alert.alert(
-          'Distribution Complete',
-          '✅ Distribution completed successfully!',
-          [
-            {
-              text: 'OK',
-              onPress: () => {
-                setCurrentView('home');
-                setItemPhotos({});
-                setSignature(null);
-                setCurrentItemIndex(0);
-                refreshData();
-                refreshStats();
-              }
-            }
-          ]
-        );
-      } else {
-        Alert.alert('Error', result.error || 'Failed to complete distribution');
-      }
-    } catch (error) {
-      console.error('Distribution error:', error);
-      Alert.alert('Error', 'An unexpected error occurred during distribution');
-    }
-  };
+    const handleBeneficiaryPress = (beneficiary) => {
+      setSelectedBeneficiary(beneficiary);
+      setCurrentView('distribute');
+    };
 
-  const handleRefresh = async () => {
-    await Promise.all([refreshStats(), refreshData()]);
-  };
+    const handleDistribute = () => {
+      setCurrentView('capture');
+      setItemPhotos({});
+    };
 
-  const filteredPrograms = programs.filter(program =>
-    program.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    program.barangay.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+    const handleItemPhotoCapture = (itemId) => {
+      // In real app, this would open camera
+      setItemPhotos(prev => ({
+        ...prev,
+        [itemId]: `data:image/jpeg;base64,captured-photo-${itemId}`
+      }));
+    };
 
-  const filteredBeneficiaries = beneficiaries.filter(beneficiary =>
-    beneficiary.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    beneficiary.rsbsaNumber.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+    const allItemsPhotographed = () => {
+      if (!selectedBeneficiary?.items) return false;
+      return selectedBeneficiary.items.every(item => itemPhotos[item.id]);
+    };
 
-  if (loading || distributionLoading) {
-    return (
-      <View style={styles.container}>
-        <DashboardSkeleton />
-      </View>
-    );
-  }
+    const saveSignature = () => {
+      // In real app, this would capture signature
+      setSignature('data:image/png;base64,signature-captured');
+    };
 
-  if (error && !programs.length && !beneficiaries.length) {
-    return (
-      <View style={styles.container}>
-        <DashboardSkeleton />
-        <View style={styles.errorOverlay}>
-          <Text style={styles.errorText}>
-            {error || 'Failed to load dashboard data'}
-          </Text>
-          <TouchableOpacity style={styles.retryButton} onPress={handleRefresh}>
-            <Text style={styles.retryButtonText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
+    const clearSignature = () => {
+      setSignature(null);
+    };
 
-  return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ScrollView
-        style={styles.scrollView}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            colors={[theme.colors.primary]}
-            tintColor={theme.colors.primary}
-          />
+    const confirmDistribution = async () => {
+      try {
+        if (!selectedBeneficiary) {
+          Alert.alert('Error', 'No beneficiary selected');
+          return;
         }
-      >
-        {/* Home View */}
-        {currentView === 'home' && (
-          <>
-            {/* Header */}
-            <Card style={[styles.header, { backgroundColor: theme.colors.surface }]}>
-              <Card.Content>
-                <View style={styles.headerTop}>
-                  <View style={styles.headerLeft}>
-                    <Title style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
-                      Distribution
-                    </Title>
-                    <View style={styles.locationContainer}>
-                      <IconButton
-                        icon="map-marker"
-                        size={16}
-                        iconColor={theme.colors.onSurfaceVariant}
-                        style={styles.locationIcon}
-                      />
-                      <Paragraph style={[styles.locationText, { color: theme.colors.onSurfaceVariant }]}>
-                        Tubod, Northern Mindanao
-                      </Paragraph>
-                    </View>
-                  </View>
-                  <View style={styles.headerRight}>
-                    <IconButton
-                      icon="bell"
-                      size={24}
-                      iconColor={theme.colors.onSurfaceVariant}
-                      style={styles.notificationButton}
-                    />
-                    <Avatar.Text 
-                      size={40} 
-                      label="JD" 
-                      style={{ backgroundColor: theme.colors.primary }}
-                    />
-                  </View>
-                </View>
 
-                {/* Search Bar */}
-                <TextInput
-                  style={[styles.searchInput, { backgroundColor: theme.colors.surfaceVariant }]}
-                  placeholder="Search programs or beneficiaries..."
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  placeholderTextColor={theme.colors.onSurfaceVariant}
-                  left={<TextInput.Icon icon="magnify" />}
-                />
-              </Card.Content>
-            </Card>
+        if (!allItemsPhotographed()) {
+          Alert.alert('Error', 'Please capture photos of all items');
+          return;
+        }
 
-            {/* Featured Banner */}
-            <FeaturedBanner
-              title="Today's Progress"
-              subtitle="Quick Stats"
-              description={`${stats.completedToday || 0} distributions completed`}
-              buttonText="View Details"
-              onPress={() => Alert.alert('Details', 'Feature coming soon!')}
-              icon="📊"
-            />
+        if (!signature) {
+          Alert.alert('Error', 'Please capture beneficiary signature');
+          return;
+        }
 
-            {/* Quick Stats */}
-            <QuickStats stats={stats} />
+        // Distribute each item
+        const distributionPromises = selectedBeneficiary.items.map(item => 
+          confirmDistributionAPI(item.id, {
+            photo_proof: itemPhotos[item.id],
+            signature: signature,
+            remarks: `Distributed to ${selectedBeneficiary.name}`
+          })
+        );
 
-            {/* Programs Section */}
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Active Programs</Text>
-                <TouchableOpacity>
-                  <Text style={styles.seeAllText}>See All</Text>
-                </TouchableOpacity>
-              </View>
+        const results = await Promise.all(distributionPromises);
+        
+        const allSuccessful = results.every(r => r.success);
+        
+        if (allSuccessful) {
+          Alert.alert(
+            'Distribution Complete',
+            '✅ All items distributed successfully!',
+            [
+              {
+                text: 'OK',
+                onPress: () => {
+                  setCurrentView('home');
+                  setItemPhotos({});
+                  setSignature(null);
+                  setSelectedBeneficiary(null);
+                  setSelectedProgram(null);
+                  refreshData();
+                  refreshStats();
+                }
+              }
+            ]
+          );
+        } else {
+          Alert.alert('Error', 'Some items failed to distribute. Please try again.');
+        }
+      } catch (error) {
+        console.error('Distribution error:', error);
+        Alert.alert('Error', 'An unexpected error occurred during distribution');
+      }
+    };
 
-              {filteredPrograms.length > 0 ? (
-                <ScrollView 
-                  horizontal 
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.programsScroll}
-                  contentContainerStyle={styles.programsContent}
-                >
-                  {filteredPrograms.map(program => (
-                    <ProgramCard
-                      key={program.id}
-                      program={program}
-                      onPress={handleProgramPress}
-                    />
-                  ))}
-                </ScrollView>
-              ) : (
-                <View style={styles.emptyState}>
-                  <Text style={styles.emptyStateText}>No active programs found</Text>
-                  <Text style={styles.emptyStateSubtext}>Programs will appear here when available</Text>
-                </View>
-              )}
-            </View>
+    const handleRefresh = async () => {
+      await Promise.all([refreshStats(), refreshData()]);
+    };
 
-            {/* Recent Beneficiaries */}
-            <RecentActivity
-              beneficiaries={filteredBeneficiaries}
-              onBeneficiaryPress={handleBeneficiaryPress}
-              onSeeAllPress={() => Alert.alert('All Beneficiaries', 'Feature coming soon!')}
-            />
-          </>
-        )}
+    const filteredPrograms = programs.filter(program =>
+      program.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      program.barangay.toLowerCase().includes(searchQuery.toLowerCase())
+    );
 
-        {/* Beneficiaries List */}
-        {currentView === 'beneficiaries' && (
-          <View style={styles.beneficiariesContainer}>
-            <TouchableOpacity
-              onPress={() => setCurrentView('home')}
-              style={styles.backButton}
-            >
-              <Text style={styles.backButtonText}>← Back</Text>
+    const getProgramBeneficiaries = () => {
+      if (!selectedProgram) return [];
+      return beneficiaries.filter(b => b.programId === selectedProgram.id);
+    };
+
+    const filteredBeneficiaries = getProgramBeneficiaries().filter(beneficiary =>
+      beneficiary.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      beneficiary.rsbsaNumber.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    if (loading || distributionLoading) {
+      return (
+        <View style={styles.container}>
+          <DashboardSkeleton />
+        </View>
+      );
+    }
+
+    if (error && !programs.length && !beneficiaries.length) {
+      return (
+        <View style={styles.container}>
+          <DashboardSkeleton />
+          <View style={styles.errorOverlay}>
+            <Text style={styles.errorText}>
+              {error || 'Failed to load dashboard data'}
+            </Text>
+            <TouchableOpacity style={styles.retryButton} onPress={handleRefresh}>
+              <Text style={styles.retryButtonText}>Retry</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
 
-            <View style={styles.programInfo}>
-              <Text style={styles.programTitle}>{selectedProgram?.title}</Text>
-              <Text style={styles.programLocation}>{selectedProgram?.barangay}</Text>
-            </View>
-
-            <ScrollView style={styles.beneficiariesList}>
-              {filteredBeneficiaries.map(beneficiary => (
-                <TouchableOpacity
-                  key={beneficiary.id}
-                  style={styles.beneficiaryCard}
-                  onPress={() => handleBeneficiaryPress(beneficiary)}
-                >
-                  <View style={styles.beneficiaryCardContent}>
-                    <View style={styles.beneficiaryAvatar}>
-                      <Text style={styles.beneficiaryAvatarText}>{beneficiary.avatar}</Text>
-                    </View>
-                    <View style={styles.beneficiaryDetails}>
-                      <Text style={styles.beneficiaryName}>{beneficiary.name}</Text>
-                      <Text style={styles.beneficiaryRsbsa}>{beneficiary.rsbsaNumber}</Text>
-                      <View style={styles.beneficiaryLocation}>
-                        <Text style={styles.locationIcon}>📍</Text>
-                        <Text style={styles.beneficiaryBarangay}>{beneficiary.barangay}</Text>
+    return (
+      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <ScrollView
+          style={styles.scrollView}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              colors={[theme.colors.primary]}
+              tintColor={theme.colors.primary}
+            />
+          }
+        >
+          {/* Home View */}
+          {currentView === 'home' && (
+            <>
+              {/* Header */}
+              <Card style={[styles.header, { backgroundColor: theme.colors.surface }]}>
+                <Card.Content>
+                  <View style={styles.headerTop}>
+                    <View style={styles.headerLeft}>
+                      <Title style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
+                        Distribution Dashboard
+                      </Title>
+                      <View style={styles.locationContainer}>
+                        <IconButton
+                          icon="map-marker"
+                          size={16}
+                          iconColor={theme.colors.onSurfaceVariant}
+                          style={styles.locationIcon}
+                        />
+                        <Paragraph style={[styles.locationText, { color: theme.colors.onSurfaceVariant }]}>
+                          {user?.sector?.sector_name || 'All Sectors'}
+                        </Paragraph>
                       </View>
                     </View>
-                    <View style={styles.beneficiaryStatus}>
-                      <Text style={[
-                        styles.statusText,
-                        beneficiary.status === 'distributed' ? styles.distributedStatus : styles.pendingStatus
-                      ]}>
-                        {beneficiary.status === 'distributed' ? '✓ Done' : '⏳ Pending'}
+                    <View style={styles.headerRight}>
+                      <IconButton
+                        icon="bell"
+                        size={24}
+                        iconColor={theme.colors.onSurfaceVariant}
+                        style={styles.notificationButton}
+                      />
+                      <Avatar.Text 
+                        size={40} 
+                        label={getUserInitials()} 
+                        style={{ backgroundColor: theme.colors.primary }}
+                      />
+                    </View>
+                  </View>
+
+                  {/* Search Bar */}
+                  <TextInput
+                    style={[styles.searchInput, { backgroundColor: theme.colors.surfaceVariant }]}
+                    placeholder="Search programs or beneficiaries..."
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    placeholderTextColor={theme.colors.onSurfaceVariant}
+                    left={<TextInput.Icon icon="magnify" />}
+                  />
+                </Card.Content>
+              </Card>
+
+              {/* Featured Banner */}
+              <FeaturedBanner
+                title="Today's Progress"
+                subtitle="Distribution Stats"
+                description={`${stats.completedToday || 0} distributions completed today`}
+                buttonText="View Details"
+                onPress={() => Alert.alert('Details', 'Distribution details coming soon!')}
+                icon="📊"
+              />
+
+              {/* Quick Stats */}
+              <QuickStats stats={{
+                activePrograms: stats.activePrograms || 0,
+                pendingDistributions: stats.pendingDistributions || 0,
+                completedToday: stats.completedToday || 0,
+                totalValue: stats.totalValue || 0
+              }} />
+
+              {/* Programs Section */}
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>Active Programs</Text>
+                  <TouchableOpacity>
+                    <Text style={styles.seeAllText}>See All ({programs.length})</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {filteredPrograms.length > 0 ? (
+                  <ScrollView 
+                    horizontal 
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.programsScroll}
+                    contentContainerStyle={styles.programsContent}
+                  >
+                    {filteredPrograms.map(program => (
+                      <ProgramCard
+                        key={program.id}
+                        program={program}
+                        onPress={handleProgramPress}
+                      />
+                    ))}
+                  </ScrollView>
+                ) : (
+                  <View style={styles.emptyState}>
+                    <Text style={styles.emptyStateText}>No active programs found</Text>
+                    <Text style={styles.emptyStateSubtext}>
+                      {searchQuery ? 'Try a different search term' : 'Programs will appear here when available'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Recent Beneficiaries */}
+              <RecentActivity
+                beneficiaries={beneficiaries.slice(0, 5)}
+                onBeneficiaryPress={handleBeneficiaryPress}
+                onSeeAllPress={() => Alert.alert('All Beneficiaries', `Total: ${beneficiaries.length} beneficiaries`)}
+              />
+            </>
+          )}
+
+          {/* Beneficiaries List View */}
+          {currentView === 'beneficiaries' && (
+            <View style={styles.beneficiariesContainer}>
+              <TouchableOpacity
+                onPress={() => {
+                  setCurrentView('home');
+                  setSelectedProgram(null);
+                }}
+                style={styles.backButton}
+              >
+                <IconButton icon="arrow-left" size={20} />
+                <Text style={styles.backButtonText}>Back to Programs</Text>
+              </TouchableOpacity>
+
+              {selectedProgram && (
+                <View style={styles.programInfo}>
+                  <View style={styles.programInfoHeader}>
+                    <Text style={styles.programInfoIcon}>{selectedProgram.icon}</Text>
+                    <View style={styles.programInfoText}>
+                      <Text style={styles.programTitle}>{selectedProgram.title}</Text>
+                      <Text style={styles.programLocation}>📍 {selectedProgram.barangay}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.programStats}>
+                    <Chip icon="account-group" style={styles.statChip}>
+                      {selectedProgram.totalBeneficiaries} Beneficiaries
+                    </Chip>
+                    <Chip icon="package-variant" style={styles.statChip}>
+                      {selectedProgram.pending} Pending
+                    </Chip>
+                  </View>
+                </View>
+              )}
+
+              <ScrollView style={styles.beneficiariesList}>
+                {filteredBeneficiaries.length > 0 ? (
+                  filteredBeneficiaries.map(beneficiary => (
+                    <TouchableOpacity
+                      key={beneficiary.id}
+                      style={styles.beneficiaryCard}
+                      onPress={() => handleBeneficiaryPress(beneficiary)}
+                    >
+                      <View style={styles.beneficiaryCardContent}>
+                        <View style={styles.beneficiaryAvatar}>
+                          <Text style={styles.beneficiaryAvatarText}>{beneficiary.avatar}</Text>
+                        </View>
+                        <View style={styles.beneficiaryDetails}>
+                          <Text style={styles.beneficiaryName}>{beneficiary.name}</Text>
+                          <Text style={styles.beneficiaryRsbsa}>RSBSA: {beneficiary.rsbsaNumber}</Text>
+                          <View style={styles.beneficiaryLocation}>
+                            <Text style={styles.locationIcon}>📍</Text>
+                            <Text style={styles.beneficiaryBarangay}>{beneficiary.barangay}</Text>
+                          </View>
+                        </View>
+                        <View style={styles.beneficiaryStatus}>
+                          <Badge
+                            style={[
+                              styles.statusBadge,
+                              beneficiary.status === 'distributed' 
+                                ? styles.distributedBadge 
+                                : styles.pendingBadge
+                            ]}
+                          >
+                            {beneficiary.status === 'distributed' ? '✓ Done' : '⏳ Pending'}
+                          </Badge>
+                        </View>
+                      </View>
+
+                      <View style={styles.itemsContainer}>
+                        <Text style={styles.itemsTitle}>Items ({beneficiary.items?.length || 0}):</Text>
+                        {beneficiary.items?.map((item, i) => (
+                          <View key={i} style={styles.itemRow}>
+                            <Text style={styles.itemName}>{item.name}</Text>
+                            <Text style={styles.itemQuantity}>
+                              {item.quantity} {item.unit}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </TouchableOpacity>
+                  ))
+                ) : (
+                  <View style={styles.emptyState}>
+                    <Text style={styles.emptyStateText}>No beneficiaries found</Text>
+                    <Text style={styles.emptyStateSubtext}>
+                      {searchQuery ? 'Try a different search term' : 'No beneficiaries in this program'}
+                    </Text>
+                  </View>
+                )}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* Distribution Details View */}
+          {currentView === 'distribute' && selectedBeneficiary && (
+            <View style={styles.distributionContainer}>
+              <TouchableOpacity
+                onPress={() => setCurrentView('beneficiaries')}
+                style={styles.backButton}
+              >
+                <IconButton icon="arrow-left" size={20} />
+                <Text style={styles.backButtonText}>Back to List</Text>
+              </TouchableOpacity>
+
+              <View style={styles.distributionCard}>
+                <View style={styles.beneficiaryHeader}>
+                  <View style={styles.beneficiaryAvatarLarge}>
+                    <Text style={styles.beneficiaryAvatarLargeText}>
+                      {selectedBeneficiary.avatar}
+                    </Text>
+                  </View>
+                  <View style={styles.beneficiaryInfo}>
+                    <Text style={styles.beneficiaryNameLarge}>{selectedBeneficiary.name}</Text>
+                    <Text style={styles.beneficiaryRsbsaLarge}>
+                      RSBSA: {selectedBeneficiary.rsbsaNumber}
+                    </Text>
+                    <Text style={styles.beneficiaryLocation}>
+                      📍 {selectedBeneficiary.barangay}, {selectedBeneficiary.municipality}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.itemsSummary}>
+                  <Text style={styles.itemsSummaryTitle}>Items to Distribute:</Text>
+                  {selectedBeneficiary.items?.map((item, i) => (
+                    <View key={i} style={styles.itemSummaryRow}>
+                      <View style={styles.itemSummaryLeft}>
+                        <Text style={styles.itemSummaryName}>{item.name}</Text>
+                        <Text style={styles.itemSummaryQuantity}>
+                          {item.quantity} {item.unit}
+                        </Text>
+                      </View>
+                      <Text style={styles.itemSummaryValue}>
+                        ₱{item.value?.toLocaleString() || '0'}
                       </Text>
                     </View>
+                  ))}
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>Total Value:</Text>
+                    <Text style={styles.totalValue}>
+                      ₱{selectedBeneficiary.items?.reduce((sum, item) => sum + (item.value || 0), 0).toLocaleString()}
+                    </Text>
                   </View>
+                </View>
 
-                  <View style={styles.itemsContainer}>
-                    <Text style={styles.itemsTitle}>Items ({beneficiary.items.length}):</Text>
-                    {beneficiary.items.map((item, i) => (
-                      <View key={i} style={styles.itemRow}>
-                        <Text style={styles.itemName}>{item.name}</Text>
-                        <Text style={styles.itemQuantity}>{item.quantity} {item.unit}</Text>
-                      </View>
-                    ))}
-                  </View>
+                <TouchableOpacity
+                  style={styles.startDistributionButton}
+                  onPress={handleDistribute}
+                >
+                  <IconButton icon="camera" size={24} iconColor="#fff" />
+                  <Text style={styles.startDistributionText}>Start Distribution</Text>
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        )}
-
-        {/* Distribution Details */}
-        {currentView === 'distribute' && selectedBeneficiary && (
-          <View style={styles.distributionContainer}>
-            <TouchableOpacity
-              onPress={() => setCurrentView('beneficiaries')}
-              style={styles.backButton}
-            >
-              <Text style={styles.backButtonText}>← Back</Text>
-            </TouchableOpacity>
-
-            <View style={styles.distributionCard}>
-              <View style={styles.beneficiaryHeader}>
-                <View style={styles.beneficiaryAvatarLarge}>
-                  <Text style={styles.beneficiaryAvatarLargeText}>{selectedBeneficiary.avatar}</Text>
-                </View>
-                <View style={styles.beneficiaryInfo}>
-                  <Text style={styles.beneficiaryNameLarge}>{selectedBeneficiary.name}</Text>
-                  <Text style={styles.beneficiaryRsbsaLarge}>{selectedBeneficiary.rsbsaNumber}</Text>
-                </View>
               </View>
+            </View>
+          )}
 
-              <View style={styles.itemsSummary}>
-                <Text style={styles.itemsSummaryTitle}>Items to Distribute:</Text>
-                {selectedBeneficiary.items.map((item, i) => (
-                  <View key={i} style={styles.itemSummaryRow}>
-                    <View style={styles.itemSummaryLeft}>
-                      <Text style={styles.itemSummaryName}>{item.name}</Text>
-                      <Text style={styles.itemSummaryQuantity}>{item.quantity} {item.unit}</Text>
-                    </View>
-                    <Text style={styles.itemSummaryValue}>₱{item.value.toLocaleString()}</Text>
-                  </View>
-                ))}
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Total:</Text>
-                  <Text style={styles.totalValue}>
-                    ₱{selectedBeneficiary.items.reduce((sum, item) => sum + item.value, 0).toLocaleString()}
+          {/* Photo Capture View */}
+          {currentView === 'capture' && selectedBeneficiary && (
+            <View style={styles.captureContainer}>
+              <TouchableOpacity
+                onPress={() => setCurrentView('distribute')}
+                style={styles.backButton}
+              >
+                <IconButton icon="arrow-left" size={20} />
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
+
+              <View style={styles.progressCard}>
+                <View style={styles.progressHeader}>
+                  <Text style={styles.progressLabel}>Photo Progress</Text>
+                  <Text style={styles.progressValue}>
+                    {Object.keys(itemPhotos).length}/{selectedBeneficiary.items?.length || 0}
                   </Text>
                 </View>
+                <View style={styles.progressBar}>
+                  <View 
+                    style={[
+                      styles.progressFill,
+                      { 
+                        width: `${((Object.keys(itemPhotos).length / (selectedBeneficiary.items?.length || 1)) * 100)}%` 
+                      }
+                    ]}
+                  />
+                </View>
               </View>
 
-              <TouchableOpacity
-                style={styles.startDistributionButton}
-                onPress={handleDistribute}
-              >
-                <Text style={styles.cameraIcon}>📷</Text>
-                <Text style={styles.startDistributionText}>Start Distribution</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* Photo Capture */}
-        {currentView === 'capture' && selectedBeneficiary && (
-          <View style={styles.captureContainer}>
-            <TouchableOpacity
-              onPress={() => setCurrentView('distribute')}
-              style={styles.backButton}
-            >
-              <Text style={styles.backButtonText}>← Back</Text>
-            </TouchableOpacity>
-
-            <View style={styles.progressCard}>
-              <View style={styles.progressHeader}>
-                <Text style={styles.progressLabel}>Progress</Text>
-                <Text style={styles.progressValue}>
-                  {Object.keys(itemPhotos).length}/{selectedBeneficiary.items.length}
-                </Text>
-              </View>
-              <View style={styles.progressBar}>
-                <View 
-                  style={[
-                    styles.progressFill,
-                    { width: `${(Object.keys(itemPhotos).length / selectedBeneficiary.items.length) * 100}%` }
-                  ]}
-                />
-              </View>
-            </View>
-
-            <ScrollView style={styles.itemsCaptureList}>
-              {selectedBeneficiary.items.map((item, index) => (
-                <View key={item.id} style={styles.itemCaptureCard}>
-                  <View style={styles.itemCaptureHeader}>
-                    <View style={styles.itemNumber}>
-                      <Text style={styles.itemNumberText}>{index + 1}</Text>
+              <ScrollView style={styles.itemsCaptureList}>
+                {selectedBeneficiary.items?.map((item, index) => (
+                  <View key={item.id} style={styles.itemCaptureCard}>
+                    <View style={styles.itemCaptureHeader}>
+                      <View style={styles.itemNumber}>
+                        <Text style={styles.itemNumberText}>{index + 1}</Text>
+                      </View>
+                      <View style={styles.itemCaptureInfo}>
+                        <Text style={styles.itemCaptureName}>{item.name}</Text>
+                        <Text style={styles.itemCaptureQuantity}>
+                          {item.quantity} {item.unit}
+                        </Text>
+                      </View>
+                      {itemPhotos[item.id] && (
+                        <IconButton icon="check-circle" size={24} iconColor="#10b981" />
+                      )}
                     </View>
-                    <View style={styles.itemCaptureInfo}>
-                      <Text style={styles.itemCaptureName}>{item.name}</Text>
-                      <Text style={styles.itemCaptureQuantity}>{item.quantity} {item.unit}</Text>
-                    </View>
-                    {itemPhotos[item.id] && (
-                      <Text style={styles.checkIcon}>✓</Text>
+
+                    {!itemPhotos[item.id] ? (
+                      <>
+                        <View style={styles.photoPlaceholder}>
+                          <IconButton icon="camera" size={48} iconColor="#9ca3af" />
+                          <Text style={styles.photoPlaceholderText}>Tap to capture</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.captureButton}
+                          onPress={() => handleItemPhotoCapture(item.id)}
+                        >
+                          <Text style={styles.captureButtonText}>📷 Capture Photo</Text>
+                        </TouchableOpacity>
+                      </>
+                    ) : (
+                      <View style={styles.photoCaptured}>
+                        <IconButton icon="check-circle" size={48} iconColor="#10b981" />
+                        <Text style={styles.photoCapturedText}>Photo Captured!</Text>
+                      </View>
                     )}
                   </View>
+                ))}
+              </ScrollView>
 
-                  {!itemPhotos[item.id] ? (
-                    <>
-                      <View style={styles.photoPlaceholder}>
-                        <Text style={styles.cameraIconLarge}>📷</Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.captureButton}
-                        onPress={() => handleItemPhotoCapture(item.id)}
-                      >
-                        <Text style={styles.captureButtonText}>Capture Photo</Text>
-                      </TouchableOpacity>
-                    </>
-                  ) : (
-                    <View style={styles.photoCaptured}>
-                      <Text style={styles.checkIconLarge}>✓</Text>
-                      <Text style={styles.photoCapturedText}>Photo Captured!</Text>
-                    </View>
-                  )}
-                </View>
-              ))}
-            </ScrollView>
-
-            {allItemsPhotographed() && (
-              <TouchableOpacity
-                style={styles.signatureButton}
-                onPress={() => setCurrentView('signature')}
-              >
-                <Text style={styles.penIcon}>✏️</Text>
-                <Text style={styles.signatureButtonText}>Get Signature</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-
-        {/* Signature */}
-        {currentView === 'signature' && (
-          <View style={styles.signatureContainer}>
-            <TouchableOpacity
-              onPress={() => setCurrentView('capture')}
-              style={styles.backButton}
-            >
-              <Text style={styles.backButtonText}>← Back</Text>
-            </TouchableOpacity>
-
-            <View style={styles.signatureCard}>
-              <Text style={styles.signatureTitle}>Beneficiary Signature</Text>
-              
-              {!signature ? (
-                <>
-                  <View style={styles.signaturePlaceholder}>
-                    <Text style={styles.signaturePlaceholderText}>Signature Canvas</Text>
-                    <Text style={styles.signatureInstructions}>Draw signature here</Text>
-                  </View>
-                  <View style={styles.signatureButtons}>
-                    <TouchableOpacity
-                      style={styles.clearButton}
-                      onPress={clearSignature}
-                    >
-                      <Text style={styles.clearButtonText}>Clear</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.saveButton}
-                      onPress={saveSignature}
-                    >
-                      <Text style={styles.saveButtonText}>Save</Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <View style={styles.signatureCaptured}>
-                    <Text style={styles.checkIconLarge}>✓</Text>
-                    <Text style={styles.signatureCapturedText}>Signature Captured!</Text>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.completeButton}
-                    onPress={confirmDistribution}
-                  >
-                    <Text style={styles.completeButtonText}>Complete Distribution</Text>
-                  </TouchableOpacity>
-                </>
+              {allItemsPhotographed() && (
+                <TouchableOpacity
+                  style={styles.signatureButton}
+                  onPress={() => setCurrentView('signature')}
+                >
+                  <IconButton icon="draw" size={24} iconColor="#fff" />
+                  <Text style={styles.signatureButtonText}>Get Signature</Text>
+                </TouchableOpacity>
               )}
             </View>
-          </View>
-        )}
-      </ScrollView>
+          )}
 
-      {/* Bottom Navigation */}
-      <Card style={[styles.bottomNavigation, { backgroundColor: theme.colors.surface }]} elevation={8}>
-        <Card.Content style={styles.navContent}>
-          {[
-            { icon: 'home', label: 'Home', active: currentView === 'home', view: 'home' },
-            { icon: 'chart-line', label: 'Stats', active: false },
-            { icon: 'file-document-multiple', label: 'Reports', active: false },
-            { icon: 'account', label: 'Profile', active: false, action: 'profile' }
-          ].map((item, i) => (
-            <TouchableOpacity
-              key={i}
-              style={styles.navItem}
-              onPress={() => {
-                if (item.action === 'profile') {
-                  onNavigateToProfile();
-                } else if (item.view) {
-                  setCurrentView(item.view);
-                }
-              }}
-            >
-              <IconButton
-                icon={item.icon}
-                size={24}
-                iconColor={item.active ? theme.colors.primary : theme.colors.onSurfaceVariant}
-                style={styles.navIcon}
-              />
-              <Paragraph style={[
-                styles.navLabel, 
-                { color: item.active ? theme.colors.primary : theme.colors.onSurfaceVariant }
-              ]}>
-                {item.label}
-              </Paragraph>
-              {item.active && (
-                <View style={[styles.navIndicator, { backgroundColor: theme.colors.primary }]} />
-              )}
-            </TouchableOpacity>
-          ))}
-        </Card.Content>
-      </Card>
-    </View>
-  );
-};
+          {/* Signature View */}
+          {currentView === 'signature' && (
+            <View style={styles.signatureContainer}>
+              <TouchableOpacity
+                onPress={() => setCurrentView('capture')}
+                style={styles.backButton}
+              >
+                <IconButton icon="arrow-left" size={20} />
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
 
-export default HomeScreen;
+              <View style={styles.signatureCard}>
+                <Text style={styles.signatureTitle}>Beneficiary Signature</Text>
+                
+                {!signature ? (
+                  <>
+                    <View style={styles.signaturePlaceholder}>
+                      <IconButton icon="draw" size={48} iconColor="#9ca3af" />
+                      <Text style={styles.signaturePlaceholderText}>Signature Area</Text>
+                      <Text style={styles.signatureInstructions}>Draw signature here</Text>
+                    </View>
+                    <View style={styles.signatureButtons}>
+                      <TouchableOpacity
+                        style={styles.clearButton}
+                        onPress={clearSignature}
+                      >
+                        <Text style={styles.clearButtonText}>Clear</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.saveButton}
+                        onPress={saveSignature}
+                      >
+                        <Text style={styles.saveButtonText}>Save Signature</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.signatureCaptured}>
+                      <IconButton icon="check-circle" size={48} iconColor="#10b981" />
+                      <Text style={styles.signatureCapturedText}>Signature Captured!</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.completeButton}
+                      onPress={confirmDistribution}
+                      disabled={distributionLoading}
+                    >
+                      <Text style={styles.completeButtonText}>
+                        {distributionLoading ? 'Processing...' : '✓ Complete Distribution'}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
+            </View>
+          )}
+        </ScrollView>
+
+        {/* Bottom Navigation */}
+        <Card style={[styles.bottomNavigation, { backgroundColor: theme.colors.surface }]} elevation={8}>
+          <Card.Content style={styles.navContent}>
+            {[
+              { icon: 'home', label: 'Home', active: currentView === 'home', view: 'home' },
+              { icon: 'chart-line', label: 'Stats', active: false },
+              { icon: 'file-document-multiple', label: 'Reports', active: false },
+              { icon: 'account', label: 'Profile', active: false, action: 'profile' }
+            ].map((item, i) => (
+              <TouchableOpacity
+                key={i}
+                style={styles.navItem}
+                onPress={() => {
+                  if (item.action === 'profile') {
+                    onNavigateToProfile();
+                  } else if (item.view) {
+                    setCurrentView(item.view);
+                    setSelectedProgram(null);
+                    setSelectedBeneficiary(null);
+                  }
+                }}
+              >
+                <IconButton
+                  icon={item.icon}
+                  size={24}
+                  iconColor={item.active ? theme.colors.primary : theme.colors.onSurfaceVariant}
+                  style={styles.navIcon}
+                />
+                <Paragraph style={[
+                  styles.navLabel, 
+                  { color: item.active ? theme.colors.primary : theme.colors.onSurfaceVariant }
+                ]}>
+                  {item.label}
+                </Paragraph>
+                {item.active && (
+                  <View style={[styles.navIndicator, { backgroundColor: theme.colors.primary }]} />
+                )}
+              </TouchableOpacity>
+            ))}
+          </Card.Content>
+        </Card>
+      </View>
+    );
+  };
+
+  export default HomeScreen;

@@ -1,19 +1,16 @@
+// App.js
 import React, { useState, useEffect } from 'react';
 import { ActivityIndicator, View, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
-import { Text, TouchableOpacity } from 'react-native';
-// Import Screens
+
+// Import Auth Screens
 import { LoginScreen } from './src/auth/login-screen/LoginScreen';
 import { ForgotPasswordScreen } from './src/auth/login-screen/ForgotPasswordScreen';
 import { ForcePasswordResetScreen } from './src/auth/login-screen/ForcePasswordResetScreen';
 
-// Import Dashboard Components
-import DashboardLayout from './src/dashboard/layouts/DashboardLayout';
-import HomeScreen from './src/dashboard/screens/HomeScreen';
-
-// Import Profile Components
-import { ProfileScreen } from './src/profile';
+// Import Dashboard Container (NEW!)
+import DashboardContainer from './src/dashboard/DashboardContainer';
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState('loading');
@@ -132,12 +129,11 @@ export default function App() {
     );
   }
 
-  // Dashboard/Home Screen
+  // Dashboard - Now uses DashboardContainer (NEW!)
   if (currentScreen === 'dashboard') {
-    // Log user data and dashboard access
     console.log('=== DASHBOARD ACCESSED ===');
     console.log('User Data:', user);
-    console.log('User Name:', user?.name);
+    console.log('User Name:', user?.fname, user?.lname);
     console.log('User Email:', user?.email);
     console.log('User ID:', user?.id);
     console.log('User Role:', user?.role);
@@ -146,29 +142,10 @@ export default function App() {
 
     return (
       <>
-        <DashboardLayout user={user} onLogout={handleLogout}>
-          <HomeScreen 
-            user={user} 
-            onLogout={handleLogout}
-            onNavigateToProfile={() => setCurrentScreen('profile')}
-          />
-        </DashboardLayout>
-        <StatusBar style="dark" />
-      </>
-    );
-  }
-
-  // Profile Screen
-  if (currentScreen === 'profile') {
-    return (
-      <>
-        <DashboardLayout user={user} onLogout={handleLogout}>
-          <ProfileScreen 
-            user={user}
-            onNavigateBack={() => setCurrentScreen('dashboard')}
-            onLogout={handleLogout}
-          />
-        </DashboardLayout>
+        <DashboardContainer 
+          user={user} 
+          onLogout={handleLogout}
+        />
         <StatusBar style="dark" />
       </>
     );
@@ -185,4 +162,3 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
   },
 });
-

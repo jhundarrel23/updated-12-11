@@ -9,9 +9,24 @@ import { TYPOGRAPHY } from '../../constants/typography';
 const ProfileHeader = ({ profileData, onEditPress }) => {
   const theme = useTheme();
   
-  const getInitials = (name) => {
-    if (!name) return 'U';
-    return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+  const getInitials = (profileData) => {
+    if (!profileData) return 'U';
+    
+    // Try to get initials from name
+    if (profileData.name) {
+      const parts = profileData.name.split(' ').filter(Boolean);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      }
+      return parts[0]?.substring(0, 2).toUpperCase() || 'U';
+    }
+    
+    // Fallback to fname and lname
+    if (profileData.fname && profileData.lname) {
+      return `${profileData.fname[0]}${profileData.lname[0]}`.toUpperCase();
+    }
+    
+    return 'U';
   };
 
   const getRoleDisplay = (role) => {
@@ -33,14 +48,17 @@ const ProfileHeader = ({ profileData, onEditPress }) => {
         <View style={styles.avatarContainer}>
           <Avatar.Text 
             size={80} 
-            label={getInitials(profileData?.name)}
+            label={getInitials(profileData)}
             style={{ backgroundColor: theme.colors.primary }}
           />
         </View>
         
         <View style={styles.profileInfo}>
           <Text style={styles.profileName}>
-            {profileData?.name || 'Unknown User'}
+            {profileData?.name || 
+             (profileData?.fname && profileData?.lname 
+               ? `${profileData.fname} ${profileData.mname || ''} ${profileData.lname}`.trim()
+               : 'Unknown User')}
           </Text>
           <Text style={[styles.profileRole, { color: theme.colors.primary }]}>
             {getRoleDisplay(profileData?.role)}
@@ -48,9 +66,18 @@ const ProfileHeader = ({ profileData, onEditPress }) => {
           <View style={styles.profileLocation}>
             <Text style={styles.locationIcon}>📍</Text>
             <Text style={styles.locationText}>
-              {profileData?.location || 'Location not set'}
+              {profileData?.location || 
+               profileData?.sector?.sector_name || 
+               profileData?.beneficiaryDetail?.barangay || 
+               'Location not set'}
             </Text>
           </View>
+          {profileData?.email && (
+            <View style={styles.profileEmail}>
+              <Text style={styles.emailIcon}>✉️</Text>
+              <Text style={styles.emailText}>{profileData.email}</Text>
+            </View>
+          )}
         </View>
       </View>
 
@@ -108,6 +135,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   locationText: {
+    ...TYPOGRAPHY.small,
+    color: COLORS.textSecondary,
+  },
+  profileEmail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: SPACING.xs,
+  },
+  emailIcon: {
+    marginRight: 4,
+    fontSize: 12,
+  },
+  emailText: {
     ...TYPOGRAPHY.small,
     color: COLORS.textSecondary,
   },

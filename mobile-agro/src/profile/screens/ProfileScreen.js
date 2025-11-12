@@ -32,7 +32,7 @@ import useProfileSettings from '../hooks/useProfileSettings';
 // Import styles
 import { styles } from './ProfileScreen.styles';
 
-const ProfileScreen = ({ user, onNavigateBack, onLogout }) => {
+const ProfileScreen = ({ user, onNavigateBack, onLogout, canGoBack }) => {
   const [activeTab, setActiveTab] = useState('overview');
   const [refreshing, setRefreshing] = useState(false);
   const theme = useTheme();
@@ -44,6 +44,9 @@ const ProfileScreen = ({ user, onNavigateBack, onLogout }) => {
     error, 
     refreshProfile 
   } = useProfileData();
+
+  // Use user prop if profileData is not available yet
+  const displayUser = profileData || user;
 
   const { 
     settings, 
@@ -95,10 +98,10 @@ const ProfileScreen = ({ user, onNavigateBack, onLogout }) => {
         return (
           <>
             <ProfileHeader 
-              profileData={profileData}
+              profileData={displayUser}
               onEditPress={() => setActiveTab('edit')}
             />
-            <ProfileStats profileData={profileData} />
+            <ProfileStats profileData={displayUser} />
             <ProfileMenu onMenuPress={handleMenuPress} />
           </>
         );
@@ -178,15 +181,17 @@ const ProfileScreen = ({ user, onNavigateBack, onLogout }) => {
         <Card.Content>
           <View style={styles.headerTop}>
             <View style={styles.headerLeft}>
-              <IconButton
-                icon="arrow-left"
-                size={24}
-                iconColor={theme.colors.onSurfaceVariant}
-                onPress={onNavigateBack}
-                style={styles.backButton}
-              />
+              {canGoBack && onNavigateBack && (
+                <IconButton
+                  icon="arrow-left"
+                  size={24}
+                  iconColor={theme.colors.onSurfaceVariant}
+                  onPress={onNavigateBack}
+                  style={styles.backButton}
+                />
+              )}
               <Title style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
-                Profile
+                My Profile
               </Title>
             </View>
             <IconButton

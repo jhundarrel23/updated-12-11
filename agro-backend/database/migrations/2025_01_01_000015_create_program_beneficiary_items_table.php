@@ -13,8 +13,6 @@ return new class extends Migration
             $table->foreignId('program_beneficiary_id')
                 ->constrained('program_beneficiaries')
                 ->onDelete('cascade');
-
-            // 🔹 Removed inventory_batch_id (now handled by program_item_batches)
             $table->foreignId('inventory_id')
                 ->nullable()
                 ->constrained('inventories')

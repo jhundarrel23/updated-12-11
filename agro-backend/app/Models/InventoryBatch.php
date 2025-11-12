@@ -19,6 +19,7 @@ class InventoryBatch extends Model
         'current_balance',
         'unit_cost',
         'is_expired',
+        'created_by',
         'remarks',
     ];
 
@@ -30,6 +31,7 @@ class InventoryBatch extends Model
         'is_expired' => 'boolean',
     ];
 
+    // === RELATIONSHIPS ===
     public function inventory()
     {
         return $this->belongsTo(Inventory::class);
@@ -40,50 +42,33 @@ class InventoryBatch extends Model
         return $this->belongsTo(InventoryLocation::class, 'inventory_location_id');
     }
 
-    /**
-     * Relationship: inventory stocks linked to this batch
-     */
     public function inventoryStocks()
     {
         return $this->hasMany(InventoryStock::class, 'inventory_batch_id');
     }
 
-    /**
-     * Relationship: program beneficiary items sourced from this batch
-     */
-    public function programBeneficiaryItems()
+    public function programItemBatches()
     {
-        return $this->hasMany(ProgramBeneficiaryItem::class, 'inventory_batch_id');
+        return $this->hasMany(ProgramItemBatch::class, 'inventory_batch_id');
     }
 
-    /**
- * Relationship: program item batch allocations linked to this inventory batch
- */
-public function programItemBatches()
-{
-    return $this->hasMany(ProgramItemBatch::class, 'inventory_batch_id');
-}
+    // ✅ NEW: Track who created the batch
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
 
-
-    /**
-     * Scope: only expired batches
-     */
+    // === SCOPES ===
     public function scopeExpired($query)
     {
         return $query->where('is_expired', true);
     }
 
-    /**
-     * Scope: only non-expired batches
-     */
     public function scopeNotExpired($query)
     {
         return $query->where('is_expired', false);
     }
 
-    /**
-     * Scope: batches expiring within the next 30 days
-     */
     public function scopeNearExpiry($query)
     {
         return $query->where(function ($q) {
@@ -91,5 +76,32 @@ public function programItemBatches()
             })
             ->whereNotNull('expiry_date')
             ->whereBetween('expiry_date', [now(), now()->addDays(30)]);
+    }
+
+    public function scopeAvailable($query)
+    {
+        return $query->where('current_balance', '>', 0)
+                     ->where('is_expired', false);
+    }
+
+    // === ACCESSORS ===
+    public function getRemainingAttribute()
+    {
+        return $this->current_balance;
+    }
+
+    public function canFulfill(float $quantity): bool
+    {
+        return !$this->is_expired && $this->current_balance >= $quantity;
+    }
+
+    public function getAllocatedQuantityAttribute()
+    {
+        return $this->programItemBatches()->sum('quantity') ?? 0.0;
+    }
+
+    public function getAvailableQuantityAttribute()
+    {
+        return max(0, $this->current_balance - $this->allocated_quantity);
     }
 }

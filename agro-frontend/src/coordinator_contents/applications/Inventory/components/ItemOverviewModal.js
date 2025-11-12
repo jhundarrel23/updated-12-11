@@ -42,6 +42,7 @@ import ZoomOutIcon from '@mui/icons-material/ZoomOut';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import DownloadIcon from '@mui/icons-material/Download';
+import PersonIcon from '@mui/icons-material/Person';
 import { useItemOverviewModal } from './useItemOverviewModal';
 
 function ItemOverviewModal({ item, onClose }) {
@@ -79,7 +80,8 @@ function ItemOverviewModal({ item, onClose }) {
     const matchesSearch = 
       batch.batch_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       batch.source?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      batch.location?.name?.toLowerCase().includes(searchQuery.toLowerCase());
+      batch.location?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      batch.created_by?.toLowerCase().includes(searchQuery.toLowerCase());
     
     if (filterStatus === 'all') return matchesSearch;
     
@@ -187,7 +189,7 @@ function ItemOverviewModal({ item, onClose }) {
             <Box display="flex" gap={1.5} alignItems="center" flexWrap="wrap">
               <Chip label={item.item_code || 'No Code'} size="small" variant="outlined" />
               <Chip label={item.category || 'Uncategorized'} size="small" />
-              <Chip label={item.item_type || 'N/A'} size="small" color="primary" variant="outlined" />
+           
             </Box>
           </Box>
           <IconButton onClick={onClose} size="small">
@@ -269,7 +271,7 @@ function ItemOverviewModal({ item, onClose }) {
                 <TextField
                   size="small"
                   fullWidth
-                  placeholder="Search by batch number, source, or location..."
+                  placeholder="Search by batch number, source, location, or user..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   InputProps={{
@@ -484,6 +486,45 @@ function ItemOverviewModal({ item, onClose }) {
                                 </Tooltip>
                               </Box>
                             </Grid>
+
+                        {/* Transacted By */}
+                            {(batch.created_by_name || batch.creator_info || batch.created_by) && (
+                              <Grid item xs={12} sm={6} md={3}>
+                                <Box>
+                                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem', display: 'block', mb: 0.5 }}>
+                                    TRANSACTED BY
+                                  </Typography>
+                                  <Box display="flex" alignItems="center" gap={0.5}>
+                                    <PersonIcon sx={{ fontSize: '0.9rem', color: '#6b7280' }} />
+                                    <Tooltip title={batch.creator_info?.email || batch.creator_info?.role || ''}>
+                                      <Typography
+                                        variant="body2"
+                                        fontWeight="500"
+                                        sx={{
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          whiteSpace: 'nowrap'
+                                        }}
+                                      >
+                                        {batch.created_by_name || batch.creator_info?.name || 'Unknown'}
+                                      </Typography>
+                                    </Tooltip>
+                                    {batch.creator_info?.role && (
+                                      <Chip 
+                                        label={batch.creator_info.role} 
+                                        size="small" 
+                                        sx={{ 
+                                          height: '18px', 
+                                          fontSize: '0.65rem',
+                                          backgroundColor: batch.creator_info.role === 'admin' ? '#dbeafe' : '#fef3c7',
+                                          color: batch.creator_info.role === 'admin' ? '#1e40af' : '#92400e'
+                                        }} 
+                                      />
+                                    )}
+                                  </Box>
+                                </Box>
+                              </Grid>
+                            )}
 
                             {/* Remarks */}
                             {batch.remarks && (

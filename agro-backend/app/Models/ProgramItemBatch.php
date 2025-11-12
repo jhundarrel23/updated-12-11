@@ -9,35 +9,55 @@ class ProgramItemBatch extends Model
 {
     use HasFactory;
 
-    /**
-     * The table associated with the model.
-     *
-     * (Optional — only include if you want to explicitly define it)
-     */
-    protected $table = 'program_item_batches';
-
-    /**
-     * The attributes that are mass assignable.
-     */
     protected $fillable = [
         'program_beneficiary_item_id',
         'inventory_batch_id',
         'quantity',
     ];
 
-    /**
-     * Relationships
-     */
+    protected $casts = [
+        'quantity' => 'decimal:2',
+    ];
 
-    // 🔗 Belongs to a Program Beneficiary Item
-    public function programItem()
+    public function programBeneficiaryItem()
     {
         return $this->belongsTo(ProgramBeneficiaryItem::class, 'program_beneficiary_item_id');
     }
 
-    // 🔗 Belongs to an Inventory Batch
     public function inventoryBatch()
     {
         return $this->belongsTo(InventoryBatch::class, 'inventory_batch_id');
+    }
+
+    // Optional alias
+    public function batch()
+    {
+        return $this->inventoryBatch();
+    }
+
+    public function inventoryStocks()
+    {
+        return $this->hasMany(InventoryStock::class, 'program_item_batch_id');
+    }
+
+    // === ACCESSORS ===
+    public function getTotalCostAttribute(): float
+    {
+        return $this->quantity * ($this->inventoryBatch->unit_cost ?? 0);
+    }
+
+    public function getBatchNumberAttribute(): ?string
+    {
+        return $this->inventoryBatch?->batch_number;
+    }
+
+    public function getLocationNameAttribute(): ?string
+    {
+        return $this->inventoryBatch?->location?->name;
+    }
+
+    public function getIsExpiredAttribute(): bool
+    {
+        return $this->inventoryBatch?->is_expired ?? false;
     }
 }

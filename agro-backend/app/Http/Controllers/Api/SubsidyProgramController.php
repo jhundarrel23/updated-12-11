@@ -3,53 +3,69 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use App\Models\SubsidyProgram;
 use App\Models\ProgramBeneficiary;
 use App\Models\ProgramBeneficiaryItem;
-use App\Models\Inventory;
+use App\Models\InventoryBatch;
+use App\Models\ProgramItemBatch;
 use App\Models\InventoryStock;
+use App\Models\Inventory;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Carbon\Carbon;
 
 class SubsidyProgramController extends Controller
 {
+    // ═══════════════════════════════════════════════════════════
+    //  INDEX - List all subsidy programs
+    // ═══════════════════════════════════════════════════════════
     public function index(Request $request)
     {
-        $user = Auth::user();
-
-        if (!$user) {
-            return response()->json([
-                'message' => 'Unauthorized'
-            ], 401);
-        }
-
         $query = SubsidyProgram::with([
-            'creator:id,fname,lname,role,sector_id',
-            'creator.sector:id,sector_name',
-            'approver:id,fname,lname,role',
-            'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
-            'beneficiaries.beneficiary.user:id,fname,lname',
-            'beneficiaries.items.inventory:id,item_name,unit'
-        ])
-        ->whereIn('status', ['pending', 'ongoing'])
-        ->whereIn('approval_status', ['pending', 'approved'])
-        ->latest();
+            'creator:id,fname,lname,mname,extension_name',
+            'approver:id,fname,lname,mname,extension_name',
+        ])->select([
+            'id', 'title', 'description', 'start_date', 'end_date',
+            'status', 'barangay', 'approval_status', 'created_by',
+            'approved_by', 'approved_at', 'created_at'
+        ]);
 
-        // Role-based access
-        if ($user->role === 'coordinator') {
-            $query->where('created_by', $user->id);
+        if ($request->filled('status')) {
+            $query->whereIn('status', explode(',', $request->status));
         }
 
-        $perPage = $request->input('per_page', 10);
-        $programs = $query->paginate($perPage);
+        if ($request->filled('approval_status')) {
+            $query->where('approval_status', $request->approval_status);
+        }
 
-        return response()->json($programs);
+        if ($request->filled('barangay')) {
+            $query->where('barangay', $request->barangay);
+        }
+
+        $programs = $query->orderByDesc('id')->get();
+
+        $programs->each(function ($program) {
+            $program->total_beneficiaries = $program->total_beneficiaries;
+            $program->total_items = $program->total_items;
+            $program->distributed_items = $program->distributed_items;
+            $program->progress_percentage = $program->progress_percentage;
+        });
+
+        return response()->json([
+            'success' => true,
+            'data' => $programs
+        ]);
     }
 
+    // ═══════════════════════════════════════════════════════════
+    //  STORE - Create new program WITH FIXED batch allocation
+    // ═══════════════════════════════════════════════════════════
     public function store(Request $request)
     {
-        $data = $request->validate([
+        $request->validate([
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'start_date' => 'required|date',
@@ -57,800 +73,1215 @@ class SubsidyProgramController extends Controller
             'barangay' => 'nullable|string|max:100',
 
             'beneficiaries' => 'required|array|min:1',
-            'beneficiaries.*.beneficiary_id' => 'required|integer|exists:beneficiary_details,id',
-
+            'beneficiaries.*.beneficiary_id' => 'required|exists:beneficiary_details,id',
             'beneficiaries.*.items' => 'required|array|min:1',
-            'beneficiaries.*.items.*.item_name' => 'required|string|max:150',
-            'beneficiaries.*.items.*.quantity' => 'required|numeric|min:1',
-            'beneficiaries.*.items.*.unit' => 'required|string|max:50',
-            'beneficiaries.*.items.*.assistance_type' => 'required|in:aid,cash,gasoline,voucher,service', 
-            'beneficiaries.*.items.*.inventory_id' => 'nullable|integer|exists:inventories,id',
+            'beneficiaries.*.items.*.item_name' => 'required|string',
+            'beneficiaries.*.items.*.quantity' => 'required|numeric|min:0.01',
+            'beneficiaries.*.items.*.unit' => 'required|string',
+            'beneficiaries.*.items.*.inventory_id' => 'required|exists:inventories,id',
+            'beneficiaries.*.items.*.unit_value' => 'nullable|numeric|min:0',
+            'beneficiaries.*.items.*.assistance_type' => 'nullable|string',
+            
+            // ✅ NEW: Accept manual batch allocations from frontend
+            'beneficiaries.*.items.*.batch_allocations' => 'required|array|min:1',
+            'beneficiaries.*.items.*.batch_allocations.*.batch_id' => 'required|exists:inventory_batches,id',
+            'beneficiaries.*.items.*.batch_allocations.*.quantity' => 'required|numeric|min:0.01',
         ]);
 
-        DB::beginTransaction();
         try {
+            return DB::transaction(function () use ($request) {
+                // ✅ Validate stock first
+                $this->validateInventoryAvailability($request->beneficiaries);
 
-            $inventoryRequirements = [];
-            foreach ($data['beneficiaries'] as $b) {
-                foreach ($b['items'] as $item) {
-                    if (!empty($item['inventory_id'])) {
-                        $inventoryId = $item['inventory_id'];
-                        $inventoryRequirements[$inventoryId] = 
-                            ($inventoryRequirements[$inventoryId] ?? 0) + $item['quantity'];
-                    }
-                }
-            }
-
-            $conflicts = [];
-            foreach ($inventoryRequirements as $inventoryId => $requiredQty) {
-                $inventory = Inventory::find($inventoryId);
-                
-                if (!$inventory) {
-                    throw new \Exception("Inventory item with ID {$inventoryId} not found");
-                }
-
-                $onHand = InventoryStock::where('inventory_id', $inventoryId)
-                    ->latest('id')
-                    ->value('running_balance') ?? 0;
-
-                $pendingQty = ProgramBeneficiaryItem::join('program_beneficiaries', 'program_beneficiary_items.program_beneficiary_id', '=', 'program_beneficiaries.id')
-                    ->join('subsidy_programs', 'program_beneficiaries.subsidy_program_id', '=', 'subsidy_programs.id')
-                    ->where('subsidy_programs.approval_status', 'pending')
-                    ->where('subsidy_programs.status', 'pending')
-                    ->where('program_beneficiary_items.inventory_id', $inventoryId)
-                    ->sum('program_beneficiary_items.quantity');
-
-                $availableStock = $onHand - $pendingQty;
-
-                if ($requiredQty > $availableStock) {
-                    $conflicts[] = [
-                        'item_name' => $inventory->item_name,
-                        'unit' => $inventory->unit,
-                        'required' => (float) $requiredQty,
-                        'available' => (float) max(0, $availableStock),
-                        'current_stock' => (float) $onHand,
-                        'pending_from_others' => (float) $pendingQty,
-                        'shortage' => (float) ($requiredQty - $availableStock)
-                    ];
-                }
-            }
-
-            if (!empty($conflicts)) {
-                DB::rollBack();
-                return response()->json([
-                    'error' => 'Insufficient inventory stock for the requested quantities.',
-                    'conflicts' => $conflicts,
-                    'message' => 'Please reduce quantities or wait for other pending programs to be processed.'
-                ], 422);
-            }
-
-            $program = SubsidyProgram::create([
-                'title' => $data['title'],
-                'description' => $data['description'] ?? null,
-                'start_date' => $data['start_date'],
-                'end_date' => $data['end_date'],
-                'barangay' => $data['barangay'] ?? null,
-                'status' => 'pending',
-                'approval_status' => 'pending',
-                'created_by' => auth()->id(),
-            ]);
-
-            foreach ($data['beneficiaries'] as $b) {
-                $beneficiary = ProgramBeneficiary::create([
-                    'subsidy_program_id' => $program->id,
-                    'beneficiary_id' => $b['beneficiary_id'],
+                // Create new program
+                $program = SubsidyProgram::create([
+                    'title' => $request->title,
+                    'description' => $request->description,
+                    'start_date' => $request->start_date,
+                    'end_date' => $request->end_date,
+                    'barangay' => $request->barangay,
+                    'status' => 'pending',
+                    'approval_status' => 'pending',
+                    'created_by' => Auth::id(),
                 ]);
 
-                foreach ($b['items'] as $item) {
-                    $unitValue = null;
-                    $totalValue = null;
+                Log::info('Program created', ['program_id' => $program->id]);
 
-                    if (!empty($item['inventory_id'])) {
-                        $inventory = Inventory::find($item['inventory_id']);
-                        if ($inventory && $inventory->unit_value !== null) {
-                            $unitValue = $inventory->unit_value;
-                            $totalValue = $unitValue * $item['quantity'];
-                        }
-                    }
-
-                    ProgramBeneficiaryItem::create([
-                        'program_beneficiary_id' => $beneficiary->id,
-                        'item_name' => $item['item_name'],
-                        'quantity' => $item['quantity'],
-                        'unit' => $item['unit'],
-                        'assistance_type' => $item['assistance_type'],
-                        'inventory_id' => $item['inventory_id'] ?? null,
-                        'unit_value' => $unitValue,
-                        'total_value' => $totalValue,
-                        'status' => 'pending',
+                // Add beneficiaries and allocate batches MANUALLY
+                foreach ($request->beneficiaries as $beneficiaryData) {
+                    $programBeneficiary = ProgramBeneficiary::create([
+                        'subsidy_program_id' => $program->id,
+                        'beneficiary_id' => $beneficiaryData['beneficiary_id'],
                     ]);
+
+                    foreach ($beneficiaryData['items'] as $itemData) {
+                        $item = ProgramBeneficiaryItem::create([
+                            'program_beneficiary_id' => $programBeneficiary->id,
+                            'inventory_id' => $itemData['inventory_id'],
+                            'item_name' => $itemData['item_name'],
+                            'assistance_type' => $itemData['assistance_type'] ?? 'aid',
+                            'quantity' => $itemData['quantity'],
+                            'unit' => $itemData['unit'],
+                            'unit_value' => $itemData['unit_value'] ?? 0,
+                            'total_value' => $itemData['quantity'] * ($itemData['unit_value'] ?? 0),
+                            'status' => 'pending',
+                        ]);
+
+                        // ✅ FIX: Use MANUAL batch allocations from frontend
+                        $this->allocateManualBatchesToItem($item, $itemData, $program);
+                    }
                 }
-            }
 
-            DB::commit();
+                $program->load([
+                    'beneficiaries.beneficiary.user:id,fname,lname,mname,extension_name',
+                    'beneficiaries.items.inventory:id,item_name,unit_of_measure',
+                    'beneficiaries.items.itemBatches.inventoryBatch.location'
+                ]);
 
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Subsidy program created successfully with manual batch allocations',
+                    'program' => $program
+                ], 201);
+            });
+        } catch (\Throwable $e) {
+            Log::error('Error creating program', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
             return response()->json([
-                'message' => 'Program created successfully, pending approval.',
-                'program' => $program->load([
-                    'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
-                    'beneficiaries.beneficiary.user:id,fname,lname',
-                    'beneficiaries.items.inventory:id,item_name,unit'
-                ])
-            ], 201);
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'error' => 'Failed to create program',
-                'details' => $e->getMessage()
+                'success' => false,
+                'message' => $e->getMessage()
             ], 500);
         }
     }
 
-    public function confirmDistribution(Request $request, $itemId)
+private function allocateManualBatchesToItem($item, $itemData, $program)
     {
-        $item = ProgramBeneficiaryItem::with(['inventory', 'programBeneficiary.program'])->findOrFail($itemId);
+        $inventoryId = $itemData['inventory_id'];
+        $batchAllocations = $itemData['batch_allocations'];
 
-        if ($item->status === 'distributed') {
-            return response()->json(['error' => 'Item already distributed'], 400);
-        }
-
-        // Optional multi-batch allocations from request
-        $validated = $request->validate([
-            'allocations' => 'nullable|array|min:1',
-            'allocations.*.inventory_batch_id' => 'required_with:allocations|integer|exists:inventory_batches,id',
-            'allocations.*.quantity' => 'required_with:allocations|numeric|min:0.01',
+        Log::info('Starting MANUAL batch allocation', [
+            'item_id' => $item->id,
+            'inventory_id' => $inventoryId,
+            'batch_count' => count($batchAllocations),
+            'allocations' => $batchAllocations
         ]);
 
-        try {
-            DB::transaction(function () use ($item, $validated) {
-                if ($item->inventory_id) {
-                    $inventory = $item->inventory;
+        foreach ($batchAllocations as $allocation) {
+            $batchId = $allocation['batch_id'];
+            $quantity = $allocation['quantity'];
 
-                    $lastBalance = $inventory->stocks()->latest('id')->value('running_balance') ?? 0;
+            // ✅ Get specific batch (with lock)
+            $batch = InventoryBatch::where('id', $batchId)
+                ->where('inventory_id', $inventoryId)
+                ->lockForUpdate()
+                ->first();
 
-                    // Build allocation plan (either from request or single-shot)
-                    $allocations = [];
-                    if (!empty($validated['allocations'])) {
-                        $sum = collect($validated['allocations'])->sum(function ($row) { return (float) $row['quantity']; });
-                        if ((float) $sum !== (float) $item->quantity) {
-                            throw new \Exception('Allocation quantities must sum exactly to the item quantity.');
-                        }
-                        $allocations = $validated['allocations'];
-                    } else {
-                        // Single allocation without batch split
-                        $allocations = [[
-                            'inventory_batch_id' => null,
-                            'quantity' => (float) $item->quantity,
-                        ]];
+            if (!$batch) {
+                throw new \Exception("Batch #{$batchId} not found or doesn't belong to inventory #{$inventoryId}");
+            }
+
+            // ✅ Validate batch has enough stock
+            if ($batch->current_balance < $quantity) {
+                throw new \Exception(
+                    "Insufficient stock in batch '{$batch->batch_number}'. " .
+                    "Available: {$batch->current_balance}, Requested: {$quantity}"
+                );
+            }
+
+            // ✅ Validate batch is not expired
+            if ($batch->is_expired) {
+                throw new \Exception("Cannot allocate from expired batch '{$batch->batch_number}'");
+            }
+
+            Log::info('Allocating from batch', [
+                'batch_id' => $batch->id,
+                'batch_number' => $batch->batch_number,
+                'batch_balance' => $batch->current_balance,
+                'allocating' => $quantity
+            ]);
+
+            // ✅ Create program-batch link
+            $programBatch = ProgramItemBatch::create([
+                'program_beneficiary_item_id' => $item->id,
+                'inventory_batch_id' => $batch->id,
+                'quantity' => $quantity
+            ]);
+
+            // ✅ Update batch balance
+            $newBatchBalance = $batch->current_balance - $quantity;
+            $batch->update(['current_balance' => $newBatchBalance]);
+
+            // ✅ Calculate TOTAL inventory balance across ALL batches
+            $totalInventoryBalance = InventoryBatch::where('inventory_id', $inventoryId)
+                ->sum('current_balance');
+
+            // ✅ Record stock movement with CORRECT running balance
+            InventoryStock::create([
+                'inventory_id' => $inventoryId,
+                'inventory_batch_id' => $batch->id,
+                'program_item_batch_id' => $programBatch->id,
+                'quantity' => -$quantity,
+                'movement_type' => 'distribution',
+                'transaction_type' => 'distribution',
+                'unit_cost' => $batch->unit_cost,
+                'total_value' => -($quantity * $batch->unit_cost),
+                'running_balance' => $totalInventoryBalance,
+                'reference_number' => 'DIST-' . $program->id,
+                'source' => $batch->location->name ?? 'Warehouse',
+                'destination' => 'Barangay ' . ($program->barangay ?? 'Unknown'),
+                'transaction_date' => now()->toDateString(),
+                'occurred_at' => now(),
+                'remarks' => "Allocated to beneficiary via {$program->title} (Batch: {$batch->batch_number})",
+                'status' => 'pending',
+                'movement_status' => 'allocated',
+                'current_location' => $batch->location->name ?? 'Warehouse',
+                'transacted_by' => Auth::id(),
+                'recorded_by' => Auth::id(),
+            ]);
+
+            Log::info('Stock movement recorded', [
+                'inventory_id' => $inventoryId,
+                'batch_id' => $batch->id,
+                'allocated' => $quantity,
+                'batch_new_balance' => $newBatchBalance,
+                'total_inventory_balance' => $totalInventoryBalance
+            ]);
+        }
+
+        // ✅ Verify total allocation matches item quantity
+        $totalAllocated = collect($batchAllocations)->sum('quantity');
+        if ($totalAllocated != $itemData['quantity']) {
+            throw new \Exception(
+                "Batch allocation mismatch. " .
+                "Item quantity: {$itemData['quantity']}, Total allocated: {$totalAllocated}"
+            );
+        }
+
+        Log::info('Manual allocation complete', [
+            'item_id' => $item->id,
+            'total_allocated' => $totalAllocated,
+            'batch_count' => count($batchAllocations)
+        ]);
+    }
+
+
+
+
+
+
+    // ═══════════════════════════════════════════════════════════
+    //  ✅ FIXED: VALIDATE INVENTORY AVAILABILITY
+    // ═══════════════════════════════════════════════════════════
+      private function validateInventoryAvailability($beneficiaries)
+    {
+        Log::info('Validating inventory availability with manual batch selections');
+
+        foreach ($beneficiaries as $beneficiary) {
+            foreach ($beneficiary['items'] as $item) {
+                $inventoryId = $item['inventory_id'];
+                $batchAllocations = $item['batch_allocations'];
+                $totalRequested = $item['quantity'];
+
+                // ✅ Validate each batch allocation
+                foreach ($batchAllocations as $allocation) {
+                    $batch = InventoryBatch::find($allocation['batch_id']);
+
+                    if (!$batch) {
+                        throw new \Exception("Batch #{$allocation['batch_id']} not found");
                     }
 
-                    // Check total availability
-                    if ($lastBalance < (float) $item->quantity) {
-                        throw new \Exception("Not enough stock available. Available: {$lastBalance}, Required: {$item->quantity}");
+                    if ($batch->inventory_id != $inventoryId) {
+                        throw new \Exception(
+                            "Batch '{$batch->batch_number}' does not belong to inventory #{$inventoryId}"
+                        );
                     }
 
-                    $runningBalance = $lastBalance;
+                    if ($batch->is_expired) {
+                        throw new \Exception("Batch '{$batch->batch_number}' is expired");
+                    }
 
-                    foreach ($allocations as $alloc) {
-                        $allocQty = (float) $alloc['quantity'];
-                        $batchId = $alloc['inventory_batch_id'] ?? null;
-
-                        // Create stock movement per allocation
-                        $runningBalance = $runningBalance - $allocQty;
-
-                        $unitCost = $item->unit_value ?? $inventory->unit_value ?? 0;
-                        $totalValue = $unitCost * $allocQty;
-
-                        InventoryStock::create([
-                            'inventory_id'     => $inventory->id,
-                            'inventory_batch_id' => $batchId,
-                            'quantity'         => -$allocQty,
-                            'movement_type'    => 'distribution',
-                            'transaction_type' => 'distribution',
-                            'running_balance'  => $runningBalance,
-                            'unit_cost'        => $unitCost,
-                            'total_value'      => $totalValue,
-                            'reference_number' => 'PROG-' . $item->programBeneficiary->subsidy_program_id . '-ITEM-' . $item->id,
-                            'program_id'       => $item->programBeneficiary->subsidy_program_id,
-                            'program_beneficiary_item_id' => $item->id,
-                            'transaction_date' => now(),
-                            'remarks'          => 'Program distribution',
-                            'status'           => 'approved',
-                            'is_verified'      => true,
-                            'verified_by'      => auth()->id(),
-                            'transacted_by'    => auth()->id(),
-                            'approved_at'      => now(),
-                        ]);
-
-                        // Record allocation mapping if batch provided
-                        if (!is_null($batchId)) {
-                            \App\Models\ProgramItemBatch::updateOrCreate(
-                                [
-                                    'program_beneficiary_item_id' => $item->id,
-                                    'inventory_batch_id' => $batchId,
-                                ],
-                                [
-                                    'quantity' => DB::raw('COALESCE(quantity,0) + ' . $allocQty),
-                                ]
-                            );
-                        }
+                    if ($batch->current_balance < $allocation['quantity']) {
+                        throw new \Exception(
+                            "Insufficient stock in batch '{$batch->batch_number}'. " .
+                            "Available: {$batch->current_balance}, Requested: {$allocation['quantity']}"
+                        );
                     }
                 }
 
-                $item->update([
-                    'status'         => 'distributed',
-                    'distributed_at' => now(),
-                    'distributed_by' => auth()->id(),
-                ]);
-            });
+                // ✅ Verify total allocation matches item quantity
+                $totalAllocated = collect($batchAllocations)->sum('quantity');
+                if ($totalAllocated != $totalRequested) {
+                    throw new \Exception(
+                        "Batch allocation mismatch for '{$item['item_name']}'. " .
+                        "Item quantity: {$totalRequested}, Total allocated: {$totalAllocated}"
+                    );
+                }
 
-            return response()->json([
-                'message' => 'Item distributed successfully.',
-                'item'    => $item->fresh(['inventory'])
+                Log::info('Batch allocation validated', [
+                    'inventory_id' => $inventoryId,
+                    'item_name' => $item['item_name'],
+                    'total_quantity' => $totalRequested,
+                    'batch_count' => count($batchAllocations)
+                ]);
+            }
+        }
+
+        Log::info('All batch allocations validated successfully');
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //  ✅ FIXED: ALLOCATE BATCHES WITH CORRECT RUNNING BALANCE
+    // ═══════════════════════════════════════════════════════════
+    private function allocateBatchesToItem($item, $itemData, $program)
+    {
+        $inventoryId = $itemData['inventory_id'];
+        $remaining = $itemData['quantity'];
+
+        Log::info('Starting batch allocation', [
+            'item_id' => $item->id,
+            'inventory_id' => $inventoryId,
+            'quantity_needed' => $remaining
+        ]);
+
+        // ✅ Get batches with FEFO (First Expire First Out)
+        $batches = InventoryBatch::where('inventory_id', $inventoryId)
+            ->where('current_balance', '>', 0)
+            ->where('is_expired', false)
+            ->orderBy('expiry_date', 'asc')
+            ->orderBy('date_received', 'asc')
+            ->lockForUpdate()
+            ->get();
+
+        if ($batches->isEmpty()) {
+            throw new \Exception("No available batches for '{$itemData['item_name']}'");
+        }
+
+        foreach ($batches as $batch) {
+            if ($remaining <= 0) break;
+
+            // ✅ Calculate allocation
+            $allocate = min($remaining, $batch->current_balance);
+
+            Log::info('Allocating from batch', [
+                'batch_id' => $batch->id,
+                'batch_number' => $batch->batch_number,
+                'batch_balance' => $batch->current_balance,
+                'allocating' => $allocate
             ]);
 
-        } catch (\Exception $e) {
-            return response()->json([
-                'error'   => 'Distribution failed: ' . $e->getMessage(),
-                'item_id' => $itemId
-            ], 400);
+            // ✅ Create program-batch link
+            $programBatch = ProgramItemBatch::create([
+                'program_beneficiary_item_id' => $item->id,
+                'inventory_batch_id' => $batch->id,
+                'quantity' => $allocate
+            ]);
+
+            // ✅ Update batch balance
+            $newBatchBalance = $batch->current_balance - $allocate;
+            $batch->update(['current_balance' => $newBatchBalance]);
+
+            // ✅ FIX: Calculate TOTAL inventory balance across ALL batches
+            $totalInventoryBalance = InventoryBatch::where('inventory_id', $inventoryId)
+                ->sum('current_balance');
+
+            // ✅ Record stock movement with CORRECT running balance
+            InventoryStock::create([
+                'inventory_id' => $inventoryId,
+                'inventory_batch_id' => $batch->id,
+                'program_item_batch_id' => $programBatch->id,
+                'quantity' => -$allocate,
+                'movement_type' => 'distribution',
+                'transaction_type' => 'distribution',
+                'unit_cost' => $batch->unit_cost,
+                'total_value' => -($allocate * $batch->unit_cost),
+                'running_balance' => $totalInventoryBalance, 
+                'reference_number' => 'DIST-' . $program->id,
+                'source' => $batch->location->name ?? 'Warehouse',
+                'destination' => 'Barangay ' . ($program->barangay ?? 'Unknown'),
+                'transaction_date' => now()->toDateString(),
+                 'occurred_at' => now(), 
+                'remarks' => "Allocated to beneficiary via {$program->title}",
+                'status' => 'pending',
+                'movement_status' => 'allocated', 
+                'current_location' => $batch->location->name ?? 'Warehouse',
+                'transacted_by' => Auth::id(),
+                'recorded_by' => Auth::id(),
+            ]);
+
+            Log::info('Stock movement recorded', [
+                'inventory_id' => $inventoryId,
+                'allocated' => $allocate,
+                'running_balance' => $totalInventoryBalance
+            ]);
+
+            $remaining -= $allocate;
+        }
+
+        if ($remaining > 0) {
+            throw new \Exception(
+                "Failed to fully allocate '{$itemData['item_name']}'. " .
+                "Remaining unallocated: {$remaining}"
+            );
+        }
+
+        Log::info('Allocation complete', [
+            'item_id' => $item->id,
+            'total_allocated' => $itemData['quantity']
+        ]);
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //  ✅ FIXED: RESTORE INVENTORY (used by reject/cancel/destroy)
+    // ═══════════════════════════════════════════════════════════
+   private function restoreProgramInventory($program)
+{
+    Log::info('Restoring program inventory', ['program_id' => $program->id]);
+
+    foreach ($program->beneficiaries as $pb) {
+        foreach ($pb->items as $item) {
+            if ($item->status !== 'distributed') {
+                foreach ($item->itemBatches as $ib) {
+                    $batch = $ib->inventoryBatch;
+                    $inventoryId = $batch->inventory_id;
+
+                    Log::info('Restoring batch', [
+                        'batch_id' => $batch->id,
+                        'quantity' => $ib->quantity,
+                        'old_balance' => $batch->current_balance
+                    ]);
+
+                    $batch->increment('current_balance', $ib->quantity);
+
+                    $totalInventoryBalance = InventoryBatch::where('inventory_id', $inventoryId)
+                        ->sum('current_balance');
+
+                    $stocksToCancel = InventoryStock::where('program_item_batch_id', $ib->id)->get();
+                    foreach ($stocksToCancel as $stock) {
+                        $stock->status = 'rejected';
+                        $stock->cancelled_at = now();
+                        $stock->cancellation_reason = 'Program cancelled - stock restored to inventory';
+                        $stock->movement_status = 'returned';
+                        $stock->save();
+                    }
+
+                    InventoryStock::create([
+                        'inventory_id' => $inventoryId,
+                        'inventory_batch_id' => $batch->id,
+                        'program_item_batch_id' => $ib->id,
+                        'quantity' => $ib->quantity,
+                        'movement_type' => 'stock_in',
+                        'transaction_type' => 'return',
+                        'unit_cost' => $batch->unit_cost,
+                        'total_value' => $ib->quantity * $batch->unit_cost,
+                        'running_balance' => $totalInventoryBalance,
+                        'reference_number' => 'RESTORE-PROG-' . $program->id,
+                        'source' => 'Program Cancellation',
+                        'destination' => $batch->location->name ?? 'Warehouse',
+                        'transaction_date' => now()->toDateString(),
+                        'occurred_at' => now(),
+                        'remarks' => 'Stock restored from cancelled program',
+                        'status' => 'approved',
+                        'movement_status' => 'returned',
+                        'current_location' => $batch->location->name ?? 'Warehouse',
+                        'transacted_by' => Auth::id(),
+                        'recorded_by' => Auth::id(),
+                    ]);
+
+                    Log::info('Batch restored', [
+                        'batch_id' => $batch->id,
+                        'new_balance' => $batch->current_balance,
+                        'total_inventory_balance' => $totalInventoryBalance
+                    ]);
+                }
+            }
         }
     }
 
-    public function markItemUnclaimed(Request $request, $itemId)
-    {
-        $data = $request->validate([
-            'reason' => 'nullable|string'
-        ]);
+    Log::info('Inventory restoration complete', ['program_id' => $program->id]);
+}
 
-        $item = ProgramBeneficiaryItem::with('programBeneficiary.program')->findOrFail($itemId);
-
-        if ($item->status === 'distributed') {
-            return response()->json(['error' => 'Distributed items cannot be marked unclaimed.'], 400);
-        }
-
-        $item->update([
-            'status' => 'unclaimed',
-            'unclaimed_at' => now(),
-            'unclaimed_reason' => $data['reason'] ?? null,
-            'coordinator_notes' => $data['reason'] ?? $item->coordinator_notes
-        ]);
-
-        return response()->json([
-            'message' => 'Item marked as unclaimed.',
-            'item' => $item->fresh()
-        ]);
-    }
-
-    public function show(string $id)
-    {
-        $program = SubsidyProgram::with([
-            'creator:id,fname,lname,role,sector_id',
-            'creator.sector:id,sector_name',
-            'approver:id,fname,lname,role',
-            'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
-            'beneficiaries.beneficiary.user:id,fname,lname',
-            'beneficiaries.items.inventory:id,item_name,unit'
-        ])->findOrFail($id);
-
-        return response()->json($program);
-    }
-
-    public function update(Request $request, string $id)
+    // ═══════════════════════════════════════════════════════════
+    //  UPDATE PROGRAM
+    // ═══════════════════════════════════════════════════════════
+    public function update(Request $request, $id)
     {
         $program = SubsidyProgram::findOrFail($id);
 
-        if ($program->approval_status !== 'pending') {
-            return response()->json(['error' => 'Approved/rejected programs cannot be edited.'], 403);
+        if ($program->approval_status === 'approved') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot edit approved programs'
+            ], 403);
         }
 
-        $data = $request->validate([
+        $validator = Validator::make($request->all(), [
             'title' => 'sometimes|required|string|max:255',
             'description' => 'nullable|string',
             'start_date' => 'sometimes|required|date',
             'end_date' => 'sometimes|required|date|after_or_equal:start_date',
-            'barangay' => 'nullable|string|max:100',
+            'barangay' => 'sometimes|required|string',
         ]);
 
-        $program->update($data);
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        $program->update($request->only([
+            'title', 'description', 'start_date', 'end_date', 'barangay'
+        ]));
+
+        Log::info('Program updated', [
+            'program_id' => $program->id,
+            'updated_by' => Auth::id()
+        ]);
 
         return response()->json([
-            'message' => 'Program updated successfully.',
-            'program' => $program->load([
-                'creator:id,fname,lname,role,sector_id',
-                'creator.sector:id,sector_name',
-                'approver:id,fname,lname,role',
-                'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
-                'beneficiaries.beneficiary.user:id,fname,lname',
-                'beneficiaries.items.inventory:id,item_name,unit'
-            ])
+            'success' => true,
+            'message' => 'Program updated successfully',
+            'program' => $program->load('creator:id,fname,lname,mname,extension_name')
         ]);
     }
 
-    public function destroy(string $id)
+    // ═══════════════════════════════════════════════════════════
+    //  DESTROY PROGRAM (with inventory restore)
+    // ═══════════════════════════════════════════════════════════
+    public function destroy($id)
     {
         $program = SubsidyProgram::findOrFail($id);
 
         if ($program->approval_status === 'approved') {
-            return response()->json(['error' => 'Cannot delete an approved program.'], 403);
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot delete approved programs'
+            ], 403);
         }
 
-        $program->delete();
+        return DB::transaction(function () use ($program) {
+            // ✅ Restore inventory first
+            $this->restoreProgramInventory($program);
 
-        return response()->json(['message' => 'Program deleted successfully.']);
-    }
-
-    public function approveProgram(string $id)
-    {
-        $program = SubsidyProgram::findOrFail($id);
-
-        if ($program->approval_status === 'approved') {
-            return response()->json(['error' => 'Program is already approved.'], 400);
-        }
-
-        if ($program->approval_status === 'rejected') {
-            return response()->json(['error' => 'Rejected programs cannot be approved.'], 400);
-        }
-
-        $status = now()->gte($program->start_date) ? 'ongoing' : 'pending';
-
-        $program->update([
-            'approval_status' => 'approved',
-            'status' => $status,
-            'approved_by' => auth()->id(),
-            'approved_at' => now(),
-        ]);
-
-        return response()->json([
-            'message' => 'Program approved successfully.',
-            'program' => $program->fresh([
-                'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
-                'beneficiaries.beneficiary.user:id,fname,lname',
-                'beneficiaries.items.inventory:id,item_name,unit'
-            ])
-        ]);
-    }
-
-    public function cancelProgram(string $id)
-    {
-        $program = SubsidyProgram::findOrFail($id);
-
-        if ($program->status === 'completed') {
-            return response()->json(['error' => 'Cannot cancel completed program'], 403);
-        }
-
-        if ($program->status === 'cancelled') {
-            return response()->json(['error' => 'Program is already cancelled'], 403);
-        }
-
-        $program->update([
-            'status' => 'cancelled',
-            'approval_status' => 'rejected', 
-            'approved_by' => auth()->id(),
-            'approved_at' => now(),
-        ]);
-
-        return response()->json(['message' => 'Program cancelled successfully'], 200);
-    }
-
-    public function completeProgram(string $id)
-    {
-        $program = SubsidyProgram::with([
-            'beneficiaries.items.inventory:id,item_name,unit,unit_value'
-        ])->findOrFail($id);
-
-        if ($program->status !== 'ongoing') {
-            return response()->json(['error' => 'Only ongoing programs can be completed.'], 400);
-        }
-
-        DB::transaction(function () use ($program) {
-            foreach ($program->beneficiaries as $beneficiary) {
-                foreach ($beneficiary->items as $item) {
-                    if ($item->status === 'pending') {
-                        $item->update([
-                            'status' => 'unclaimed',
-                            'unclaimed_at' => now(),
-                            'distributed_at' => null,
-                            'distributed_by' => null,
-                        ]);
-                    }
-                }
-            }
-
-            $program->update(['status' => 'completed']);
-        });
-
-        return response()->json([
-            'message' => 'Program marked as completed. Distributed and unclaimed items recorded.',
-            'program' => $program->fresh([
-                'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
-                'beneficiaries.beneficiary.user:id,fname,lname',
-                'beneficiaries.items.inventory:id,item_name,unit'
-            ])
-        ]);
-    }
-
-    public function historySummary(string $id)
-    {
-        $program = SubsidyProgram::with([
-            'beneficiaries.items' => function ($q) {
-                $q->with('inventory:id,item_name,unit,assistance_category');
-            }
-        ])->findOrFail($id);
-
-        $beneficiaries = $program->beneficiaries;
-        $allItems = collect();
-        foreach ($beneficiaries as $b) {
-            $allItems = $allItems->merge($b->items);
-        }
-
-        $totalPlanned = (int) $allItems->count();
-        $totalDistributed = (int) $allItems->where('status', 'distributed')->count();
-        $distributionPct = $totalPlanned > 0 ? round(($totalDistributed / $totalPlanned) * 100, 1) : 0;
-
-        $totalProgramValue = (float) $allItems->sum(function ($i) {
-            return (float) ($i->total_value ?? (($i->unit_value ?? 0) * ($i->quantity ?? 0)));
-        });
-        $distributedValue = (float) $allItems->where('status', 'distributed')->sum(function ($i) {
-            return (float) ($i->total_value ?? (($i->unit_value ?? 0) * ($i->quantity ?? 0)));
-        });
-
-        $stockDistributions = InventoryStock::with('inventory:id,item_name,unit,assistance_category')
-            ->where('transaction_type', 'distribution')
-            ->where('reference_number', 'like', 'PROG-' . $program->id . '%')
-            ->orderBy('transaction_date', 'desc')
-            ->get()
-            ->map(function ($s) {
-                return [
-                    'id' => $s->id,
-                    'inventory' => [
-                        'id' => $s->inventory->id,
-                        'item_name' => $s->inventory->item_name,
-                        'unit' => $s->inventory->unit,
-                        'assistance_category' => $s->inventory->assistance_category,
-                    ],
-                    'quantity' => (float) $s->quantity,
-                    'total_value' => (float) ($s->total_value ?? 0),
-                    'reference_number' => $s->reference_number,
-                    'transaction_date' => $s->transaction_date,
-                    'remarks' => $s->remarks,
-                ];
+            // Delete related records
+            $program->beneficiaries()->each(function ($pb) {
+                $pb->items()->each(function ($item) {
+                    $item->itemBatches()->delete();
+                });
+                $pb->items()->delete();
             });
 
-        return response()->json([
-            'program_title' => $program->title,
-            'statistics' => [
-                'total_beneficiaries' => (int) $beneficiaries->count(),
-                'total_items_planned' => $totalPlanned,
-                'total_items_distributed' => $totalDistributed,
-                'distribution_percentage' => $distributionPct,
-                'total_program_value' => $totalProgramValue,
-                'distributed_value' => $distributedValue,
-            ],
-            'timeline' => [
-                'created_at' => $program->created_at,
-                'approved_at' => $program->approved_at,
-            ],
-            'status_flow' => [
-                'current' => $program->status,
-                'completed' => $program->status === 'completed' ? $program->updated_at : null,
-            ],
-            'distributions' => $stockDistributions,
-        ]);
-    }
+            $program->beneficiaries()->delete();
+            $program->delete();
 
-    public function history(Request $request)
-    {
-        $user = auth()->user();
-        $query = SubsidyProgram::with([
-            'creator:id,fname,lname,role,sector_id',
-            'creator.sector:id,sector_name',
-            'approver:id,fname,lname,role',
-            'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
-            'beneficiaries.beneficiary.user:id,fname,lname',
-            'beneficiaries.items.inventory:id,item_name,unit'
-        ])
-        ->whereIn('status', ['completed', 'cancelled'])
-        ->whereIn('approval_status', ['approved', 'rejected'])
-        ->latest();
+            Log::info('Program deleted and inventory restored', [
+                'program_id' => $program->id,
+                'deleted_by' => Auth::id()
+            ]);
 
-        if ($user->role === 'coordinator') {
-            $query->where('created_by', $user->id);
-        }
-
-        $perPage = $request->input('per_page', 10);
-        $programs = $query->paginate($perPage);
-
-        return response()->json($programs);
-    }
-
-    public function myBeneficiaryPrograms(Request $request)
-    {
-        $user = auth()->user();
-        $beneficiaryDetail = $user->beneficiaryDetail;
-
-        if (!$beneficiaryDetail) {
             return response()->json([
-                'message' => 'You are not registered as a beneficiary.',
-                'programs' => []
-            ], 404);
-        }
-
-        $query = SubsidyProgram::with([
-            'creator:id,fname,lname,role,sector_id',
-            'creator.sector:id,sector_name',
-            'approver:id,fname,lname,role',
-            'beneficiaries' => function($q) use ($beneficiaryDetail) {
-                $q->where('beneficiary_id', $beneficiaryDetail->id)
-                  ->with([
-                      'beneficiary:id,rsbsa_number,barangay,user_id',
-                      'beneficiary.user:id,fname,lname',
-                      'items' => function($itemQuery) {
-                          $itemQuery->with('inventory:id,item_name,unit')
-                                    ->orderBy('created_at', 'desc');
-                      }
-                  ]);
-            }
-        ])
-        ->whereHas('beneficiaries', function($q) use ($beneficiaryDetail) {
-            $q->where('beneficiary_id', $beneficiaryDetail->id);
-        })
-        ->where('approval_status', 'approved')
-        ->whereIn('status', ['pending', 'ongoing'])
-        ->latest();
-
-        if ($status = $request->input('status')) {
-            if (in_array($status, ['pending', 'ongoing'])) {
-                $query->where('status', $status);
-            }
-        }
-
-        $perPage = $request->input('per_page', 10);
-        $programs = $query->paginate($perPage);
-
-        $programs->getCollection()->transform(function ($program) {
-            $beneficiary = $program->beneficiaries->first();
-
-            return [
-                'id' => $program->id,
-                'title' => $program->title,
-             'barangay' => $program->barangay,
-                'description' => $program->description,
-                'start_date' => $program->start_date,
-                'end_date' => $program->end_date,
-                'status' => $program->status,
-                'approval_status' => $program->approval_status,
-                'created_at' => $program->created_at,
-                'updated_at' => $program->updated_at,
-                'creator' => [
-                    'name' => $program->creator->fname . ' ' . $program->creator->lname,
-                    'role' => $program->creator->role,
-                    'sector' => $program->creator->sector->sector_name ?? 'N/A'
-                ],
-                'approver' => $program->approver ? [
-                    'name' => $program->approver->fname . ' ' . $program->approver->lname,
-                    'role' => $program->approver->role,
-                ] : null,
-                'approved_at' => $program->approved_at,
-                'my_items' => $beneficiary ? $beneficiary->items->map(function ($item) {
-                    return [
-                        'id' => $item->id,
-                        'item_name' => $item->item_name,
-                        'quantity' => $item->quantity,
-                        'unit' => $item->unit,
-                        'unit_value' => $item->unit_value,
-                        'total_value' => $item->total_value,
-                        'status' => $item->status,
-                        'coordinator_notes' => $item->coordinator_notes,
-                        'distributed_at' => $item->distributed_at,
-                        'distributed_by' => $item->distributed_by,
-                        'inventory' => $item->inventory ? [
-                            'id' => $item->inventory->id,
-                            'item_name' => $item->inventory->item_name,
-                            'unit' => $item->inventory->unit
-                        ] : null
-                    ];
-                }) : [],
-                'items_summary' => $beneficiary ? [
-                    'total_items' => $beneficiary->items->count(),
-                    'total_value' => $beneficiary->items->sum('total_value'),
-                    'pending_items' => $beneficiary->items->where('status', 'pending')->count(),
-                    'distributed_items' => $beneficiary->items->where('status', 'distributed')->count()
-                ] : null
-            ];
+                'success' => true,
+                'message' => 'Program deleted successfully and inventory restored'
+            ]);
         });
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //  APPROVE PROGRAM
+    // ═══════════════════════════════════════════════════════════
+   public function approve($id)
+{
+    $program = SubsidyProgram::findOrFail($id);
+
+    if ($program->approval_status === 'approved') {
+        return response()->json([
+            'success' => false,
+            'message' => 'Program already approved'
+        ], 400);
+    }
+
+    // ✅ Determine status based on start_date
+    $status = Carbon::parse($program->start_date)->isToday() || Carbon::parse($program->start_date)->isPast()
+        ? 'ongoing'
+        : 'pending';
+
+    $program->update([
+        'approval_status' => 'approved',
+        'approved_by' => Auth::id(),
+        'approved_at' => now(),
+        'status' => $status, // ✅ Smart status based on start date
+    ]);
+
+    Log::info('Program approved', [
+        'program_id' => $program->id,
+        'approved_by' => Auth::id(),
+        'status' => $status
+    ]);
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Program approved successfully',
+        'program' => $program->load('approver:id,fname,lname,mname,extension_name')
+    ]);
+}
+
+    // ═══════════════════════════════════════════════════════════
+    //  REJECT PROGRAM (with inventory restore)
+    // ═══════════════════════════════════════════════════════════
+    public function reject(Request $request, $id)
+    {
+        $request->validate(['reason' => 'required|string|max:500']);
+
+        $program = SubsidyProgram::findOrFail($id);
+
+        if ($program->approval_status !== 'pending') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only pending programs can be rejected'
+            ], 400);
+        }
+
+        return DB::transaction(function () use ($program, $request) {
+            // ✅ Restore inventory
+            $this->restoreProgramInventory($program);
+
+            $program->update([
+                'approval_status' => 'rejected',
+                'status' => 'cancelled',
+                'description' => $program->description .
+                    "\n\nRejection Reason: " . $request->reason
+            ]);
+
+            Log::info('Program rejected', [
+                'program_id' => $program->id,
+                'rejected_by' => Auth::id(),
+                'reason' => $request->reason
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Program rejected and inventory restored'
+            ]);
+        });
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //  CANCEL PROGRAM (with inventory restore)
+    // ═══════════════════════════════════════════════════════════
+    public function cancel(Request $request, $id)
+    {
+        $request->validate(['reason' => 'nullable|string|max:500']);
+        $program = SubsidyProgram::findOrFail($id);
+
+        return DB::transaction(function () use ($program, $request) {
+            // ✅ Restore inventory
+            $this->restoreProgramInventory($program);
+
+            $program->update([
+                'status' => 'cancelled',
+                'description' => $program->description .
+                    ($request->reason ? "\n\nCancellation Reason: " . $request->reason : '')
+            ]);
+
+            Log::info('Program cancelled', [
+                'program_id' => $program->id,
+                'cancelled_by' => Auth::id()
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Program cancelled successfully'
+            ]);
+        });
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //  COMPLETE PROGRAM
+    // ═══════════════════════════════════════════════════════════
+    public function complete($id)
+    {
+        $program = SubsidyProgram::findOrFail($id);
+
+        if ($program->status !== 'ongoing') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only ongoing programs can be completed'
+            ], 400);
+        }
+
+        $program->update(['status' => 'completed']);
+
+        Log::info('Program completed', [
+            'program_id' => $program->id,
+            'completed_by' => Auth::id()
+        ]);
 
         return response()->json([
-            'message' => 'Your beneficiary programs retrieved successfully.',
-            'programs' => $programs
+            'success' => true,
+            'message' => 'Program marked as completed'
         ]);
     }
 
-    public function myBeneficiaryProgramDetails(string $id)
-    {
-        $user = auth()->user();
-        $beneficiaryDetail = $user->beneficiaryDetail;
-
-        if (!$beneficiaryDetail) {
-            return response()->json([
-                'message' => 'You are not registered as a beneficiary.'
-            ], 404);
-        }
-
+    // ═══════════════════════════════════════════════════════════
+    //  SHOW PROGRAM DETAILS
+    // ═══════════════════════════════════════════════════════════
+   // ═══════════════════════════════════════════════════════════
+public function show($id)
+{
+    try {
         $program = SubsidyProgram::with([
-            'creator:id,fname,lname,role,sector_id',
-            'creator.sector:id,sector_name',
-            'approver:id,fname,lname,role',
-            'beneficiaries' => function($q) use ($beneficiaryDetail) {
-                $q->where('beneficiary_id', $beneficiaryDetail->id)
-                  ->with([
-                      'beneficiary:id,rsbsa_number,barangay,user_id',
-                      'beneficiary.user:id,fname,lname',
-                      'items.inventory:id,item_name,unit'
-                  ]);
-            }
-        ])
-        ->whereHas('beneficiaries', function($q) use ($beneficiaryDetail) {
-            $q->where('beneficiary_id', $beneficiaryDetail->id);
-        })
-        ->where('approval_status', 'approved')
-        ->whereIn('status', ['pending', 'ongoing']) 
-        ->findOrFail($id);
-
-        $beneficiary = $program->beneficiaries->first();
+            'beneficiaries.beneficiary.user',
+            'beneficiaries.items.inventory',
+            'beneficiaries.items.itemBatches.inventoryBatch.location',
+            'beneficiaries.items.distributor',
+        ])->findOrFail($id);
 
         $response = [
             'program' => [
                 'id' => $program->id,
                 'title' => $program->title,
-                'barangay' => $program->barangay,
                 'description' => $program->description,
-                'start_date' => $program->start_date,
-                'end_date' => $program->end_date,
                 'status' => $program->status,
-                'approval_status' => $program->approval_status, 
-                'created_at' => $program->created_at,
-                'updated_at' => $program->updated_at,
-                'approved_at' => $program->approved_at,
-                'creator' => [
-                    'name' => $program->creator->fname . ' ' . $program->creator->lname,
-                    'role' => $program->creator->role,
-                    'sector' => $program->creator->sector->sector_name ?? 'N/A'
-                ],
-                'approver' => $program->approver ? [
-                    'name' => $program->approver->fname . ' ' . $program->approver->lname,
-                    'role' => $program->approver->role,
-                ] : null,
-            ],
-            'my_benefits' => $beneficiary ? [
-                'beneficiary_info' => [
-                    'rsbsa_number' => $beneficiary->beneficiary->rsbsa_number,
-                    'barangay' => $beneficiary->beneficiary->barangay,
-                    'name' => $beneficiary->beneficiary->user->fname . ' ' . $beneficiary->beneficiary->user->lname
-                ],
-                'items' => $beneficiary->items->map(function ($item) {
+                'approval_status' => $program->approval_status,
+                'start_date' => $program->start_date?->toDateString(),
+                'end_date' => $program->end_date?->toDateString(),
+                'barangay' => $program->barangay, // ✅ Program location
+                'beneficiaries' => $program->beneficiaries->map(function ($beneficiary) {
+                    $user = $beneficiary->beneficiary?->user;
                     return [
-                        'id' => $item->id,
-                        'item_name' => $item->item_name,
-                        'quantity' => $item->quantity,
-                        'unit' => $item->unit,
-                        'unit_value' => $item->unit_value,
-                        'total_value' => $item->total_value,
-                        'status' => $item->status, 
-                        'coordinator_notes' => $item->coordinator_notes,
-                        'distributed_at' => $item->distributed_at,
-                        'inventory' => $item->inventory ? [
-                            'id' => $item->inventory->id,
-                            'item_name' => $item->inventory->item_name,
-                            'unit' => $item->inventory->unit
-                        ] : null
+                        'id' => $beneficiary->id,
+                        'full_name' => $user?->full_name 
+                            ?? trim(implode(' ', array_filter([
+                                $user?->fname ?? null,
+                                $user?->lname ?? null
+                            ]))) 
+                            ?? 'Unknown Beneficiary',
+                        'rsbsa_number' => $beneficiary->beneficiary?->rsbsa_number ?? 'N/A',
+                        
+                        // ✅ ADDED: Contact information
+                        'contact_number' => $beneficiary->beneficiary?->contact_number ?? null,
+                        
+                        // ✅ ADDED: Address information
+                        'barangay' => $beneficiary->beneficiary?->barangay ?? null,
+                        'municipality' => $beneficiary->beneficiary?->municipality ?? null,
+                        
+                        'progress_percentage' => $beneficiary->progress_percentage,
+                        'is_fully_distributed' => $beneficiary->is_fully_distributed,
+                        'items' => $beneficiary->items->map(function ($item) {
+                            return [
+                                'id' => $item->id,
+                                'item_name' => $item->display_item_name,
+                                'unit' => $item->display_unit,
+                                'quantity' => $item->quantity,
+                                'allocated_quantity' => $item->allocated_quantity,
+                                'remaining_quantity' => $item->remaining_quantity,
+                                'status' => $item->status,
+                                'distributed_at' => $item->distributed_at?->toDateTimeString(),
+                                'distributed_by' => $item->distributor?->full_name ?? null,
+                                
+                                // ✅ Distribution proof
+                                'photo_proof' => $item->photo_proof,
+                                'photo_proof_url' => $item->photo_proof ? asset('distribution/' . $item->photo_proof) : null,
+                                'signature' => $item->signature,
+                                'signature_url' => $item->signature ? asset('distribution/' . $item->signature) : null,
+                                
+                                'batches' => $item->itemBatches->map(function ($batch) {
+                                    return [
+                                        'id' => $batch->id,
+                                        'batch_number' => $batch->inventoryBatch->batch_number,
+                                        'location' => $batch->inventoryBatch->location->name ?? 'Unknown',
+                                        'quantity' => $batch->quantity,
+                                        'is_expired' => $batch->inventoryBatch->is_expired,
+                                        'expiry_date' => $batch->inventoryBatch->expiry_date,
+                                    ];
+                                }),
+                            ];
+                        }),
                     ];
                 }),
-                'summary' => [
-                    'total_items' => $beneficiary->items->count(),
-                    'total_value' => $beneficiary->items->sum('total_value'),
-                    'pending_items' => $beneficiary->items->where('status', 'pending')->count(),
-                    'distributed_items' => $beneficiary->items->where('status', 'distributed')->count()
-                ]
-            ] : null
+            ],
         ];
 
         return response()->json($response);
+    } catch (\Throwable $e) {
+        Log::error('Error loading SubsidyProgram', [
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to load subsidy program details',
+            'error' => $e->getMessage()
+        ], 500);
     }
+}
 
-    public function myBeneficiarySubsidyHistory(Request $request)
-    {
-        $user = auth()->user();
-        $beneficiaryDetail = $user->beneficiaryDetail;
-
-        if (!$beneficiaryDetail) {
-            return response()->json([
-                'message' => 'You are not registered as a beneficiary.',
-                'history' => [
-                    'data' => [],
-                    'current_page' => 1,
-                    'per_page' => 10,
-                    'total' => 0,
-                    'last_page' => 1
-                ]
-            ], 404);
-        }
-
-        $query = SubsidyProgram::with([
-            'creator:id,fname,lname,role,sector_id',
-            'creator.sector:id,sector_name',
-            'approver:id,fname,lname,role',
-            'beneficiaries' => function ($q) use ($beneficiaryDetail) {
-                $q->where('beneficiary_id', $beneficiaryDetail->id)
-                  ->with([
-                      'items.inventory:id,item_name,unit',
-                      'beneficiary:id,rsbsa_number,barangay,user_id',
-                      'beneficiary.user:id,fname,lname'
-                  ]);
-            }
-        ])
-        ->whereHas('beneficiaries', function ($q) use ($beneficiaryDetail) {
-            $q->where('beneficiary_id', $beneficiaryDetail->id);
-        })
-        ->where('approval_status', 'approved')
-        ->whereIn('status', ['completed', 'cancelled'])
-        ->latest();
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('title', 'like', "%{$request->search}%")
-                  ->orWhere('description', 'like', "%{$request->search}%");
-            });
-        }
-
-        $perPage = $request->input('per_page', 10);
-        $programs = $query->paginate($perPage);
-
-        $programs->getCollection()->transform(function ($program) {
-            $beneficiary = $program->beneficiaries->first();
-
-            $items = $beneficiary ? $beneficiary->items : collect();
-
-            $program->items_summary = [
-                'total_items' => $items->count(),
-                'total_value' => (float) $items->sum('total_value'),
-                'distributed_items' => $items->where('status', 'distributed')->count(),
-                'unclaimed_items' => $items->where('status', 'unclaimed')->count(),
-                'pending_items' => $items->where('status', 'pending')->count(),
-                'cancelled_items' => $items->where('status', 'cancelled')->count(),
-                'completion_rate' => $items->count() > 0
-                    ? round(($items->where('status', 'distributed')->count() / $items->count()) * 100, 2)
-                    : 0,
-            ];
-
-            if ($beneficiary) {
-                $beneficiary->items->transform(function ($item) {
-                    return [
-                        'id' => $item->id,
-                        'item_name' => $item->item_name,
-                        'quantity' => $item->quantity,
-                        'unit' => $item->unit,
-                        'unit_value' => $item->unit_value,
-                        'total_value' => $item->total_value,
-                        'status' => $item->status,
-                        'coordinator_notes' => $item->coordinator_notes,
-                        'distributed_at' => $item->distributed_at,
-                        'inventory' => $item->inventory
-                    ];
-                });
-            }
-
-            return $program;
+    // ═══════════════════════════════════════════════════════════
+    //  HISTORY - Get completed/cancelled programs
+    // ═══════════════════════════════════════════════════════════
+    public function history()
+{
+    $programs = SubsidyProgram::with([
+        'creator:id,fname,lname,mname,extension_name',
+        'approver:id,fname,lname,mname,extension_name',
+        'beneficiaries.items', // ✅ Load beneficiaries and their items
+    ])
+    ->whereIn('status', ['completed', 'cancelled'])
+    ->orderByDesc('id')
+    ->get();
+    
+    // ✅ Manually append calculated fields
+    $programs->each(function ($program) {
+        $program->total_beneficiaries = $program->beneficiaries->count();
+        $program->total_items = $program->beneficiaries->sum(function($b) {
+            return $b->items->count();
         });
+        $program->distributed_items = $program->beneficiaries->sum(function($b) {
+            return $b->items->where('status', 'distributed')->count();
+        });
+    });
+
+    return response()->json(['success' => true, 'data' => $programs]);
+}
+    // ═══════════════════════════════════════════════════════════
+//  GET AVAILABLE BATCHES FOR INVENTORY ITEM
+// ═══════════════════════════════════════════════════════════
+public function getAvailableBatches($inventoryId)
+{
+    try {
+        Log::info('Fetching available batches', ['inventory_id' => $inventoryId]);
+
+        // Get all non-expired batches with available balance
+        $batches = InventoryBatch::where('inventory_id', $inventoryId)
+            ->where('current_balance', '>', 0)
+            ->where('is_expired', false)
+            ->with(['location:id,name'])
+            ->orderBy('expiry_date', 'asc') // FEFO: First Expire First Out
+            ->orderBy('date_received', 'asc')
+            ->get()
+            ->map(function ($batch) {
+                return [
+                    'id' => $batch->id,
+                    'batch_number' => $batch->batch_number,
+                    'current_balance' => (float) $batch->current_balance,
+                    'unit_cost' => (float) $batch->unit_cost,
+                    'expiry_date' => $batch->expiry_date,
+                    'date_received' => $batch->date_received,
+                    'is_expired' => $batch->is_expired,
+                    'source' => $batch->source,
+                    'inventory_location_id' => $batch->inventory_location_id,
+                    'inventory_id' => $batch->inventory_id,
+                    'location' => [
+                        'id' => $batch->location?->id,
+                        'name' => $batch->location?->name ?? 'Unknown'
+                    ],
+                    'days_until_expiry' => $batch->expiry_date 
+                        ? Carbon::parse($batch->expiry_date)->diffInDays(now(), false)
+                        : null,
+                ];
+            });
+
+        Log::info('Available batches fetched', [
+            'inventory_id' => $inventoryId,
+            'batch_count' => $batches->count(),
+            'total_available' => $batches->sum('current_balance')
+        ]);
 
         return response()->json([
-            'message' => 'Beneficiary subsidy history retrieved successfully.',
-            'history' => $programs
+            'success' => true,
+            'batches' => $batches,
+            'summary' => [
+                'total_batches' => $batches->count(),
+                'total_available' => $batches->sum('current_balance'),
+                'expiring_soon' => $batches->filter(function ($batch) {
+                    return $batch['days_until_expiry'] !== null && $batch['days_until_expiry'] <= 30;
+                })->count()
+            ]
         ]);
+
+    } catch (\Exception $e) {
+        Log::error('Error fetching available batches', [
+            'inventory_id' => $inventoryId,
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to fetch available batches',
+            'error' => $e->getMessage()
+        ], 500);
     }
+}
+
+public function getAvailableInventories()
+{
+    try {
+        Log::info('Fetching available inventories for program creation');
+
+        // Get inventories that have available batches
+        $inventories = Inventory::select([
+            'id', 
+            'item_name', 
+            'item_code',
+            'unit_of_measure',
+            'item_type',
+            'category',
+            'is_trackable_stock',
+            'description'
+        ])
+        ->whereHas('batches', function($query) {
+            $query->where('current_balance', '>', 0)
+                  ->where('is_expired', false);
+        })
+        ->orderBy('item_name', 'asc')
+        ->get();
+
+        // Calculate reserved stock for each inventory
+        $inventoriesWithStock = $inventories->map(function($inventory) {
+            // Calculate reserved from active programs
+            $reserved = DB::table('program_beneficiary_items as items')
+                ->join('program_beneficiaries as b', 'items.program_beneficiary_id', '=', 'b.id')
+                ->join('subsidy_programs as p', 'b.subsidy_program_id', '=', 'p.id')
+                ->where('items.inventory_id', $inventory->id)
+                ->whereIn('p.approval_status', ['pending', 'approved'])
+                ->whereIn('p.status', ['pending', 'ongoing'])
+                ->where('items.status', '!=', 'distributed')
+                ->sum('items.quantity');
+
+            // Get total available from batches
+            $totalAvailable = InventoryBatch::where('inventory_id', $inventory->id)
+                ->where('current_balance', '>', 0)
+                ->where('is_expired', false)
+                ->sum('current_balance');
+
+            return [
+                'id' => $inventory->id,
+                'item_name' => $inventory->item_name,
+                'item_code' => $inventory->item_code,
+                'unit_of_measure' => $inventory->unit_of_measure,
+                'item_type' => $inventory->item_type,
+                'category' => $inventory->category,
+                'is_trackable_stock' => $inventory->is_trackable_stock,
+                'description' => $inventory->description,
+                'reserved' => (float) ($reserved ?? 0),
+                'total_available' => (float) $totalAvailable,
+                'available' => max(0, (float) $totalAvailable - (float) ($reserved ?? 0)),
+            ];
+        });
+
+        Log::info('Available inventories fetched', [
+            'count' => $inventoriesWithStock->count(),
+            'with_stock' => $inventoriesWithStock->filter(fn($i) => $i['available'] > 0)->count()
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => $inventoriesWithStock
+        ]);
+    } catch (\Exception $e) {
+        Log::error('Error fetching available inventories', [
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to fetch available inventories',
+            'error' => $e->getMessage()
+        ], 500);
+    }
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  📊 PROGRAM-WIDE DISTRIBUTION HISTORY WITH TIMELINE
+//  Add this to SubsidyProgramController.php
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Get complete distribution history for a program
+ * Including all movements, attempts, and timeline
+ */
+public function getDistributionHistory($programId)
+{
+    try {
+        $program = SubsidyProgram::with([
+            'creator:id,fname,lname,mname,extension_name',
+            'approver:id,fname,lname,mname,extension_name',
+            'beneficiaries.beneficiary.user:id,fname,lname,mname,extension_name',
+            'beneficiaries.items.inventory:id,item_name,unit_of_measure',
+            'beneficiaries.items.distributor:id,fname,lname,mname,extension_name',
+            'beneficiaries.items.itemBatches.inventoryBatch.location:id,name',
+            'beneficiaries.items.itemBatches.inventoryStocks' => function($q) {
+                $q->orderBy('occurred_at', 'asc');
+            },
+            'beneficiaries.items.itemBatches.inventoryStocks.transactor:id,fname,lname,mname,extension_name'
+        ])->findOrFail($programId);
+
+        // Calculate overall statistics
+        $totalBeneficiaries = $program->beneficiaries->count();
+        $totalItems = $program->beneficiaries->sum(fn($b) => $b->items->count());
+        $distributedItems = $program->beneficiaries->sum(
+            fn($b) => $b->items->where('status', 'distributed')->count()
+        );
+        $pendingItems = $program->beneficiaries->sum(
+            fn($b) => $b->items->where('status', 'pending')->count()
+        );
+        $unclaimedItems = $program->beneficiaries->sum(
+            fn($b) => $b->items->where('status', 'unclaimed')->count()
+        );
+        $cancelledItems = $program->beneficiaries->sum(
+            fn($b) => $b->items->where('status', 'cancelled')->count()
+        );
+
+        // Build detailed beneficiary history
+        $beneficiariesHistory = $program->beneficiaries->map(function ($pb) {
+            $user = $pb->beneficiary?->user;
+            
+            $items = $pb->items->map(function ($item) {
+                // Build complete timeline from inventory stocks
+                $timeline = $item->itemBatches->flatMap(function ($ib) {
+                    return $ib->inventoryStocks->map(function ($stock) {
+                        return [
+                            'id' => $stock->id,
+                            'movement_status' => $stock->movement_status,
+                            'current_location' => $stock->current_location,
+                            'remarks' => $stock->remarks,
+                            'occurred_at' => $stock->occurred_at->toDateTimeString(),
+                            'transacted_by' => $stock->transactor?->full_name ?? 'System',
+                            'photo_url' => $stock->photo_url ? asset('distribution/' . $stock->photo_url) : null,
+                            'movement_type' => $stock->movement_type,
+                            'transaction_type' => $stock->transaction_type,
+                        ];
+                    });
+                })->sortBy('occurred_at')->values();
+
+                // Calculate attempt statistics
+                $attemptCount = $timeline->where('movement_status', 'out_for_delivery')->count();
+                $unclaimedCount = $timeline->where('movement_status', 'returned')->count();
+
+                return [
+                    'id' => $item->id,
+                    'item_name' => $item->item_name,
+                    'quantity' => $item->quantity,
+                    'unit' => $item->unit,
+                    'status' => $item->status,
+                    'total_value' => $item->total_value,
+                    'attempt_count' => $item->attempt_count,
+                    'distributed_at' => $item->distributed_at?->toDateTimeString(),
+                    'distributed_by' => $item->distributor?->full_name,
+                    'last_attempt_at' => $item->last_attempt_at?->toDateTimeString(),
+                    
+                    // Distribution proof
+                    'photo_proof' => $item->photo_proof,
+                    'photo_proof_url' => $item->photo_proof 
+                        ? asset('distribution/' . $item->photo_proof) 
+                        : null,
+                    'signature' => $item->signature,
+                    'signature_url' => $item->signature 
+                        ? asset('distribution/' . $item->signature) 
+                        : null,
+                    
+                    // Batch information
+                    'batches' => $item->itemBatches->map(fn($b) => [
+                        'batch_number' => $b->inventoryBatch->batch_number,
+                        'location' => $b->inventoryBatch->location->name ?? 'Unknown',
+                        'quantity' => $b->quantity,
+                    ]),
+                    
+                    // Complete movement timeline
+                    'timeline' => $timeline,
+                    
+                    // Statistics
+                    'stats' => [
+                        'total_attempts' => $attemptCount,
+                        'unclaimed_attempts' => $unclaimedCount,
+                        'has_successful_delivery' => $item->status === 'distributed',
+                        'timeline_events' => $timeline->count(),
+                    ]
+                ];
+            });
+
+            return [
+                'id' => $pb->id,
+                'beneficiary_id' => $pb->beneficiary_id,
+                'full_name' => $user?->full_name ?? 'Unknown',
+                'rsbsa_number' => $pb->beneficiary?->rsbsa_number ?? 'N/A',
+                'barangay' => $pb->beneficiary?->barangay,
+                'municipality' => $pb->beneficiary?->municipality,
+                'contact_number' => $pb->beneficiary?->contact_number,
+                
+                'items' => $items,
+                
+                // Beneficiary statistics
+                'stats' => [
+                    'total_items' => $items->count(),
+                    'distributed_items' => $items->where('status', 'distributed')->count(),
+                    'pending_items' => $items->where('status', 'pending')->count(),
+                    'unclaimed_items' => $items->where('status', 'unclaimed')->count(),
+                    'cancelled_items' => $items->where('status', 'cancelled')->count(),
+                    'total_value' => $items->sum('total_value'),
+                    'progress_percentage' => $items->count() > 0 
+                        ? round(($items->where('status', 'distributed')->count() / $items->count()) * 100, 2)
+                        : 0,
+                ]
+            ];
+        });
+
+        // Build program-wide timeline (all events chronologically)
+        $programTimeline = $program->beneficiaries->flatMap(function ($pb) {
+            return $pb->items->flatMap(function ($item) use ($pb) {
+                return $item->itemBatches->flatMap(function ($ib) use ($item, $pb) {
+                    return $ib->inventoryStocks->map(function ($stock) use ($item, $pb) {
+                        $user = $pb->beneficiary?->user;
+                        return [
+                            'occurred_at' => $stock->occurred_at,
+                            'beneficiary_name' => $user?->full_name ?? 'Unknown',
+                            'item_name' => $item->item_name,
+                            'movement_status' => $stock->movement_status,
+                            'current_location' => $stock->current_location,
+                            'remarks' => $stock->remarks,
+                            'transacted_by' => $stock->transactor?->full_name ?? 'System',
+                            'photo_url' => $stock->photo_url ? asset('distribution/' . $stock->photo_url) : null,
+                        ];
+                    });
+                });
+            });
+        })->sortByDesc('occurred_at')->values();
+
+        Log::info('Distribution history fetched', [
+            'program_id' => $programId,
+            'beneficiaries' => $totalBeneficiaries,
+            'total_items' => $totalItems,
+            'timeline_events' => $programTimeline->count()
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'program' => [
+                    'id' => $program->id,
+                    'title' => $program->title,
+                    'description' => $program->description,
+                    'status' => $program->status,
+                    'approval_status' => $program->approval_status,
+                    'start_date' => $program->start_date?->toDateString(),
+                    'end_date' => $program->end_date?->toDateString(),
+                    'barangay' => $program->barangay,
+                    'created_by' => $program->creator?->full_name,
+                    'approved_by' => $program->approver?->full_name,
+                    'approved_at' => $program->approved_at?->toDateTimeString(),
+                    'created_at' => $program->created_at?->toDateTimeString(),
+                ],
+                
+                'statistics' => [
+                    'total_beneficiaries' => $totalBeneficiaries,
+                    'total_items' => $totalItems,
+                    'distributed_items' => $distributedItems,
+                    'pending_items' => $pendingItems,
+                    'unclaimed_items' => $unclaimedItems,
+                    'cancelled_items' => $cancelledItems,
+                    'progress_percentage' => $totalItems > 0 
+                        ? round(($distributedItems / $totalItems) * 100, 2) 
+                        : 0,
+                    'total_timeline_events' => $programTimeline->count(),
+                ],
+                
+                'beneficiaries' => $beneficiariesHistory,
+                
+                'program_timeline' => $programTimeline,
+            ]
+        ]);
+
+    } catch (\Exception $e) {
+        Log::error('Error fetching distribution history', [
+            'program_id' => $programId,
+            'error' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to fetch distribution history',
+            'error' => $e->getMessage()
+        ], 500);
+    }
+}
+
+/**
+ * Get distribution statistics summary across all programs
+ */
+public function getDistributionStatistics()
+{
+    try {
+        $programs = SubsidyProgram::with(['beneficiaries.items'])
+            ->where('approval_status', 'approved')
+            ->get();
+
+        $totalPrograms = $programs->count();
+        $activePrograms = $programs->where('status', 'ongoing')->count();
+        $completedPrograms = $programs->where('status', 'completed')->count();
+
+        $totalBeneficiaries = $programs->sum(fn($p) => $p->beneficiaries->count());
+        $totalItems = $programs->sum(function($p) {
+            return $p->beneficiaries->sum(fn($b) => $b->items->count());
+        });
+        $distributedItems = $programs->sum(function($p) {
+            return $p->beneficiaries->sum(
+                fn($b) => $b->items->where('status', 'distributed')->count()
+            );
+        });
+
+        // Recent activity (last 7 days)
+        $recentDistributions = ProgramBeneficiaryItem::where('status', 'distributed')
+            ->where('distributed_at', '>=', now()->subDays(7))
+            ->count();
+
+        // Get monthly distribution trend (last 6 months)
+        $monthlyTrend = ProgramBeneficiaryItem::where('status', 'distributed')
+            ->where('distributed_at', '>=', now()->subMonths(6))
+            ->selectRaw('DATE_FORMAT(distributed_at, "%Y-%m") as month, COUNT(*) as count')
+            ->groupBy('month')
+            ->orderBy('month', 'asc')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'statistics' => [
+                'programs' => [
+                    'total' => $totalPrograms,
+                    'active' => $activePrograms,
+                    'completed' => $completedPrograms,
+                ],
+                'distribution' => [
+                    'total_beneficiaries' => $totalBeneficiaries,
+                    'total_items' => $totalItems,
+                    'distributed_items' => $distributedItems,
+                    'pending_items' => $totalItems - $distributedItems,
+                    'progress_percentage' => $totalItems > 0 
+                        ? round(($distributedItems / $totalItems) * 100, 2) 
+                        : 0,
+                ],
+                'recent_activity' => [
+                    'distributions_last_7_days' => $recentDistributions,
+                ],
+                'trends' => [
+                    'monthly_distributions' => $monthlyTrend,
+                ]
+            ]
+        ]);
+
+    } catch (\Exception $e) {
+        Log::error('Error fetching distribution statistics', [
+            'error' => $e->getMessage()
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to fetch statistics',
+            'error' => $e->getMessage()
+        ], 500);
+    }
+}
+
 }

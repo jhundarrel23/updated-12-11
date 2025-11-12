@@ -6,6 +6,7 @@ import {
   Grid
 } from '@mui/material';
 import AddTwoToneIcon from '@mui/icons-material/AddTwoTone';
+import CreateProgramWizard from './CreateProgramWizard';
 
 function PageHeader({ onProgramAdded }) {
   const user = {
@@ -13,10 +14,10 @@ function PageHeader({ onProgramAdded }) {
     avatar: '/static/images/avatars/1.jpg'
   };
 
+  const [openCreate, setOpenCreate] = useState(false);
+
   const handleCreateClick = () => {
-    console.log('Create New Program button clicked');
-    // TODO: This will open CreateProgramModal when implemented
-    // For now, just a placeholder function
+    setOpenCreate(true);
   };
 
   return (
@@ -39,6 +40,14 @@ function PageHeader({ onProgramAdded }) {
           Create New Program
         </Button>
       </Grid>
+      <CreateProgramWizard
+        open={openCreate}
+        onClose={() => setOpenCreate(false)}
+        onCreated={(p) => {
+          onProgramAdded?.(p);
+          setOpenCreate(false);
+        }}
+      />
     </Grid>
   );
 }

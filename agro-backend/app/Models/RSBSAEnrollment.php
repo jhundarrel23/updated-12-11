@@ -21,7 +21,7 @@ class RsbsaEnrollment extends Model
         'approved_at',
         'rejected_at',
         'reviewed_by',
-        'interview_completed_at', 
+        'interview_completed_at',
     ];
 
     protected $casts = [
@@ -37,9 +37,16 @@ class RsbsaEnrollment extends Model
     | Relationships
     |--------------------------------------------------------------------------
     */
+
+    // Direct relationships
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function reviewer()
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 
     public function beneficiaryDetail()
@@ -52,14 +59,15 @@ class RsbsaEnrollment extends Model
         return $this->belongsTo(FarmProfile::class);
     }
 
-    public function reviewer()
-    {
-        return $this->belongsTo(User::class, 'reviewed_by');
-    }
-
     public function coordinatorBeneficiaries()
     {
         return $this->hasMany(CoordinatorBeneficiary::class, 'enrollment_id');
+    }
+
+    // Alias for clarity — optional (avoid duplicate function name)
+    public function beneficiary()
+    {
+        return $this->belongsTo(BeneficiaryDetail::class, 'beneficiary_id');
     }
 
     /**
@@ -79,10 +87,10 @@ class RsbsaEnrollment extends Model
         return $this->hasManyThrough(
             ServiceEvent::class,
             ServiceBeneficiary::class,
-            'beneficiary_id',      // Foreign key on service_beneficiaries
-            'id',                  // Foreign key on service_events
-            'id',                  // Local key on rsbsa_enrollments
-            'service_event_id'     // Local key on service_beneficiaries
+            'beneficiary_id',   // Foreign key on service_beneficiaries
+            'id',               // Foreign key on service_events
+            'id',               // Local key on rsbsa_enrollments
+            'service_event_id'  // Local key on service_beneficiaries
         );
     }
 
@@ -91,6 +99,7 @@ class RsbsaEnrollment extends Model
     | Scopes
     |--------------------------------------------------------------------------
     */
+
     public function scopeForUser($query, $userId)
     {
         return $query->where('user_id', $userId);
@@ -101,17 +110,11 @@ class RsbsaEnrollment extends Model
         return $query->orderByDesc('id');
     }
 
-    /**
-     * Scope: Get enrollments that have received services
-     */
     public function scopeWithServices($query)
     {
         return $query->has('serviceBeneficiaries');
     }
 
-    /**
-     * Scope: Get enrollments by specific service catalog
-     */
     public function scopeByService($query, int $serviceCatalogId)
     {
         return $query->whereHas('serviceEvents', function ($q) use ($serviceCatalogId) {
@@ -119,9 +122,6 @@ class RsbsaEnrollment extends Model
         });
     }
 
-    /**
-     * Scope: Get enrollments with pending services
-     */
     public function scopeWithPendingServices($query)
     {
         return $query->whereHas('serviceBeneficiaries', function ($q) {

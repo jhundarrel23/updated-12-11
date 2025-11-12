@@ -17,178 +17,130 @@ class InventoryAttachment extends Model
         'file_type',
     ];
 
-    protected $appends = ['url'];
+    // Append these to JSON
+    protected $appends = ['url', 'file_size', 'file_size_formatted', 'exists'];
 
     public function stock()
     {
         return $this->belongsTo(InventoryStock::class, 'inventory_stock_id');
     }
 
-    /**
-     * Get the full URL for the file
-     * Uses Laravel's Storage facade which handles everything correctly
-     */
-    public function getUrlAttribute()
+    // === CORE PATH HELPER ===
+    private function cleanPath(): ?string
     {
-        if (!$this->file_path) {
-            return null;
+        if (!$this->file_path) return null;
+
+        $path = $this->file_path;
+        if (str_starts_with($path, 'storage/')) {
+            $path = substr($path, 8);
         }
 
-        // If file_path already contains a full URL, return as is
-        if (str_starts_with($this->file_path, 'http://') || str_starts_with($this->file_path, 'https://')) {
+        return $path;
+    }
+
+    // === URL ===
+    public function getUrlAttribute(): ?string
+    {
+        if (!$this->file_path) return null;
+
+        if (str_starts_with($this->file_path, 'http')) {
             return $this->file_path;
         }
 
-        // Clean the path - remove 'storage/' prefix if it exists (for backward compatibility)
-        $cleanPath = $this->file_path;
-        if (str_starts_with($cleanPath, 'storage/')) {
-            $cleanPath = substr($cleanPath, 8); // Remove 'storage/' (8 characters)
-        }
-
-        // Use Storage::disk('public')->url() which:
-        // 1. Gets APP_URL from config
-        // 2. Adds /storage/ prefix automatically
-        // 3. Returns: http://192.168.254.101:8000/storage/inventory/attachments/stock_X/file.jpg
-        return Storage::disk('public')->url($cleanPath);
+        return Storage::disk('public')->url($this->cleanPath());
     }
 
-    /**
-     * Get file size in bytes
-     */
-    public function getFileSizeAttribute()
+    // === FILE SIZE (cached in memory) ===
+    protected $cachedFileSize = null;
+
+    public function getFileSizeAttribute(): ?int
     {
-        if (!$this->file_path) {
-            return null;
+        if ($this->cachedFileSize !== null) {
+            return $this->cachedFileSize;
         }
+
+        $path = $this->cleanPath();
+        if (!$path) return null;
 
         try {
-            // Clean path for storage operations
-            $cleanPath = $this->file_path;
-            if (str_starts_with($cleanPath, 'storage/')) {
-                $cleanPath = substr($cleanPath, 8);
-            }
-            
-            if (Storage::disk('public')->exists($cleanPath)) {
-                return Storage::disk('public')->size($cleanPath);
-            }
+            $this->cachedFileSize = Storage::disk('public')->exists($path)
+                ? Storage::disk('public')->size($path)
+                : null;
         } catch (\Exception $e) {
-            \Log::warning('Failed to get file size: ' . $e->getMessage());
+            \Log::warning('File size check failed: ' . $e->getMessage());
+            $this->cachedFileSize = null;
         }
 
-        return null;
+        return $this->cachedFileSize;
     }
 
-    /**
-     * Check if file exists in storage
-     */
-    public function fileExists(): bool
-    {
-        if (!$this->file_path) {
-            return false;
-        }
-
-        try {
-            // Clean path for storage operations
-            $cleanPath = $this->file_path;
-            if (str_starts_with($cleanPath, 'storage/')) {
-                $cleanPath = substr($cleanPath, 8);
-            }
-            
-            return Storage::disk('public')->exists($cleanPath);
-        } catch (\Exception $e) {
-            return false;
-        }
-    }
-
-    /**
-     * Get human readable file size
-     */
-    public function getFormattedFileSizeAttribute()
+    // === FORMATTED SIZE ===
+    public function getFileSizeFormattedAttribute(): ?string
     {
         $bytes = $this->file_size;
-        
-        if (!$bytes) {
-            return null;
-        }
+        if (!$bytes) return null;
 
         $units = ['B', 'KB', 'MB', 'GB'];
         $i = 0;
-        
         while ($bytes >= 1024 && $i < count($units) - 1) {
             $bytes /= 1024;
             $i++;
         }
-        
+
         return round($bytes, 2) . ' ' . $units[$i];
     }
 
-    /**
-     * Check if file is an image
-     */
+    // === EXISTS ===
+    public function getExistsAttribute(): bool
+    {
+        $path = $this->cleanPath();
+        return $path && Storage::disk('public')->exists($path);
+    }
+
+    // === TYPE HELPERS ===
     public function isImage(): bool
     {
         return str_starts_with($this->file_type ?? '', 'image/');
     }
 
-    /**
-     * Check if file is a PDF
-     */
     public function isPdf(): bool
     {
         return $this->file_type === 'application/pdf';
     }
 
-    /**
-     * Check if file is a document (Word, Excel, etc.)
-     */
     public function isDocument(): bool
     {
-        $documentTypes = [
+        $types = [
             'application/msword',
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'application/vnd.ms-excel',
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'text/csv',
         ];
-
-        return in_array($this->file_type, $documentTypes);
+        return in_array($this->file_type, $types);
     }
 
-    /**
-     * Delete the physical file from storage
-     */
+    // === DELETE FILE ===
     public function deleteFile(): bool
     {
-        if (!$this->file_path) {
+        $path = $this->cleanPath();
+        if (!$path || !Storage::disk('public')->exists($path)) {
             return false;
         }
 
         try {
-            // Clean path for storage operations
-            $cleanPath = $this->file_path;
-            if (str_starts_with($cleanPath, 'storage/')) {
-                $cleanPath = substr($cleanPath, 8);
-            }
-            
-            if (Storage::disk('public')->exists($cleanPath)) {
-                return Storage::disk('public')->delete($cleanPath);
-            }
+            return Storage::disk('public')->delete($path);
         } catch (\Exception $e) {
-            \Log::error('Failed to delete file: ' . $e->getMessage());
+            \Log::error('Delete failed: ' . $e->getMessage());
+            return false;
         }
-
-        return false;
     }
 
-    /**
-     * Boot method - automatically delete file when model is deleted
-     */
+    // === BOOT ===
     protected static function boot()
     {
         parent::boot();
 
-        static::deleting(function ($attachment) {
-            $attachment->deleteFile();
-        });
+        static::deleting(fn($attachment) => $attachment->deleteFile());
     }
 }

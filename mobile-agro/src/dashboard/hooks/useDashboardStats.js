@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axiosInstance from '../../api/axiosInstance';
 
 const useDashboardStats = () => {
@@ -12,88 +12,141 @@ const useDashboardStats = () => {
   });
 
   const [refreshing, setRefreshing] = useState(false);
+  const [lastFetchTime, setLastFetchTime] = useState(null);
+  const [retryCount, setRetryCount] = useState(0);
 
-  const fetchStats = async () => {
+  // Fetch stats from coordinator endpoint
+  const fetchStats = useCallback(async () => {
     try {
       setStats(prev => ({ ...prev, loading: true, error: null }));
       
-      // Fetch coordinator analytics data
-      const analyticsResponse = await axiosInstance.get('/api/coordinator/analytics');
-      const analyticsData = analyticsResponse.data;
+      // Use coordinator-specific stats endpoint
+      const response = await axiosInstance.get('/api/mobile/coordinator/stats');
       
-      // Fetch subsidy programs for the coordinator
-      const programsResponse = await axiosInstance.get('/api/subsidy-programs/');
-      const programsData = programsResponse.data;
-      
-      // Calculate stats from real data
-      const activePrograms = programsData.data?.filter(program => 
-        program.status === 'ongoing' || program.status === 'pending'
-      ).length || 0;
-      
-      // Get pending distributions (items with status 'pending')
-      const pendingDistributions = programsData.data?.reduce((total, program) => {
-        return total + (program.beneficiaries?.reduce((beneficiaryTotal, beneficiary) => {
-          return beneficiaryTotal + (beneficiary.items?.filter(item => item.status === 'pending').length || 0);
-        }, 0) || 0);
-      }, 0) || 0;
-      
-      // Get completed today (items distributed today)
-      const today = new Date().toISOString().split('T')[0];
-      const completedToday = programsData.data?.reduce((total, program) => {
-        return total + (program.beneficiaries?.reduce((beneficiaryTotal, beneficiary) => {
-          return beneficiaryTotal + (beneficiary.items?.filter(item => {
-            if (item.distributed_at) {
-              const distributedDate = new Date(item.distributed_at).toISOString().split('T')[0];
-              return distributedDate === today;
-            }
-            return false;
-          }).length || 0);
-        }, 0) || 0);
-      }, 0) || 0;
-      
-      // Calculate total value of distributed items
-      const totalValue = programsData.data?.reduce((total, program) => {
-        return total + (program.beneficiaries?.reduce((beneficiaryTotal, beneficiary) => {
-          return beneficiaryTotal + (beneficiary.items?.reduce((itemTotal, item) => {
-            return itemTotal + (item.status === 'distributed' ? (item.total_value || 0) : 0);
-          }, 0) || 0);
-        }, 0) || 0);
-      }, 0) || 0;
+      if (!response.data || !response.data.success) {
+        throw new Error(response.data?.message || 'Failed to fetch statistics');
+      }
+
+      const statsData = response.data.stats;
       
       setStats({
-        activePrograms,
-        pendingDistributions,
-        completedToday,
-        totalValue,
+        activePrograms: statsData.active_programs || 0,
+        pendingDistributions: statsData.pending_distributions || 0,
+        completedToday: statsData.completed_today || 0,
+        totalValue: parseFloat(statsData.total_value || 0),
         loading: false,
         error: null,
       });
       
+      setLastFetchTime(new Date());
+      setRetryCount(0); // Reset retry count on success
+      
     } catch (error) {
       console.error('Error fetching dashboard stats:', error);
+      
+      let errorMessage = 'Failed to fetch statistics';
+      
+      if (error.response) {
+        // Server error
+        const status = error.response.status;
+        const data = error.response.data;
+        
+        if (status === 403) {
+          errorMessage = 'Access denied. Coordinator privileges required.';
+        } else if (status === 401) {
+          errorMessage = 'Session expired. Please login again.';
+        } else if (status === 500) {
+          errorMessage = 'Server error. Please try again later.';
+        } else {
+          errorMessage = data?.message || data?.error || `Error: ${status}`;
+        }
+      } else if (error.request) {
+        // Network error
+        errorMessage = 'Network error. Check your internet connection.';
+      } else {
+        // Other error
+        errorMessage = error.message || 'An unexpected error occurred';
+      }
+      
       setStats(prev => ({
         ...prev,
         loading: false,
-        error: error.response?.data?.message || error.message || 'Failed to fetch dashboard statistics',
+        error: errorMessage,
       }));
     }
-  };
+  }, []);
 
-  const refreshStats = async () => {
+  // Refresh stats (with loading indicator)
+  const refreshStats = useCallback(async () => {
     setRefreshing(true);
-    await fetchStats();
-    setRefreshing(false);
-  };
+    try {
+      await fetchStats();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchStats]);
 
+  // Retry with exponential backoff
+  const retryFetch = useCallback(async () => {
+    const delay = Math.min(1000 * Math.pow(2, retryCount), 10000);
+    
+    console.log(`Retrying stats fetch in ${delay}ms (attempt ${retryCount + 1})`);
+    
+    setTimeout(() => {
+      setRetryCount(prev => prev + 1);
+      fetchStats();
+    }, delay);
+  }, [retryCount, fetchStats]);
+
+  // Clear error
+  const clearError = useCallback(() => {
+    setStats(prev => ({ ...prev, error: null }));
+  }, []);
+
+  // Check if data is stale (older than 5 minutes)
+  const isStale = useCallback(() => {
+    if (!lastFetchTime) return true;
+    const fiveMinutes = 5 * 60 * 1000;
+    return Date.now() - lastFetchTime.getTime() > fiveMinutes;
+  }, [lastFetchTime]);
+
+  // Initial load
   useEffect(() => {
     fetchStats();
-  }, []);
+  }, [fetchStats]);
+
+  // Auto-retry on error (max 3 attempts)
+  useEffect(() => {
+    if (stats.error && retryCount < 3) {
+      retryFetch();
+    }
+  }, [stats.error, retryCount, retryFetch]);
+
+  // Auto-refresh when app becomes active (if data is stale)
+  useEffect(() => {
+    const handleAppStateChange = () => {
+      if (isStale()) {
+        fetchStats();
+      }
+    };
+
+    // You can integrate with AppState listener here if needed
+    // AppState.addEventListener('change', handleAppStateChange);
+    
+    // return () => {
+    //   AppState.removeEventListener('change', handleAppStateChange);
+    // };
+  }, [isStale, fetchStats]);
 
   return {
     stats,
     refreshing,
     refreshStats,
     refetch: fetchStats,
+    clearError,
+    lastFetchTime,
+    isStale: isStale(),
+    hasError: !!stats.error
   };
 };
 

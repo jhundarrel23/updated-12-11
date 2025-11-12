@@ -47,6 +47,16 @@ return [
             'report' => false,
         ],
 
+        // ✅ NEW: Distribution disk for mobile app photo/signature uploads
+        'distribution' => [
+            'driver' => 'local',
+            'root' => public_path('distribution'),
+            'url' => env('APP_URL').'/distribution',
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
