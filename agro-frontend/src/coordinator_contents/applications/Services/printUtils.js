@@ -20,9 +20,6 @@ export const printServiceEventReport = (eventData, options = {}) => {
     console.error('No event data provided for printing');
     return;
   }
-
-  console.log('🖨️ Print Data:', eventData);
-
   // Process all participants data (both registered and community)
   const processedData = processAllParticipantsData(eventData);
   
@@ -80,11 +77,6 @@ const parseServiceItems = (serviceItem) => {
 
 // UPDATED: Process both registered beneficiaries and community participants
 const processAllParticipantsData = (eventData) => {
-  console.log('🔄 Processing all participants:', {
-    beneficiaries: eventData.beneficiaries,
-    communityParticipants: eventData.service_aggregates
-  });
-  
   const beneficiaries = eventData.beneficiaries || [];
   const communityParticipants = eventData.service_aggregates || [];
   
@@ -128,15 +120,6 @@ const processAllParticipantsData = (eventData) => {
 
   const registered = allParticipants.filter(entry => entry.type === 'registered');
   const community = allParticipants.filter(entry => entry.type === 'community');
-
-  console.log('📊 Processed participants:', {
-    total: allParticipants.length,
-    provided: provided.length,
-    cancelled: cancelled.length,
-    registered: registered.length,
-    community: community.length
-  });
-
   return {
     all: allParticipants,
     provided,
@@ -194,9 +177,6 @@ const processCommunityParticipants = (communityParticipants, eventData, type) =>
     
     // ✅ NEW: Parse service_item array
     const serviceItemsArray = parseServiceItems(participant.service_item);
-    
-    console.log('🔍 Parsed service items for print:', participant.owner_name, serviceItemsArray);
-    
     if (serviceItemsArray.length > 0) {
       // Multiple service items - create separate entries for each
       serviceItemsArray.forEach((serviceItem, index) => {
@@ -450,9 +430,6 @@ const getParticipantContact = (person, type) => {
 // beneficiary → enrollment → beneficiary_detail → user
 const getBeneficiaryName = (beneficiary) => {
   if (!beneficiary) return 'N/A';
-  
-  console.log('🔍 Getting name from beneficiary:', beneficiary);
-  
   // Follow the relationship chain: enrollment → beneficiary_detail → user
   const enrollment = beneficiary.enrollment;
   const beneficiaryDetail = enrollment?.beneficiary_detail;
@@ -461,7 +438,6 @@ const getBeneficiaryName = (beneficiary) => {
   if (user) {
     const { fname, mname, lname } = user;
     const fullName = `${fname || ''} ${mname || ''} ${lname || ''}`.trim();
-    console.log('✅ Found name from user:', fullName);
     return fullName || 'N/A';
   }
   

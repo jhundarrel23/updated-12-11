@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 /* eslint-disable no-restricted-globals */
 /* eslint-disable react/jsx-no-duplicate-props */
 import { useMemo, useState, useCallback } from 'react';
@@ -23,11 +24,12 @@ import {
   DialogContent,
   DialogActions,
   InputAdornment,
-  AlertTitle
+  AlertTitle,
+  Tooltip
 } from '@mui/material';
 import { 
   Plus, Trash2, ChevronDown, ChevronUp, Copy, AlertCircle, PackageX, 
-  Info, CheckCircle
+  Info, CheckCircle, Lock, AlertTriangle
 } from 'lucide-react';
 
 function ItemsAllocationStep({
@@ -68,52 +70,112 @@ function ItemsAllocationStep({
   }, [inventoryOptions, selectedItemIds]);
 
   // ═══════════════════════════════════════════════════════════
-  // ✅ FIXED: BATCH USAGE CALCULATION
-  // Calculate total usage of a batch across all beneficiaries/items
-  // Properly excludes the current row being edited
+  // ✅ NEW: CALCULATE TOTAL ALLOCATED QUANTITY PER BATCH
   // ═══════════════════════════════════════════════════════════
-  const getBatchUsage = useCallback((batchId, excludeBeneficiary = null, excludeItem = null, excludeRow = null) => {
+  const getTotalAllocatedForBatch = useCallback((batchId) => {
     if (!batchId) return 0;
     
-    let totalUsed = 0;
+    let totalAllocated = 0;
+    
+    // Loop through all beneficiaries and all their item allocations
+    Object.values(batchAllocations).forEach(beneficiaryAllocations => {
+      Object.values(beneficiaryAllocations).forEach(itemRows => {
+        itemRows.forEach(row => {
+          if (row.batchId === batchId && row.quantity) {
+            totalAllocated += parseFloat(row.quantity) || 0;
+          }
+        });
+      });
+    });
+    
+    return totalAllocated;
+  }, [batchAllocations]);
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ UPDATED: GET REMAINING BATCH QUANTITY (after allocations)
+  // ═══════════════════════════════════════════════════════════
+  const getRemainingBatchQuantity = useCallback((batchId) => {
+    if (!batchId) return 0;
+    
     try {
-      Object.entries(batchAllocations).forEach(([beneficiaryId, items]) => {
-        Object.entries(items).forEach(([itemId, rows]) => {
-          rows.forEach((row, idx) => {
-            // ✅ FIX: Convert to strings for proper comparison
-            const isSameBeneficiary = String(beneficiaryId) === String(excludeBeneficiary);
-            const isSameItem = String(itemId) === String(excludeItem);
-            const isSameRow = idx === excludeRow;
+      const batch = Object.values(batchesByInventory)
+        .flat()
+        .find(b => b.id === batchId);
+      
+      if (!batch) {
+        console.warn(`[ItemsAllocation] Batch ${batchId} not found`);
+        return 0;
+      }
+      
+      // Start with backend's available quantity
+      const backendAvailable = parseFloat(batch.available_quantity) || 0;
+      
+      // Subtract current allocations in this wizard session
+      const currentlyAllocated = getTotalAllocatedForBatch(batchId);
+      
+      const remaining = backendAvailable - currentlyAllocated;
+      
+      return Math.max(0, remaining); // Never negative
+    } catch (err) {
+      console.error('[ItemsAllocation] Error getting batch availability:', err);
+      return 0;
+    }
+  }, [batchesByInventory, getTotalAllocatedForBatch]);
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ FIXED: GET AVAILABLE BATCH QUANTITY (excludes current row properly)
+  // ═══════════════════════════════════════════════════════════
+  const getAvailableBatchQuantity = useCallback((batchId, excludeBeneficiaryId = null, excludeItemId = null, excludeRowIndex = null) => {
+    if (!batchId) return 0;
+    
+    try {
+      const batch = Object.values(batchesByInventory)
+        .flat()
+        .find(b => b.id === batchId);
+      
+      if (!batch) return 0;
+      
+      // Start with backend's available quantity
+      const backendAvailable = parseFloat(batch.available_quantity) || 0;
+      
+      // Calculate total allocated (excluding the current row being edited)
+      let totalAllocated = 0;
+      const allocationDetails = [];
+      
+      Object.entries(batchAllocations).forEach(([beneficiaryId, beneficiaryAllocations]) => {
+        Object.entries(beneficiaryAllocations).forEach(([itemId, itemRows]) => {
+          itemRows.forEach((row, rowIndex) => {
+            // ✅ FIX: Skip the current row being edited using STRING comparison
+            const isCurrentRow = 
+              String(excludeBeneficiaryId) === String(beneficiaryId) && 
+              String(excludeItemId) === String(itemId) && 
+              excludeRowIndex === rowIndex;
             
-            // Skip the excluded row (the one being currently edited)
-            if (excludeBeneficiary !== null && 
-                excludeItem !== null && 
-                excludeRow !== null &&
-                isSameBeneficiary && 
-                isSameItem && 
-                isSameRow) {
-              return; // Don't count this row
-            }
+            const qty = parseFloat(row.quantity) || 0;
             
-            if (row.batchId === batchId && row.quantity) {
-              const qty = parseFloat(row.quantity);
-              if (!isNaN(qty) && qty > 0) {
-                totalUsed += qty;
-              }
+            if (!isCurrentRow && row.batchId === batchId && qty > 0) {
+              totalAllocated += qty;
+              allocationDetails.push(`Ben ${beneficiaryId} Row ${rowIndex}: ${qty}`);
+            } else if (isCurrentRow) {
+              allocationDetails.push(`Ben ${beneficiaryId} Row ${rowIndex}: ${qty} (EXCLUDED - current row)`);
+            } else if (row.batchId === batchId) {
+              allocationDetails.push(`Ben ${beneficiaryId} Row ${rowIndex}: ${qty} (SKIPPED - no quantity)`);
             }
           });
         });
       });
+      
+      const available = backendAvailable - totalAllocated;
+      
+      return Math.max(0, available);
     } catch (err) {
-      console.error('[ItemsAllocation] Error calculating batch usage:', err);
+      console.error('[ItemsAllocation] Error getting batch availability:', err);
+      return 0;
     }
-    
-    return totalUsed;
-  }, [batchAllocations]);
+  }, [batchesByInventory, batchAllocations]);
 
   // ═══════════════════════════════════════════════════════════
-  // ✅ GET SELECTED BATCHES FOR ITEM
-  // Get batches already selected for a beneficiary/item (prevent duplicates)
+  // ✅ GET SELECTED BATCHES FOR ITEM (prevent duplicates)
   // ═══════════════════════════════════════════════════════════
   const getSelectedBatchesForItem = useCallback((beneficiaryId, itemId, excludeRowIndex = null) => {
     try {
@@ -126,46 +188,6 @@ function ItemsAllocationStep({
       return [];
     }
   }, [batchAllocations]);
-
-  // ═══════════════════════════════════════════════════════════
-  // ✅ FIXED: CALCULATE AVAILABLE BATCH QUANTITY
-  // Returns available quantity considering usage across all allocations
-  // Now properly excludes current row when editing
-  // ═══════════════════════════════════════════════════════════
-  const getAvailableBatchQuantity = useCallback((batchId, beneficiaryId, itemId, rowIndex) => {
-    if (!batchId) return 0;
-    
-    try {
-      // Find batch in the inventory's batches
-      const batch = Object.values(batchesByInventory)
-        .flat()
-        .find(b => b.id === batchId);
-      
-      if (!batch) {
-        console.warn(`[ItemsAllocation] Batch ${batchId} not found`);
-        return 0;
-      }
-      
-      const totalBalance = parseFloat(batch.current_balance) || 0;
-      
-      // ✅ FIX: Pass all three parameters to properly exclude current row
-      const usedElsewhere = getBatchUsage(batchId, beneficiaryId, itemId, rowIndex);
-      
-      const available = Math.max(0, totalBalance - usedElsewhere);
-      
-      console.log(`[ItemsAllocation] Batch ${batchId} availability:`, {
-        totalBalance,
-        usedElsewhere,
-        available,
-        excludingRow: rowIndex
-      });
-      
-      return available;
-    } catch (err) {
-      console.error('[ItemsAllocation] Error calculating available quantity:', err);
-      return 0;
-    }
-  }, [batchesByInventory, getBatchUsage]);
 
   // ═══════════════════════════════════════════════════════════
   // ✅ VALIDATE BULK ALLOCATION
@@ -185,25 +207,17 @@ function ItemsAllocationStep({
     if (!bulkConfig.quantity || isNaN(quantity) || quantity <= 0) {
       errors.quantity = 'Please enter a valid quantity';
     } else if (bulkConfig.batchId) {
-      // Check if there's enough stock for all beneficiaries
-      const batch = Object.values(batchesByInventory)
-        .flat()
-        .find(b => b.id === bulkConfig.batchId);
+      const totalNeeded = quantity * selectedBeneficiaries.length;
+      const remaining = getRemainingBatchQuantity(bulkConfig.batchId);
       
-      if (batch) {
-        const totalNeeded = quantity * selectedBeneficiaries.length;
-        const currentUsage = getBatchUsage(bulkConfig.batchId);
-        const available = batch.current_balance - currentUsage;
-        
-        if (totalNeeded > available) {
-          errors.quantity = `Insufficient stock. Available: ${available}, Needed: ${totalNeeded}`;
-        }
+      if (totalNeeded > remaining) {
+        errors.quantity = `Insufficient stock. Remaining: ${remaining.toFixed(2)}, Needed: ${totalNeeded.toFixed(2)}`;
       }
     }
     
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [bulkConfig, selectedBeneficiaries.length, batchesByInventory, getBatchUsage]);
+  }, [bulkConfig, selectedBeneficiaries.length, getRemainingBatchQuantity]);
 
   // ═══════════════════════════════════════════════════════════
   // ✅ BULK ALLOCATION HANDLER
@@ -215,17 +229,14 @@ function ItemsAllocationStep({
       selectedBeneficiaries.forEach(beneficiary => {
         const existingRows = batchAllocations?.[beneficiary.id]?.[bulkConfig.itemId] || [];
         
-        // Add first row if none exists
         if (existingRows.length === 0) {
           addBatchRow(beneficiary.id, bulkConfig.itemId);
         }
 
-        // Update the first row
         updateBatchRow(beneficiary.id, bulkConfig.itemId, 0, 'batchId', bulkConfig.batchId);
         updateBatchRow(beneficiary.id, bulkConfig.itemId, 0, 'quantity', bulkConfig.quantity);
       });
 
-      // Reset and close
       setBulkDialogOpen(false);
       setBulkConfig({ itemId: '', batchId: '', quantity: '' });
       setValidationErrors({});
@@ -237,7 +248,6 @@ function ItemsAllocationStep({
 
   // ═══════════════════════════════════════════════════════════
   // ✅ COPY ALLOCATION HANDLER
-  // Copy allocation from one beneficiary to others
   // ═══════════════════════════════════════════════════════════
   const handleCopyAllocation = useCallback((fromBeneficiaryId, toAllBeneficiaries = false) => {
     const sourceAllocations = batchAllocations[fromBeneficiaryId];
@@ -254,13 +264,11 @@ function ItemsAllocationStep({
       targetBeneficiaries.forEach(beneficiary => {
         Object.entries(sourceAllocations).forEach(([itemId, rows]) => {
           rows.forEach((row, index) => {
-            // Add row if needed
             const existingRows = batchAllocations[beneficiary.id]?.[itemId] || [];
             if (index >= existingRows.length) {
               addBatchRow(beneficiary.id, itemId);
             }
 
-            // Copy values
             if (row.batchId) {
               updateBatchRow(beneficiary.id, itemId, index, 'batchId', row.batchId);
             }
@@ -281,8 +289,6 @@ function ItemsAllocationStep({
   const handleBatchChange = useCallback((beneficiaryId, itemId, rowIndex, batchId) => {
     try {
       updateBatchRow(beneficiaryId, itemId, rowIndex, 'batchId', batchId);
-      
-      // Clear quantity when changing batch to prevent over-allocation
       updateBatchRow(beneficiaryId, itemId, rowIndex, 'quantity', '');
     } catch (err) {
       console.error('[ItemsAllocation] Error updating batch:', err);
@@ -290,31 +296,106 @@ function ItemsAllocationStep({
   }, [updateBatchRow]);
 
   // ═══════════════════════════════════════════════════════════
-  // ✅ HANDLE QUANTITY CHANGE
+  // ✅ SMART UNIT DETECTION - Determine if unit should allow decimals
   // ═══════════════════════════════════════════════════════════
-  const handleQuantityChange = useCallback((beneficiaryId, itemId, rowIndex, value) => {
+  const shouldAllowDecimals = useCallback((unit) => {
+    if (!unit) return true; // Default to allowing decimals
+    
+    const unitLower = unit.toLowerCase().trim();
+    
+    // ✅ Units that should be WHOLE NUMBERS only (no decimals)
+    const wholeNumberUnits = [
+      'bag', 'bags', 'sack', 'sacks', 'pack', 'packs',
+      'box', 'boxes', 'piece', 'pieces', 'pcs', 'pc',
+      'unit', 'units', 'item', 'items',
+      'head', 'heads', 'can', 'cans',
+      'bottle', 'bottles', 'container', 'containers',
+      'roll', 'rolls', 'sheet', 'sheets'
+    ];
+    
+    // ✅ Units that ALLOW DECIMALS (weight, volume, length)
+    const decimalUnits = [
+      'kg', 'kilogram', 'kilograms', 'kilo', 'kilos',
+      'g', 'gram', 'grams',
+      'lbs', 'lb', 'pound', 'pounds',
+      'l', 'liter', 'liters', 'litre', 'litres',
+      'ml', 'milliliter', 'milliliters',
+      'gal', 'gallon', 'gallons',
+      'm', 'meter', 'meters', 'metre', 'metres',
+      'cm', 'centimeter', 'centimeters',
+      'ft', 'feet', 'foot',
+      'ha', 'hectare', 'hectares'
+    ];
+    
+    // Check if it's a whole number unit
+    const isWholeNumber = wholeNumberUnits.some(u => unitLower === u || unitLower.endsWith(u));
+    
+    // If explicitly a whole number unit, don't allow decimals
+    if (isWholeNumber) return false;
+    
+    // If explicitly a decimal unit, allow decimals
+    const isDecimalUnit = decimalUnits.some(u => unitLower === u || unitLower.includes(u));
+    if (isDecimalUnit) return true;
+    
+    // Default: allow decimals for unknown units
+    return true;
+  }, []);
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ HANDLE QUANTITY CHANGE - SMART FILTERING based on unit
+  // ═══════════════════════════════════════════════════════════
+  const handleQuantityChange = useCallback((beneficiaryId, itemId, rowIndex, value, unit) => {
     try {
-      // Allow empty string for user to clear input
+      // Allow empty string (user clearing the field)
       if (value === '') {
         updateBatchRow(beneficiaryId, itemId, rowIndex, 'quantity', '');
         return;
       }
 
-      const numValue = parseFloat(value);
-      if (!isNaN(numValue) && numValue >= 0) {
-        updateBatchRow(beneficiaryId, itemId, rowIndex, 'quantity', value);
+      const allowDecimals = shouldAllowDecimals(unit);
+      
+      // ✅ SMART VALIDATION based on unit type
+      let isValidInput;
+      
+      if (allowDecimals) {
+        // Allow decimals: "00.1", ".5", "5.", "5.5"
+        isValidInput = /^(\d*\.?\d*|\.\d+)$/.test(value);
+      } else {
+        // Only whole numbers: "1", "10", "100" (no decimals)
+        isValidInput = /^\d+$/.test(value);
       }
+      
+      if (!isValidInput) {
+        return; // Reject invalid input
+      }
+
+      const numValue = parseFloat(value);
+      
+      // Only validate if we have a complete number
+      if (!isNaN(numValue)) {
+        if (numValue < 0) {
+          return;
+        }
+        
+        // ✅ For whole number units, ensure no decimals
+        if (!allowDecimals && numValue % 1 !== 0) {
+          return;
+        }
+      }
+      
+      // Store the raw input value
+      updateBatchRow(beneficiaryId, itemId, rowIndex, 'quantity', value);
     } catch (err) {
       console.error('[ItemsAllocation] Error updating quantity:', err);
     }
-  }, [updateBatchRow]);
+  }, [updateBatchRow, shouldAllowDecimals]);
 
   // ═══════════════════════════════════════════════════════════
   // ✅ RENDER CONTENT
   // ═══════════════════════════════════════════════════════════
   return (
     <Box sx={{ maxWidth: 1200, mx: 'auto', p: 3 }}>
-      {/* ═══ ERROR ALERTS ═══ */}
+      {/* ─── ERROR ALERTS ─── */}
       {(error || inventoryError) && (
         <Alert severity="error" sx={{ mb: 3 }} icon={<AlertCircle size={20} />}>
           <AlertTitle>Error</AlertTitle>
@@ -322,7 +403,7 @@ function ItemsAllocationStep({
         </Alert>
       )}
 
-      {/* ═══ ITEM SELECTION ═══ */}
+      {/* ─── ITEM SELECTION ─── */}
       <Box sx={{ mb: 4 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
           <Box>
@@ -365,6 +446,8 @@ function ItemsAllocationStep({
               const isSelected = selectedItemIds.has(item.id);
               const hasStock = item.available > 0;
               const hasBatches = item.batch_count > 0;
+              const hasLocked = item.locked > 0;
+              const hasReserved = item.reserved > 0;
               
               return (
                 <Grid item xs={12} sm={6} md={4} key={item.id}>
@@ -403,7 +486,7 @@ function ItemsAllocationStep({
                         )}
                         <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 1 }}>
                           <Chip
-                            label={`${item.available} ${item.unit} available`}
+                            label={`${item.available.toFixed(2)} ${item.unit} available`}
                             size="small"
                             color={hasStock ? 'success' : 'default'}
                             variant={hasStock ? 'filled' : 'outlined'}
@@ -415,10 +498,31 @@ function ItemsAllocationStep({
                               variant="outlined"
                             />
                           )}
+                          {hasLocked && (
+                            <Tooltip title="Some quantity locked (pending MAO verification)">
+                              <Chip 
+                                label={`${item.locked.toFixed(2)} locked`} 
+                                size="small" 
+                                color="warning"
+                                icon={<Lock size={12} />}
+                                variant="outlined"
+                              />
+                            </Tooltip>
+                          )}
+                          {hasReserved && (
+                            <Tooltip title="Reserved for active programs">
+                              <Chip 
+                                label={`${item.reserved.toFixed(2)} reserved`} 
+                                size="small" 
+                                color="info"
+                                variant="outlined"
+                              />
+                            </Tooltip>
+                          )}
                         </Stack>
                         {!hasStock && (
                           <Typography variant="caption" color="error" display="block" sx={{ mt: 0.5 }}>
-                            Out of stock
+                            {hasLocked ? 'All stock locked or reserved' : 'Out of stock'}
                           </Typography>
                         )}
                       </Box>
@@ -431,7 +535,7 @@ function ItemsAllocationStep({
         )}
       </Box>
 
-      {/* ═══ NO SELECTIONS MESSAGE ═══ */}
+      {/* ─── NO SELECTIONS MESSAGE ─── */}
       {selectedItemIds.size === 0 && !inventoryLoading && (
         <Alert severity="info" icon={<Info size={20} />} sx={{ mb: 3 }}>
           <AlertTitle>Select Items to Continue</AlertTitle>
@@ -446,7 +550,7 @@ function ItemsAllocationStep({
         </Alert>
       )}
 
-      {/* ═══ BATCH ALLOCATION ═══ */}
+      {/* ─── BATCH ALLOCATION ─── */}
       {selectedItemIds.size > 0 && selectedBeneficiaries.length > 0 && (
         <Box>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
@@ -542,7 +646,13 @@ function ItemsAllocationStep({
                           const rows = batchAllocations?.[beneficiary.id]?.[item.id] || [];
                           const batches = batchesByInventory[item.id] || [];
                           const totalQty = getTotalQty(beneficiary.id, item.id);
-                          const hasAvailableBatches = batches.length > 0;
+                          
+                          // ✅ Check if there are ANY batches with remaining stock (excluding currently selected batch with 0)
+                          const hasAvailableBatches = batches.some(b => {
+                            const remaining = getRemainingBatchQuantity(b.id);
+                            const isCurrentlySelected = rows.some(r => r.batchId === b.id);
+                            return remaining > 0 || isCurrentlySelected;
+                          });
 
                           return (
                             <Box key={item.id}>
@@ -557,7 +667,7 @@ function ItemsAllocationStep({
                                 </Typography>
                                 {totalQty > 0 && (
                                   <Chip 
-                                    label={`Total: ${totalQty} ${item.unit}`} 
+                                    label={`Total: ${totalQty.toFixed(shouldAllowDecimals(item.unit) ? 2 : 0)} ${item.unit}`} 
                                     size="small" 
                                     color="success"
                                     variant="outlined"
@@ -565,9 +675,9 @@ function ItemsAllocationStep({
                                 )}
                               </Stack>
 
-                              {!hasAvailableBatches && (
+                              {!hasAvailableBatches && rows.every(r => !r.batchId || !r.quantity) && (
                                 <Alert severity="warning" icon={<PackageX size={18} />} sx={{ mb: 1.5 }}>
-                                  No available batches for this item
+                                  No available batches for this item. All stock has been allocated or is locked/reserved.
                                 </Alert>
                               )}
 
@@ -578,17 +688,35 @@ function ItemsAllocationStep({
                                     item.id, 
                                     rowIndex
                                   );
-                                  const availableQty = row.batchId
+                                  
+                                  // ✅ CRITICAL FIX: Get available WITHOUT current row, then ADD current row back
+                                  const availableWithoutCurrentRow = row.batchId
                                     ? getAvailableBatchQuantity(row.batchId, beneficiary.id, item.id, rowIndex)
                                     : 0;
-                                  const currentQty = parseFloat(row.quantity) || 0;
-                                  const isOverAllocated = row.batchId && currentQty > availableQty;
-                                  const availableBatches = batches.filter(
-                                    b => {
-                                      const batchAvailable = getAvailableBatchQuantity(b.id, beneficiary.id, item.id, rowIndex);
-                                      return batchAvailable > 0 || b.id === row.batchId;
-                                    }
-                                  );
+                                  
+                                  // ✅ Parse current quantity safely - handle empty, decimals, leading zeros
+                                  const currentQty = row.quantity === '' || row.quantity === null || row.quantity === undefined
+                                    ? 0 
+                                    : parseFloat(row.quantity) || 0;
+                                  
+                                  // ✅ The REAL available for this row = available without this row
+                                  const maxAllowedForThisRow = availableWithoutCurrentRow;
+                                  
+                                  // ✅ Check if the NEW quantity exceeds what's available
+                                  // Use small epsilon for floating point comparison
+                                  const EPSILON = 0.0001;
+                                  const isOverAllocated = row.batchId && (currentQty - maxAllowedForThisRow) > EPSILON;
+                                  
+                                  // ✅ Filter batches - show if has remaining stock OR currently selected (even if 0)
+                                  const availableBatches = batches.filter(b => {
+                                    const remaining = getRemainingBatchQuantity(b.id);
+                                    const isCurrentlySelected = b.id === row.batchId;
+                                    return remaining > 0 || isCurrentlySelected;
+                                  });
+
+                                  const selectedBatch = row.batchId 
+                                    ? batches.find(b => b.id === row.batchId)
+                                    : null;
 
                                   return (
                                     <Box key={rowIndex}>
@@ -615,21 +743,29 @@ function ItemsAllocationStep({
                                           ) : (
                                             availableBatches.map(batch => {
                                               const isAlreadySelected = selectedBatches.includes(batch.id);
-                                              const batchAvailable = getAvailableBatchQuantity(
-                                                batch.id, 
-                                                beneficiary.id, 
-                                                item.id, 
-                                                rowIndex
-                                              );
+                                              const batchRemaining = getRemainingBatchQuantity(batch.id);
                                               
                                               return (
                                                 <MenuItem 
                                                   key={batch.id} 
-                                                  value={batch.id} 
+                                                  value={batch.id}
                                                   disabled={isAlreadySelected}
                                                 >
-                                                  {batch.batch_number} ({batchAvailable.toFixed(2)} available)
-                                                  {isAlreadySelected && ' - Already selected'}
+                                                  <Stack direction="row" spacing={1} alignItems="center" sx={{ width: '100%' }}>
+                                                    <Typography sx={{ flex: 1 }}>
+                                                      {batch.batch_number} ({batchRemaining.toFixed(2)} remaining)
+                                                    </Typography>
+                                                    {batch.is_locked && (
+                                                      <Tooltip title={`${batch.locked_quantity.toFixed(2)} locked (pending verification)`}>
+                                                        <Lock size={14} style={{ color: '#ff9800' }} />
+                                                      </Tooltip>
+                                                    )}
+                                                    {isAlreadySelected && (
+                                                      <Typography variant="caption" color="text.secondary">
+                                                        - Selected
+                                                      </Typography>
+                                                    )}
+                                                  </Stack>
                                                 </MenuItem>
                                               );
                                             })
@@ -645,7 +781,8 @@ function ItemsAllocationStep({
                                             beneficiary.id, 
                                             item.id, 
                                             rowIndex, 
-                                            e.target.value
+                                            e.target.value,
+                                            item.unit // ✅ Pass unit for smart filtering
                                           )}
                                           placeholder="Qty"
                                           error={isOverAllocated}
@@ -653,8 +790,9 @@ function ItemsAllocationStep({
                                           sx={{ width: 140 }}
                                           inputProps={{ 
                                             min: 0, 
-                                            max: availableQty,
-                                            step: 0.01
+                                            max: maxAllowedForThisRow,
+                                            step: shouldAllowDecimals(item.unit) ? 0.01 : 1, // ✅ Smart step
+                                            pattern: shouldAllowDecimals(item.unit) ? undefined : '[0-9]*' // ✅ Mobile numeric keyboard
                                           }}
                                           InputProps={{ 
                                             endAdornment: (
@@ -663,6 +801,7 @@ function ItemsAllocationStep({
                                               </InputAdornment>
                                             ) 
                                           }}
+                                          helperText={undefined}
                                         />
 
                                         {/* Remove Button */}
@@ -680,19 +819,40 @@ function ItemsAllocationStep({
                                       {/* Over-allocation Warning */}
                                       {isOverAllocated && (
                                         <Alert severity="error" sx={{ mt: 1 }} icon={<AlertCircle size={18} />}>
-                                          Exceeds available quantity. Available: {availableQty.toFixed(2)} {item.unit}
+                                          <AlertTitle>Exceeds Available Quantity</AlertTitle>
+                                          You entered <strong>{currentQty.toFixed(2)} {item.unit}</strong>, but only <strong>{maxAllowedForThisRow.toFixed(2)} {item.unit}</strong> is available in this batch (after other allocations).
+                                        </Alert>
+                                      )}
+
+                                      {/* ✅ Locked Batch INFO (not a blocker) */}
+                                      {selectedBatch?.is_locked && currentQty > 0 && !isOverAllocated && (
+                                        <Alert severity="info" sx={{ mt: 1 }} icon={<Info size={18} />}>
+                                          <AlertTitle>Batch Info</AlertTitle>
+                                          This batch has <strong>{selectedBatch.locked_quantity.toFixed(2)} {item.unit}</strong> locked 
+                                          (pending MAO verification). However, <strong>{selectedBatch.available_quantity.toFixed(2)} {item.unit}</strong> is 
+                                          available for allocation.
                                         </Alert>
                                       )}
 
                                       {/* Batch Info */}
                                       {row.batchId && !isOverAllocated && currentQty > 0 && (
-                                        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
-                                          {availableQty > 0 ? (
-                                            `${availableQty.toFixed(2)} ${item.unit} remaining after this allocation`
-                                          ) : (
-                                            'Batch fully allocated'
+                                        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
+                                          <Typography variant="caption" color="text.secondary">
+                                            {maxAllowedForThisRow > currentQty ? (
+                                              `${(maxAllowedForThisRow - currentQty).toFixed(2)} ${item.unit} will remain in batch after this allocation`
+                                            ) : (
+                                              'This allocation will fully use the remaining batch quantity'
+                                            )}
+                                          </Typography>
+                                          {selectedBatch?.reserved_quantity > 0 && (
+                                            <Chip 
+                                              label={`${selectedBatch.reserved_quantity.toFixed(2)} reserved`}
+                                              size="small"
+                                              variant="outlined"
+                                              color="info"
+                                            />
                                           )}
-                                        </Typography>
+                                        </Stack>
                                       )}
                                     </Box>
                                   );
@@ -724,7 +884,7 @@ function ItemsAllocationStep({
         </Box>
       )}
 
-      {/* ═══ BULK ALLOCATION DIALOG ═══ */}
+      {/* ─── BULK ALLOCATION DIALOG ─── */}
       <Dialog 
         open={bulkDialogOpen} 
         onClose={() => {
@@ -770,7 +930,7 @@ function ItemsAllocationStep({
             >
               {selectedItems.map(item => (
                 <MenuItem key={item.id} value={item.id}>
-                  {item.item_name} ({item.available} {item.unit} available)
+                  {item.item_name} ({item.available.toFixed(2)} {item.unit} available)
                 </MenuItem>
               ))}
             </TextField>
@@ -790,12 +950,35 @@ function ItemsAllocationStep({
                 helperText={validationErrors.batchId}
               >
                 {(batchesByInventory[bulkConfig.itemId] || [])
-                  .filter(batch => batch.current_balance > 0)
-                  .map(batch => (
-                    <MenuItem key={batch.id} value={batch.id}>
-                      {batch.batch_number} ({batch.current_balance} available)
-                    </MenuItem>
-                  ))}
+                  .filter(batch => {
+                    const remaining = getRemainingBatchQuantity(batch.id);
+                    return remaining > 0;
+                  })
+                  .map(batch => {
+                    const remaining = getRemainingBatchQuantity(batch.id);
+                    return (
+                      <MenuItem key={batch.id} value={batch.id}>
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ width: '100%' }}>
+                          <Typography sx={{ flex: 1 }}>
+                            {batch.batch_number} ({remaining.toFixed(2)} remaining)
+                          </Typography>
+                          {batch.is_locked && (
+                            <Tooltip title={`${batch.locked_quantity.toFixed(2)} locked (pending verification)`}>
+                              <Lock size={14} style={{ color: '#ff9800' }} />
+                            </Tooltip>
+                          )}
+                          {batch.reserved_quantity > 0 && (
+                            <Chip 
+                              label={`${batch.reserved_quantity.toFixed(2)} reserved`}
+                              size="small"
+                              variant="outlined"
+                              color="info"
+                            />
+                          )}
+                        </Stack>
+                      </MenuItem>
+                    );
+                  })}
               </TextField>
             )}
 
@@ -809,9 +992,17 @@ function ItemsAllocationStep({
                 setBulkConfig(prev => ({ ...prev, quantity: e.target.value }));
                 setValidationErrors(prev => ({ ...prev, quantity: null }));
               }}
-              inputProps={{ min: 0, step: 0.01 }}
+              inputProps={{ 
+                min: 0, 
+                step: bulkConfig.itemId 
+                  ? shouldAllowDecimals(selectedItems.find(i => i.id === bulkConfig.itemId)?.unit) ? 0.01 : 1
+                  : 0.01
+              }}
               error={!!validationErrors.quantity}
-              helperText={validationErrors.quantity || `This will allocate the same quantity to all ${selectedBeneficiaries.length} beneficiaries`}
+              helperText={
+                validationErrors.quantity || 
+                `This will allocate the same quantity to all ${selectedBeneficiaries.length} beneficiaries`
+              }
             />
 
             {/* Summary Info */}
@@ -819,11 +1010,40 @@ function ItemsAllocationStep({
               <Alert severity="info" icon={<Info size={18} />}>
                 <AlertTitle>Allocation Summary</AlertTitle>
                 <Typography variant="body2">
-                  • Quantity per beneficiary: <strong>{bulkConfig.quantity}</strong>
+                  • Quantity per beneficiary: <strong>{parseFloat(bulkConfig.quantity).toFixed(2)}</strong>
                   <br />
                   • Total beneficiaries: <strong>{selectedBeneficiaries.length}</strong>
                   <br />
                   • Total quantity needed: <strong>{(parseFloat(bulkConfig.quantity) * selectedBeneficiaries.length).toFixed(2)}</strong>
+                  <br />
+                  {(() => {
+                    const batch = Object.values(batchesByInventory)
+                      .flat()
+                      .find(b => b.id === bulkConfig.batchId);
+                    if (batch) {
+                      const totalNeeded = parseFloat(bulkConfig.quantity) * selectedBeneficiaries.length;
+                      const remaining = getRemainingBatchQuantity(batch.id);
+                      const afterAllocation = remaining - totalNeeded;
+                      return (
+                        <>
+                          • Batch remaining: <strong>{remaining.toFixed(2)}</strong>
+                          <br />
+                          • After allocation: <strong style={{ color: afterAllocation < 0 ? 'red' : 'inherit' }}>
+                            {afterAllocation.toFixed(2)}
+                          </strong>
+                          {batch.is_locked && (
+                            <>
+                              <br />
+                              • Locked quantity: <strong style={{ color: '#ff9800' }}>
+                                {batch.locked_quantity.toFixed(2)}
+                              </strong> (pending verification)
+                            </>
+                          )}
+                        </>
+                      );
+                    }
+                    return null;
+                  })()}
                 </Typography>
               </Alert>
             )}

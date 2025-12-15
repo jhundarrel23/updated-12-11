@@ -1,529 +1,551 @@
 /* eslint-disable no-alert */
-/* eslint-disable no-restricted-globals */
-/* eslint-disable react/self-closing-comp */
 /* eslint-disable no-unused-vars */
-import { useState, useEffect } from 'react';
-import { exportTransactionHistoryToPDF } from './pdfExportUtils';
-import PropTypes from 'prop-types';
+import { useState, useMemo, Fragment, useRef } from 'react';
 import {
   Box,
   Card,
-  CardHeader,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableRow,
-  TableContainer,
   Typography,
-  useTheme,
   Chip,
-  Collapse,
   IconButton,
   TextField,
   MenuItem,
-  Grid,
   Button,
   TablePagination,
-  TableSortLabel,
-  Avatar,
-  Divider,
-  Paper,
-  Menu,
-  ListItemIcon,
-  ListItemText,
   CircularProgress,
-  Alert
+  Stack,
+  Tooltip,
+  InputAdornment
 } from '@mui/material';
 
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
-import TrendingUpIcon from '@mui/icons-material/TrendingUp';
-import TrendingDownIcon from '@mui/icons-material/TrendingDown';
-import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
-import DistributionIcon from '@mui/icons-material/Share';
-import AdjustIcon from '@mui/icons-material/Tune';
-import FilterListIcon from '@mui/icons-material/FilterList';
+import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
-import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
-import PersonIcon from '@mui/icons-material/Person';
-import LocalShippingIcon from '@mui/icons-material/LocalShipping';
-import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
-import TableViewIcon from '@mui/icons-material/TableView';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
+import LocalShippingIcon from '@mui/icons-material/LocalShipping';
+import InventoryIcon from '@mui/icons-material/Inventory';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
+import UndoIcon from '@mui/icons-material/Undo'; // ✅ Added for return movement
 
-// Helper function to determine if transaction reduces stock
-const isStockReduction = (movementType, transactionType) => {
-  // Check movement type first
-  if (movementType === 'stock_out') return true;
-  
-  // Check transaction types that reduce stock
-  const reductionTransactions = [
-    'distribution', 
-    'damage', 
-    'expired', 
-    'transfer_out'
-  ];
-  
-  return reductionTransactions.includes(transactionType);
+import TransactionDetailsModal from './TransactionDetailsModal';
+import InventoryHistoryReport from './InventoryHistoryReport';
+
+// Movement type configurations
+const MOVEMENT_CONFIG = {
+  stock_in: { label: 'Stock In', color: 'success', icon: ArrowDownwardIcon },
+  stock_out: { label: 'Stock Out', color: 'error', icon: ArrowUpwardIcon },
+  distribution: { label: 'Distribution', color: 'primary', icon: LocalShippingIcon },
+  return: { label: 'Return', color: 'warning', icon: UndoIcon }, // ✅ Added return movement type
+  damage: { label: 'Damage', color: 'error', icon: UndoIcon }
 };
 
-// Helper functions for movement types
-const getMovementTypeLabel = (movementType) => {
-  const movementMap = {
-    stock_in: { 
-      text: 'Stock In', 
-      color: 'success', 
-      icon: <TrendingUpIcon fontSize="small" /> 
-    },
-    stock_out: { 
-      text: 'Stock Out', 
-      color: 'error', 
-      icon: <TrendingDownIcon fontSize="small" /> 
-    },
-    adjustment: { 
-      text: 'Adjustment', 
-      color: 'warning', 
-      icon: <AdjustIcon fontSize="small" /> 
-    },
-    transfer: { 
-      text: 'Transfer', 
-      color: 'info', 
-      icon: <SwapHorizIcon fontSize="small" /> 
-    },
-    distribution: { 
-      text: 'Distribution', 
-      color: 'primary', 
-      icon: <DistributionIcon fontSize="small" /> 
-    }
-  };
-
-  const movement = movementMap[movementType] || { 
-    text: movementType || 'Unknown', 
-    color: 'default', 
-    icon: null 
-  };
-
-  return (
-    <Chip
-      icon={movement.icon}
-      label={movement.text}
-      size="small"
-      color={movement.color}
-      variant="outlined"
-      sx={{ fontSize: '0.75rem', height: '28px' }}
-    />
-  );
+// Status configurations
+const STATUS_CONFIG = {
+  allocated: { label: 'Allocated', color: 'default' },
+  out_for_delivery: { label: 'Out for Delivery', color: 'warning' },
+  delivered: { label: 'Delivered', color: 'success' },
+  unclaimed: { label: 'Unclaimed', color: 'warning' },
+  returned: { label: 'Returned', color: 'default' },
+  returning_to_stock_room: { label: 'Pending Verification', color: 'warning' },
+  stock_room_verified: { label: 'Verified', color: 'success' },
+  cancelled: { label: 'Cancelled', color: 'error' }
 };
 
-const getTransactionTypeLabel = (transactionType) => {
-  const typeMap = {
-    purchase: { text: 'Purchase', color: 'primary' },
-    grant: { text: 'Grant', color: 'success' },
-    return: { text: 'Return', color: 'info' },
-    distribution: { text: 'Distribution', color: 'primary' },
-    damage: { text: 'Damaged/Lost', color: 'error' },
-    expired: { text: 'Expired Items', color: 'error' },
-    transfer_in: { text: 'Transfer In', color: 'info' },
-    transfer_out: { text: 'Transfer Out', color: 'info' },
-    adjustment: { text: 'Stock Adjustment', color: 'warning' },
-    initial_stock: { text: 'Initial Stock', color: 'default' }
-  };
-
-  const transaction = typeMap[transactionType] || { 
-    text: transactionType || 'Unknown', 
-    color: 'default' 
-  };
-
-  return (
-    <Chip
-      label={transaction.text}
-      size="small"
-      color={transaction.color}
-      variant="filled"
-      sx={{ fontSize: '0.75rem', height: '24px' }}
-    />
-  );
-};
-
-// Helper functions for export (text versions)
-const getMovementTypeText = (movementType) => {
-  const movementMap = {
-    stock_in: 'Stock In',
-    stock_out: 'Stock Out',
-    adjustment: 'Adjustment',
-    transfer: 'Transfer',
-    distribution: 'Distribution'
-  };
-  return movementMap[movementType] || movementType || 'Unknown';
-};
-
-const getTransactionTypeText = (transactionType) => {
-  const typeMap = {
-    purchase: 'Purchase',
-    grant: 'Grant',
-    return: 'Return',
-    distribution: 'Distribution',
-    damage: 'Damaged/Lost',
-    expired: 'Expired Items',
-    transfer_in: 'Transfer In',
-    transfer_out: 'Transfer Out',
-    adjustment: 'Stock Adjustment',
-    initial_stock: 'Initial Stock'
-  };
-  return typeMap[transactionType] || transactionType || 'Unknown';
-};
-
-// Safe formatting functions
+// Helper functions
 const formatCurrency = (amount) => {
-  if (amount === null || amount === undefined || isNaN(amount)) return '—';
-  return `₱${parseFloat(amount).toLocaleString('en-PH', { 
-    minimumFractionDigits: 2, 
-    maximumFractionDigits: 2 
+  if (!amount && amount !== 0) return '–';
+  return `₱${parseFloat(amount).toLocaleString('en-PH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
   })}`;
 };
 
-const formatCurrencyForExport = (amount) => {
-  if (amount === null || amount === undefined || isNaN(amount)) return '0.00';
-  return parseFloat(amount).toFixed(2);
-};
-
 const formatDate = (dateString) => {
-  if (!dateString) return '—';
+  if (!dateString) return '–';
   try {
     return new Date(dateString).toLocaleDateString('en-PH', {
       year: 'numeric',
       month: 'short',
-      day: 'numeric',
+      day: 'numeric'
+    });
+  } catch {
+    return '–';
+  }
+};
+
+const formatTime = (dateString) => {
+  if (!dateString) return '';
+  try {
+    return new Date(dateString).toLocaleTimeString('en-PH', {
       hour: '2-digit',
       minute: '2-digit'
     });
-  } catch (error) {
-    return '—';
+  } catch {
+    return '';
   }
 };
 
-const formatDateShort = (dateString) => {
-  if (!dateString) return '—';
-  try {
-    return new Date(dateString).toLocaleDateString('en-PH', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  } catch (error) {
-    return '—';
-  }
-};
-
-// Quantity/number formatter to avoid long floats
 const formatQuantity = (value) => {
   const num = Number(value || 0);
-  if (!Number.isFinite(num)) return '0';
-  const rounded = Math.round(num * 100) / 100;
-  return rounded.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return num.toLocaleString(undefined, { maximumFractionDigits: 2 });
 };
 
-// Safe property access helper
-const safeGet = (obj, path, defaultValue = '') => {
-  return path.split('.').reduce((current, key) => {
-    return current && current[key] !== undefined ? current[key] : defaultValue;
-  }, obj);
+const STATUS_SUMMARY_ORDER = [
+  'delivered',
+  'out_for_delivery',
+  'allocated',
+  'pending',
+  'unclaimed',
+  'returned',
+  'returning_to_stock_room',
+  'stock_room_verified',
+  'cancelled'
+];
+
+const normalizeStatusKey = (value) => (value || '').toLowerCase();
+
+// Extract numeric "Received" quantity from standardized remarks text,
+// e.g. "Received: 5.00 bag"
+const extractDamageReceivedQuantity = (remarks) => {
+  if (!remarks) return null;
+  const match = remarks.match(/Received:\s*([\d.,]+)/i);
+  if (!match) return null;
+  const num = parseFloat(match[1].replace(/,/g, ''));
+  if (Number.isNaN(num)) return null;
+  return num;
 };
 
-// Expandable Historical Details Row
-const HistoryDetailsRow = ({ stock, isOpen }) => {
-  // Safely extract personnel information
-  const getPersonnelName = (person) => {
-    if (!person) return 'System';
-    if (typeof person === 'string') return person;
-    if (typeof person === 'object') {
-      const fname = person.fname || '';
-      const mname = person.mname ? ` ${person.mname}` : '';
-      const lname = person.lname || '';
-      const extension = person.extension_name ? ` ${person.extension_name}` : '';
-      return `${fname}${mname} ${lname}${extension}`.trim() || 'Unknown User';
-    }
-    return 'Unknown User';
-  };
-
-  return (
-    <TableRow>
-      <TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}>
-        <Collapse in={isOpen} timeout="auto" unmountOnExit>
-          <Box sx={{ margin: 1, p: 3, backgroundColor: 'grey.50', borderRadius: 2 }}>
-            <Typography variant="h6" gutterBottom component="div" fontWeight={600} sx={{ mb: 3 }}>
-              Complete Transaction Record
-            </Typography>
-            
-            {/* Transaction Overview */}
-            <Paper elevation={0} sx={{ p: 2, mb: 3, backgroundColor: 'background.paper' }}>
-              <Grid container spacing={3}>
-                <Grid item xs={12} md={4}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <CalendarTodayIcon fontSize="small" color="primary" />
-                    <Typography variant="subtitle2" color="primary" fontWeight={600}>
-                      Transaction Timeline
-                    </Typography>
-                  </Box>
-                  <Typography variant="body2" color="text.secondary">
-                    Transaction Date: <strong>{formatDate(stock.transaction_date)}</strong>
-                  </Typography>
-                  {stock.date_received && (
-                    <Typography variant="body2" color="text.secondary">
-                      Date Received: <strong>{formatDate(stock.date_received)}</strong>
-                    </Typography>
-                  )}
-                </Grid>
-
-                <Grid item xs={12} md={4}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <PersonIcon fontSize="small" color="primary" />
-                    <Typography variant="subtitle2" color="primary" fontWeight={600}>
-                      Personnel
-                    </Typography>
-                  </Box>
-                  {(() => {
-                    const transactedBy = getPersonnelName(stock.transacted_by);
-                    const verifiedBy = getPersonnelName(stock.verified_by);
-                    
-                    // If transacted_by is unknown/system but we have a verifier, show the verifier as transacted
-                    if ((transactedBy === 'Unknown User' || transactedBy === 'System') && verifiedBy !== 'Unknown User' && verifiedBy !== 'System') {
-                      return (
-                        <Typography variant="body2" color="text.secondary">
-                          Transacted by: <strong>{verifiedBy}</strong>
-                        </Typography>
-                      );
-                    }
-                    
-                    // Otherwise show transacted_by and only show verified_by if different
-                    return (
-                      <>
-                        <Typography variant="body2" color="text.secondary">
-                          Transacted by: <strong>{transactedBy}</strong>
-                        </Typography>
-                        {stock.verified_by && verifiedBy !== transactedBy && verifiedBy !== 'Unknown User' && verifiedBy !== 'System' && (
-                          <Typography variant="body2" color="text.secondary">
-                            Verified by: <strong>{verifiedBy}</strong>
-                          </Typography>
-                        )}
-                      </>
-                    );
-                  })()}
-                </Grid>
-
-                <Grid item xs={12} md={4}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <LocalShippingIcon fontSize="small" color="primary" />
-                    <Typography variant="subtitle2" color="primary" fontWeight={600}>
-                      Logistics
-                    </Typography>
-                  </Box>
-                  {stock.source && (
-                    <Typography variant="body2" color="text.secondary">
-                      Source: <strong>{stock.source}</strong>
-                    </Typography>
-                  )}
-                  {stock.destination && (
-                    <Typography variant="body2" color="text.secondary">
-                      Destination: <strong>{stock.destination}</strong>
-                    </Typography>
-                  )}
-                </Grid>
-              </Grid>
-            </Paper>
-
-            {/* Additional Details Grid */}
-            <Grid container spacing={3}>
-              {/* Batch & Quality Info */}
-              {(stock.batch_number || stock.expiry_date) && (
-                <Grid item xs={12} md={6}>
-                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                    Batch & Quality Information
-                  </Typography>
-                  {stock.batch_number && (
-                    <Box sx={{ mb: 1 }}>
-                      <Typography variant="caption" color="text.secondary">Batch Number</Typography>
-                      <Typography variant="body2" fontWeight={500}>{stock.batch_number}</Typography>
-                    </Box>
-                  )}
-                  {stock.expiry_date && (
-                    <Box>
-                      <Typography variant="caption" color="text.secondary">Expiry Date</Typography>
-                      <Typography 
-                        variant="body2" 
-                        fontWeight={500}
-                        color={new Date(stock.expiry_date) < new Date() ? 'error.main' : 'text.primary'}
-                      >
-                        {formatDateShort(stock.expiry_date)}
-                        {new Date(stock.expiry_date) < new Date() && ' (Expired)'}
-                      </Typography>
-                    </Box>
-                  )}
-                </Grid>
-              )}
-
-              {/* Financial Summary */}
-              <Grid item xs={12} md={6}>
-                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                  Financial Summary
-                </Typography>
-                <Box sx={{ mb: 1 }}>
-                  <Typography variant="caption" color="text.secondary">Unit Cost</Typography>
-                  <Typography variant="body2" fontWeight={500}>
-                    {formatCurrency(stock.unit_cost)} per {safeGet(stock, 'inventory.unit', 'unit')}
-                  </Typography>
-                </Box>
-                <Box sx={{ mb: 1 }}>
-                  <Typography variant="caption" color="text.secondary">Total Value</Typography>
-                  <Typography variant="h6" fontWeight={600} color="primary.main">
-                    {formatCurrency(stock.total_value)}
-                  </Typography>
-                </Box>
-                <Box>
-                  <Typography variant="caption" color="text.secondary">Running Balance After Transaction</Typography>
-                  <Typography variant="body2" fontWeight={500}>
-                    {stock.running_balance || '0'} {safeGet(stock, 'inventory.unit', 'units')}
-                  </Typography>
-                </Box>
-              </Grid>
-            </Grid>
-
-            {/* Remarks Section */}
-            {stock.remarks && (
-              <Box sx={{ mt: 3, p: 2, backgroundColor: 'info.50', borderRadius: 1 }}>
-                <Typography variant="subtitle2" color="info.main" gutterBottom>
-                  Transaction Notes
-                </Typography>
-                <Typography variant="body2" sx={{ fontStyle: 'italic', color: 'text.secondary' }}>
-                  "{stock.remarks}"
-                </Typography>
-              </Box>
-            )}
-          </Box>
-        </Collapse>
-      </TableCell>
-    </TableRow>
-  );
-};
-
-const TransactionHistoryTable = ({ 
-  stocks = [], 
-  loading = false, 
-  onRefresh = () => {}, 
-  error = null 
-}) => {
-  const theme = useTheme();
+const buildGroupKey = (stock) => {
+  // Handle both distribution_summary (grouped) and distribution (individual)
+  const programId = stock.distribution_summary?.program_id || 
+                    stock.distribution?.program?.id || 
+                    stock.program_id || '';
   
-  // State management
+  // Check if this is a stock room verification (either return or damage)
+  // Also include records that were updated from 'returning_to_stock_room' to 'stock_room_verified'
+  const isStockRoomVerification = stock.movement_status === 'stock_room_verified' &&
+                                  (stock.transaction_type === 'damage' || 
+                                   (stock.transaction_type === 'return' && stock.movement_type === 'stock_in') ||
+                                   stock.reference_number?.startsWith('DAMAGE-RETURN-') ||
+                                   stock.reference_number?.startsWith('STOCKROOM-VERIFY-'));
+  
+  let reference;
+  if (isStockRoomVerification) {
+    // Extract program_beneficiary_item_id from programItemBatch relationship or reference
+    // Group ALL verification records (both good and damaged) from the same verification together
+    const itemId = stock.programItemBatch?.program_beneficiary_item_id ||
+                   stock.program_item_batch?.program_beneficiary_item_id ||
+                   stock.distribution?.item?.id ||
+                   // Try to extract from reference number: STOCKROOM-VERIFY-DAMAGE-{itemId}, STOCKROOM-VERIFY-GOOD-{itemId}, or DAMAGE-RETURN-{itemId}
+                   (stock.reference_number?.match(/(?:STOCKROOM-VERIFY-(?:DAMAGE|GOOD)-|DAMAGE-RETURN-)(\d+)-/)?.[1]) ||
+                   stock.program_item_batch_id ||
+                   'NO-ITEM';
+    
+    // Group ALL verifications for the same item together, regardless of time
+    // This prevents duplicate entries if the same item was verified multiple times
+    // Use the most recent verification date for sorting purposes
+    reference = `STOCKROOM-VERIFY-ITEM-${itemId}`;
+  } else {
+    reference = stock.reference_number || 
+                stock.distribution_summary?.reference_number ||
+                (programId ? `PROGRAM-${programId}` : 'NO-REF');
+  }
+  
+  const datePart = stock.transaction_date || stock.occurred_at || '';
+  const batchPart = stock.batch?.id || stock.batch?.number || stock.inventory_batch_id || 'NO-BATCH';
+  
+  // For stock room verifications, DON'T include batchPart or transaction_type in the key
+  // This groups ALL verification records (good + damaged) from the same verification together
+  if (isStockRoomVerification) {
+    return [
+      reference,
+      'stock_room_verification', // Common movement type for grouping
+      datePart
+    ].join('|');
+  }
+  
+  // For other transactions, include batchPart to separate by batch
+  // Include transaction_type in key to separate damaged items from good items
+  return [
+    reference,
+    batchPart,
+    stock.movement_type || 'movement',
+    stock.transaction_type || 'transaction',
+    datePart
+  ].join('|');
+};
+
+const aggregateStocksByMovement = (stocks) => {
+  const groups = new Map();
+
+  stocks.forEach((stock) => {
+    // Filter out updated pending records that are just status updates
+    // These are records with reference_number starting with 'DAMAGE-RETURN-' that have been
+    // updated to 'stock_room_verified' but are not the final verification records
+    // We only want to show the final verification records (STOCKROOM-VERIFY-*)
+    if (stock.reference_number?.startsWith('DAMAGE-RETURN-') && 
+        stock.movement_status === 'stock_room_verified' &&
+        stock.transaction_type === 'damage') {
+      // Check if there's a corresponding STOCKROOM-VERIFY-DAMAGE record for this item
+      // If yes, skip this updated record (it's just a status update, not a new transaction)
+      // Match by program_item_batch_id and inventory_batch_id to find related records
+      const hasVerificationRecord = stocks.some(s => 
+        s.reference_number?.startsWith('STOCKROOM-VERIFY-DAMAGE-') &&
+        s.transaction_type === 'damage' &&
+        s.movement_status === 'stock_room_verified' &&
+        s.program_item_batch_id === stock.program_item_batch_id &&
+        s.inventory_batch_id === stock.inventory_batch_id
+      );
+      if (hasVerificationRecord) {
+        // Skip this record - it's just a status update, the verification record will be shown instead
+        return;
+      }
+    }
+
+    const key = buildGroupKey(stock);
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        primary: stock,
+        items: [],
+        quantityDelta: 0,
+        totalValue: 0,
+        runningBalance: stock.running_balance ?? null,
+        movementTypes: new Set(),
+        movementStatuses: new Set(),
+        statusCounts: {},
+        beneficiaryMap: new Map(),
+        beneficiaryIds: new Set(),
+        hasAttachments: Boolean(stock.photo_url || (stock.attachments?.length)),
+      });
+    }
+
+    const group = groups.get(key);
+    group.items.push(stock);
+    
+    // ✅ FIXED: Calculate quantity delta - distributions, stock_out, and returns should be negative
+    const quantity = Number(stock.quantity || 0);
+    const isOutgoing = stock.movement_type === 'distribution' || 
+                       stock.movement_type === 'stock_out';
+    
+    group.quantityDelta += isOutgoing ? -Math.abs(quantity) : Math.abs(quantity);
+    
+    group.totalValue += Number(stock.total_value || 0);
+    if ((group.runningBalance === null || group.runningBalance === undefined) &&
+        stock.running_balance !== null &&
+        stock.running_balance !== undefined) {
+      group.runningBalance = stock.running_balance;
+    }
+
+    // Add movement_type to set, but for damage transactions, also track as 'damage'
+    if (stock.movement_type) {
+      group.movementTypes.add(stock.movement_type);
+    }
+    // Special handling: damage transactions should be filterable as 'damage' movement type
+    if (stock.transaction_type === 'damage' && stock.movement_status === 'stock_room_verified') {
+      group.movementTypes.add('damage');
+    }
+
+    if (stock.movement_status) {
+      const normalizedStatus = normalizeStatusKey(stock.movement_status);
+      group.movementStatuses.add(normalizedStatus);
+      group.statusCounts[normalizedStatus] = (group.statusCounts[normalizedStatus] || 0) + 1;
+    }
+
+    // Handle individual distribution (not grouped)
+    if (stock.distribution?.beneficiary) {
+      const beneficiary = stock.distribution.beneficiary;
+      const beneficiaryKey = beneficiary.id || `${stock.id}-beneficiary`;
+      group.beneficiaryIds.add(beneficiaryKey);
+      const normalizedStatus = normalizeStatusKey(
+        stock.distribution.current_state?.movement_status || stock.movement_status
+      );
+
+      if (!group.beneficiaryMap.has(beneficiaryKey)) {
+        group.beneficiaryMap.set(beneficiaryKey, {
+          id: beneficiaryKey,
+          name: beneficiary.name,
+          rsbsa: beneficiary.rsbsa_number ?? 'N/A',
+          barangay: beneficiary.barangay ?? stock.distribution.program?.barangay ?? '–',
+          quantity: 0,
+          status: normalizedStatus,
+          remarks: stock.remarks || stock.distribution.item?.remarks || '',
+          photo: stock.photo_url || stock.distribution.item?.photo_proof || null,
+        });
+      }
+
+      const entry = group.beneficiaryMap.get(beneficiaryKey);
+      entry.quantity += Math.abs(Number(stock.distribution.item?.quantity ?? stock.quantity ?? 0));
+      entry.status = normalizedStatus || entry.status;
+      if (!entry.remarks && (stock.remarks || stock.distribution.item?.remarks)) {
+        entry.remarks = stock.remarks || stock.distribution.item?.remarks || '';
+      }
+      if (!entry.photo && (stock.photo_url || stock.distribution.item?.photo_proof)) {
+        entry.photo = stock.photo_url || stock.distribution.item?.photo_proof || null;
+      }
+      entry.batchNumbers = entry.batchNumbers || new Set();
+      if (stock.batch?.number) {
+        entry.batchNumbers.add(stock.batch.number);
+      }
+    }
+    
+    // Handle grouped distribution summary
+    if (stock.distribution_summary) {
+      const summary = stock.distribution_summary;
+      // For grouped distributions, we show summary info but don't have individual beneficiaries
+      // The summary contains: total_beneficiaries, beneficiary_statuses, program_title, etc.
+    }
+
+    if (stock.photo_url || (stock.attachments && stock.attachments.length > 0)) {
+      group.hasAttachments = true;
+    }
+  });
+
+  return Array.from(groups.values()).map((group) => {
+    const movementTypes = Array.from(group.movementTypes);
+    const movementStatuses = Array.from(group.movementStatuses);
+
+    const beneficiaries = Array.from(group.beneficiaryMap.values()).map((beneficiary) => ({
+      ...beneficiary,
+      batchNumbers: beneficiary.batchNumbers ? Array.from(beneficiary.batchNumbers) : []
+    }));
+
+    return {
+      ...group,
+      movementTypes,
+      movementStatuses,
+      movementTypeSet: new Set(movementTypes),
+      movementStatusSet: new Set(movementStatuses),
+      beneficiaries,
+      beneficiaryCount: group.beneficiaryIds.size,
+    };
+  });
+};
+
+const getStatusSummaryChips = (statusCounts = {}) => {
+  const entries = STATUS_SUMMARY_ORDER
+    .filter((status) => statusCounts[status])
+    .map((status) => ({
+      status,
+      label: STATUS_CONFIG[status]?.label || status.replace(/_/g, ' '),
+      count: statusCounts[status],
+      color: STATUS_CONFIG[status]?.color || 'default'
+    }));
+
+  if (entries.length === 0) {
+    return Object.entries(statusCounts).map(([status, count]) => ({
+      status,
+      label: STATUS_CONFIG[status]?.label || status.replace(/_/g, ' '),
+      count,
+      color: STATUS_CONFIG[status]?.color || 'default'
+    }));
+  }
+
+  return entries;
+};
+
+const TransactionHistoryTable = ({
+  stocks = [],
+  loading = false,
+  onRefresh = () => {},
+  error = null
+}) => {
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(25);
-  const [expandedRows, setExpandedRows] = useState(new Set());
-  const [orderBy, setOrderBy] = useState('transaction_date');
-  const [order, setOrder] = useState('desc');
-  const [exportAnchorEl, setExportAnchorEl] = useState(null);
-
-  
-  // Filters
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
   const [filters, setFilters] = useState({
     dateFrom: '',
     dateTo: '',
     movementType: '',
-    transactionType: '',
-    itemSearch: '',
-    showFilters: false
+    movementStatus: '',
+    search: ''
   });
+  const reportRef = useRef(null);
 
-  // Safely handle stocks prop - ensure it's always an array
   const stocksArray = Array.isArray(stocks) ? stocks : [];
+  const groupedStocks = useMemo(
+    () => aggregateStocksByMovement(stocksArray),
+    [stocksArray]
+  );
 
-  // Filter and sort logic
-  const getFilteredAndSortedStocks = () => {
-    let filtered = [...stocksArray];
+  // Apply filters on grouped data, then sort so newest transactions appear first
+  const filteredStocks = useMemo(() => {
+    const result = groupedStocks.filter((group) => {
+      const stock = group.primary;
 
-    // Apply filters
-    if (filters.dateFrom) {
-      filtered = filtered.filter(stock => {
-        try {
-          return new Date(stock.transaction_date) >= new Date(filters.dateFrom);
-        } catch {
-          return false;
-        }
-      });
-    }
-    if (filters.dateTo) {
-      filtered = filtered.filter(stock => {
-        try {
-          return new Date(stock.transaction_date) <= new Date(filters.dateTo);
-        } catch {
-          return false;
-        }
-      });
-    }
-    if (filters.movementType) {
-      filtered = filtered.filter(stock => stock.movement_type === filters.movementType);
-    }
-    if (filters.transactionType) {
-      filtered = filtered.filter(stock => stock.transaction_type === filters.transactionType);
-    }
-    if (filters.itemSearch) {
-      const searchTerm = filters.itemSearch.toLowerCase();
-      filtered = filtered.filter(stock => {
-        const itemName = safeGet(stock, 'inventory.item_name', '').toLowerCase();
-        const reference = (stock.reference || '').toLowerCase();
-        return itemName.includes(searchTerm) || reference.includes(searchTerm);
-      });
-    }
+      if (filters.dateFrom && new Date(stock.transaction_date) < new Date(filters.dateFrom)) return false;
+      if (filters.dateTo && new Date(stock.transaction_date) > new Date(filters.dateTo)) return false;
 
-    // Apply sorting
-    filtered.sort((a, b) => {
-      try {
-        if (orderBy === 'transaction_date') {
-          const aDate = new Date(a.transaction_date);
-          const bDate = new Date(b.transaction_date);
-          return order === 'asc' ? aDate - bDate : bDate - aDate;
+      if (filters.movementType) {
+        // Check movement_type first
+        if (!group.movementTypeSet.has(filters.movementType)) {
+          // Special case: if filtering for 'damage', also check transaction_type
+          if (filters.movementType === 'damage') {
+            const hasDamageTransaction = group.items.some(item => 
+              item.transaction_type === 'damage' && 
+              item.movement_status === 'stock_room_verified'
+            );
+            if (!hasDamageTransaction) return false;
+          } else {
+            return false;
+          }
         }
-        if (orderBy === 'quantity') {
-          return order === 'asc' ? (a.quantity || 0) - (b.quantity || 0) : (b.quantity || 0) - (a.quantity || 0);
-        }
-        if (orderBy === 'total_value') {
-          const aValue = parseFloat(a.total_value) || 0;
-          const bValue = parseFloat(b.total_value) || 0;
-          return order === 'asc' ? aValue - bValue : bValue - aValue;
-        }
-      } catch (error) {
-        console.warn('Sorting error:', error);
       }
-      return 0;
+      if (filters.movementStatus && !group.movementStatusSet.has(filters.movementStatus)) return false;
+
+      if (filters.search) {
+        const searchLower = filters.search.toLowerCase();
+        const beneficiaryNames = group.beneficiaries?.map((b) => b.name) || [];
+        // Handle both distribution_summary and distribution
+        const programTitle = stock.distribution_summary?.program_title ||
+                            stock.distribution?.program?.title;
+
+        const searchableText = [
+          stock.inventory?.name,
+          stock.inventory?.code,
+          stock.batch?.number,
+          stock.reference_number,
+          stock.distribution_summary?.reference_number,
+          programTitle,
+          ...beneficiaryNames
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+
+        if (!searchableText.includes(searchLower)) return false;
+      }
+
+      return true;
     });
 
-    return filtered;
-  };
+    // Sort by occurred_at / transaction_date / created_at descending (latest first)
+    return result
+      .slice()
+      .sort((a, b) => {
+        const sa = a.primary;
+        const sb = b.primary;
+        const da = new Date(sa.occurred_at || sa.transaction_date || sa.created_at || 0).getTime();
+        const db = new Date(sb.occurred_at || sb.transaction_date || sb.created_at || 0).getTime();
+        return db - da;
+      });
+  }, [groupedStocks, filters]);
 
-  const filteredStocks = getFilteredAndSortedStocks();
   const paginatedStocks = filteredStocks.slice(page * limit, page * limit + limit);
 
-  // Event handlers
-  const handleExpandRow = (id) => {
-    const newExpanded = new Set(expandedRows);
-    if (newExpanded.has(id)) {
-      newExpanded.delete(id);
-    } else {
-      newExpanded.add(id);
+  const reportSummary = useMemo(() => {
+    let inflowQuantity = 0;
+    let outflowQuantity = 0;
+    let inflowValue = 0;
+    let outflowValue = 0;
+
+    filteredStocks.forEach((group) => {
+      group.items.forEach((item) => {
+        const qty = Math.abs(Number(item.quantity || 0));
+        const value = Math.abs(Number(item.total_value || 0));
+
+        if (item.movement_type === 'stock_in') {
+          inflowQuantity += qty;
+          inflowValue += value;
+        } else {
+          outflowQuantity += qty;
+          outflowValue += value;
+        }
+      });
+    });
+
+    const filtersSummary = {
+      dateRange: filters.dateFrom || filters.dateTo
+        ? `${filters.dateFrom || 'Any'} → ${filters.dateTo || 'Any'}`
+        : 'All Dates',
+      movementType: filters.movementType
+        ? (MOVEMENT_CONFIG[filters.movementType]?.label || filters.movementType)
+        : 'All Types',
+      movementStatus: filters.movementStatus
+        ? (STATUS_CONFIG[filters.movementStatus]?.label || filters.movementStatus)
+        : 'All Status',
+      keyword: filters.search ? `Contains "${filters.search}"` : 'None'
+    };
+
+    return {
+      generatedAt: new Date().toISOString(),
+      totals: {
+        transactions: filteredStocks.length,
+        inflowQuantity,
+        outflowQuantity,
+        inflowValue,
+        outflowValue
+      },
+      filters: filtersSummary
+    };
+  }, [filteredStocks, filters]);
+
+  const handleDownloadReport = () => {
+    if (filteredStocks.length === 0) {
+      alert('No transactions to include in the report.');
+      return;
     }
-    setExpandedRows(newExpanded);
+
+    if (!reportRef.current) {
+      alert('Report template not ready yet. Please try again.');
+      return;
+    }
+
+    setIsPrinting(true);
+    const reportHTML = reportRef.current.innerHTML;
+    const printWindow = window.open('', '', 'width=900,height=650');
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Inventory Transaction History</title>
+          <style>
+            @page {
+              size: letter;
+              margin: 0.5in;
+            }
+            body {
+              margin: 0;
+              padding: 0;
+              font-family: "Times New Roman", Times, serif;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+          </style>
+        </head>
+        <body>
+          ${reportHTML}
+        </body>
+      </html>
+    `);
+
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.onload = () => {
+      printWindow.print();
+      printWindow.close();
+      setIsPrinting(false);
+    };
   };
 
-  const handleSort = (property) => {
-    const isAsc = orderBy === property && order === 'asc';
-    setOrder(isAsc ? 'desc' : 'asc');
-    setOrderBy(property);
+  const handleOpenDetails = (group) => {
+    setSelectedGroup(group);
+    setModalOpen(true);
   };
 
-  const handleFilterChange = (field, value) => {
-    setFilters(prev => ({ ...prev, [field]: value }));
-    setPage(0); // Reset to first page when filtering
+  const handleCloseModal = () => {
+    setModalOpen(false);
+    setSelectedGroup(null);
   };
 
   const clearFilters = () => {
@@ -531,568 +553,549 @@ const TransactionHistoryTable = ({
       dateFrom: '',
       dateTo: '',
       movementType: '',
-      transactionType: '',
-      itemSearch: '',
-      showFilters: filters.showFilters
+      movementStatus: '',
+      search: ''
     });
     setPage(0);
   };
 
-  // Safe export functions
-  const downloadFile = (content, filename, contentType) => {
-    try {
-      const blob = new Blob([content], { type: contentType });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error('Export error:', error);
-      alert('Failed to export data. Please try again.');
-    }
-  };
-
-  const exportToCSV = () => {
-    try {
-      const headers = [
-        'Date & Time',
-        'Item Name',
-        'Item Type',
-        'Unit',
-        'Movement Type',
-        'Transaction Type',
-        'Quantity',
-        'Unit Cost (PHP)',
-        'Total Value (PHP)',
-        'Running Balance',
-        'Reference',
-        'Source',
-        'Destination',
-        'Batch Number',
-        'Expiry Date',
-        'Transacted By',
-        'Remarks'
-      ];
-
-      const getPersonnelNameForExport = (person) => {
-        if (!person) return 'System';
-        if (typeof person === 'string') return person;
-        if (typeof person === 'object') {
-          const fname = person.fname || '';
-          const mname = person.mname ? ` ${person.mname}` : '';
-          const lname = person.lname || '';
-          const extension = person.extension_name ? ` ${person.extension_name}` : '';
-          return `${fname}${mname} ${lname}${extension}`.trim() || 'Unknown User';
-        }
-        return 'Unknown User';
-      };
-
-      const csvData = filteredStocks.map(stock => [
-        formatDate(stock.transaction_date),
-        safeGet(stock, 'inventory.item_name', 'Unknown Item'),
-        safeGet(stock, 'inventory.item_type', ''),
-        safeGet(stock, 'inventory.unit', ''),
-        getMovementTypeText(stock.movement_type),
-        getTransactionTypeText(stock.transaction_type),
-        // FIXED: Proper sign handling for CSV export
-        `${isStockReduction(stock.movement_type, stock.transaction_type) ? '-' : '+'}${Math.abs(stock.quantity || 0)}`,
-        formatCurrencyForExport(stock.unit_cost),
-        formatCurrencyForExport(stock.total_value),
-        stock.running_balance || '0',
-        stock.reference || '',
-        stock.source || '',
-        stock.destination || '',
-        stock.batch_number || '',
-        stock.expiry_date ? formatDateShort(stock.expiry_date) : '',
-        getPersonnelNameForExport(stock.transacted_by),
-        stock.remarks || ''
-      ]);
-
-      // Convert to CSV string
-      const csvContent = [
-        headers.join(','),
-        ...csvData.map(row => 
-          row.map(field => 
-            typeof field === 'string' && field.includes(',') 
-              ? `"${field.replace(/"/g, '""')}"` 
-              : field
-          ).join(',')
-        )
-      ].join('\n');
-
-      // Add BOM for proper UTF-8 encoding in Excel
-      const BOM = '\uFEFF';
-      const timestamp = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '');
-      const filename = `transaction-history-${timestamp}.csv`;
-      
-      downloadFile(BOM + csvContent, filename, 'text/csv;charset=utf-8;');
-      setExportAnchorEl(null);
-    } catch (error) {
-      console.error('CSV export error:', error);
-      alert('Failed to export CSV. Please try again.');
-    }
-  };
-
-  // PDF export using utility
-  const exportToPDF = () => {
-    try {
-      exportTransactionHistoryToPDF(filteredStocks, filters);
-      setExportAnchorEl(null);
-    } catch (error) {
-      console.error('PDF export error:', error);
-      alert('Failed to export PDF. Please try again.');
-    }
-  };
-
-  const handleExportClick = (event) => {
-    setExportAnchorEl(event.currentTarget);
-  };
-
-  const handleExportClose = () => {
-    setExportAnchorEl(null);
-  };
-
-  // Reset page when stocks change
-  useEffect(() => {
-    setPage(0);
-  }, [stocksArray]);
+  const hasActiveFilters = Object.values(filters).some(v => v !== '');
 
   if (error) {
     return (
-      <Card>
-        <Box p={3}>
-          <Alert severity="error" sx={{ mb: 2 }}>
-            <Typography variant="h6">Error Loading Transaction History</Typography>
-            <Typography variant="body2">{error}</Typography>
-          </Alert>
-          {onRefresh && (
-            <Button
-              variant="contained"
-              startIcon={<RefreshIcon />}
-              onClick={onRefresh}
-              disabled={loading}
-            >
-              Try Again
-            </Button>
-          )}
-        </Box>
+      <Card sx={{ p: 4, textAlign: 'center' }}>
+        <Typography color="error" variant="body2" gutterBottom>
+          {error}
+        </Typography>
+        <Button
+          startIcon={<RefreshIcon />}
+          onClick={onRefresh}
+          disabled={loading}
+          sx={{ mt: 2 }}
+        >
+          Retry
+        </Button>
       </Card>
     );
   }
 
   return (
-    <Card>
-      {/* Header with filters */}
-      <CardHeader
-        title={
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Typography variant="h6" fontWeight={600}>
-              Transaction History ({filteredStocks.length.toLocaleString()} records)
-            </Typography>
-            <Box sx={{ display: 'flex', gap: 1 }}>
-              <Button
-                size="small"
-                startIcon={<FilterListIcon />}
-                onClick={() => handleFilterChange('showFilters', !filters.showFilters)}
-                variant={filters.showFilters ? 'contained' : 'outlined'}
-              >
-                Filters
-              </Button>
-              {onRefresh && (
-                <Button
-                  size="small"
-                  startIcon={loading ? <CircularProgress size={16} /> : <RefreshIcon />}
-                  onClick={onRefresh}
-                  disabled={loading}
-                  variant="outlined"
-                >
-                  {loading ? 'Loading...' : 'Refresh'}
-                </Button>
-              )}
-              <Button
-                size="small"
-                startIcon={<FileDownloadIcon />}
-                onClick={handleExportClick}
-                variant="outlined"
-                disabled={loading || filteredStocks.length === 0}
-              >
-                Export
-              </Button>
-              <Menu
-                anchorEl={exportAnchorEl}
-                open={Boolean(exportAnchorEl)}
-                onClose={handleExportClose}
-                anchorOrigin={{
-                  vertical: 'bottom',
-                  horizontal: 'right',
-                }}
-                transformOrigin={{
-                  vertical: 'top',
-                  horizontal: 'right',
-                }}
-              >
-                <MenuItem onClick={exportToCSV}>
-                  <ListItemIcon>
-                    <TableViewIcon fontSize="small" />
-                  </ListItemIcon>
-                  <ListItemText>Export as CSV</ListItemText>
-                </MenuItem>
-                <MenuItem onClick={exportToPDF}>
-                  <ListItemIcon>
-                    <PictureAsPdfIcon fontSize="small" />
-                  </ListItemIcon>
-                  <ListItemText>Export as PDF</ListItemText>
-                </MenuItem>
-              </Menu>
+    <>
+      <Card sx={{ border: '1px solid', borderColor: 'divider' }}>
+        {/* Header */}
+        <Box sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Box display="flex" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1.5} mb={1.5}>
+            <Box>
+              <Typography variant="h6" fontWeight="600">
+                Transaction History
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {filteredStocks.length.toLocaleString()} {filteredStocks.length === 1 ? 'transaction' : 'transactions'}
+                {hasActiveFilters && ' (filtered)'}
+              </Typography>
             </Box>
+
+            <Stack direction="row" spacing={1}>
+              <IconButton
+                size="small"
+                onClick={onRefresh}
+                disabled={loading}
+                sx={{ border: '1px solid', borderColor: 'divider' }}
+              >
+                {loading ? <CircularProgress size={18} /> : <RefreshIcon fontSize="small" />}
+              </IconButton>
+             <IconButton
+              size="small"
+              disabled={loading || isPrinting}
+              onClick={handleDownloadReport}
+              sx={{ border: '1px solid', borderColor: 'divider' }}
+              title="Download printable report"
+            >
+              <FileDownloadIcon fontSize="small" />
+            </IconButton>
+
+            </Stack>
           </Box>
-        }
+
+          {/* Compact Filters */}
+          <Stack direction="row" spacing={1} flexWrap="wrap" alignItems="center">
+            <TextField
+              size="small"
+              placeholder="Search..."
+              value={filters.search}
+              onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+              sx={{ minWidth: 200, flexGrow: 1, maxWidth: 300 }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ fontSize: '1.1rem' }} />
+                  </InputAdornment>
+                )
+              }}
+            />
+
+            <TextField
+              size="small"
+              type="date"
+              placeholder="From"
+              value={filters.dateFrom}
+              onChange={(e) => setFilters({ ...filters, dateFrom: e.target.value })}
+              sx={{ width: 150 }}
+              InputLabelProps={{ shrink: true }}
+            />
+
+            <TextField
+              size="small"
+              type="date"
+              placeholder="To"
+              value={filters.dateTo}
+              onChange={(e) => setFilters({ ...filters, dateTo: e.target.value })}
+              sx={{ width: 150 }}
+              InputLabelProps={{ shrink: true }}
+            />
+
+            <TextField
+              size="small"
+              select
+              value={filters.movementType}
+              onChange={(e) => setFilters({ ...filters, movementType: e.target.value })}
+              sx={{ width: 140 }}
+              SelectProps={{
+                displayEmpty: true,
+                renderValue: (value) => value ? MOVEMENT_CONFIG[value]?.label : 'All Types'
+              }}
+            >
+              <MenuItem value="">All Types</MenuItem>
+              {Object.entries(MOVEMENT_CONFIG).map(([key, config]) => (
+                <MenuItem key={key} value={key}>{config.label}</MenuItem>
+              ))}
+            </TextField>
+
+            <TextField
+              size="small"
+              select
+              value={filters.movementStatus}
+              onChange={(e) => setFilters({ ...filters, movementStatus: e.target.value })}
+              sx={{ width: 140 }}
+              SelectProps={{
+                displayEmpty: true,
+                renderValue: (value) => value ? STATUS_CONFIG[value]?.label : 'All Status'
+              }}
+            >
+              <MenuItem value="">All Status</MenuItem>
+              {Object.entries(STATUS_CONFIG).map(([key, config]) => (
+                <MenuItem key={key} value={key}>{config.label}</MenuItem>
+              ))}
+            </TextField>
+
+            {hasActiveFilters && (
+              <IconButton
+                size="small"
+                onClick={clearFilters}
+                color="error"
+                sx={{ border: '1px solid', borderColor: 'divider' }}
+              >
+                <ClearIcon fontSize="small" />
+              </IconButton>
+            )}
+          </Stack>
+        </Box>
+
+        {/* Loading */}
+        {loading && (
+          <Box display="flex" justifyContent="center" alignItems="center" p={6}>
+            <CircularProgress size={24} />
+            <Typography sx={{ ml: 2 }} color="text.secondary">Loading...</Typography>
+          </Box>
+        )}
+
+        {/* Table */}
+        {!loading && (
+          <>
+            <Box sx={{ overflowX: 'auto' }}>
+              <Table>
+                <TableHead>
+                  <TableRow sx={{ bgcolor: '#fafafa' }}>
+                    <TableCell sx={{ width: 40, py: 1.5 }} />
+                    <TableCell sx={{ py: 1.5, fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', color: 'text.secondary' }}>
+                      Item
+                    </TableCell>
+                    <TableCell sx={{ py: 1.5, fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', color: 'text.secondary' }}>
+                      Batch
+                    </TableCell>
+                    <TableCell sx={{ py: 1.5, fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', color: 'text.secondary' }}>
+                      Movement
+                    </TableCell>
+                    <TableCell sx={{ py: 1.5, fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', color: 'text.secondary' }}>
+                      Status
+                    </TableCell>
+                    <TableCell align="right" sx={{ py: 1.5, fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', color: 'text.secondary' }}>
+                      Quantity
+                    </TableCell>
+                    <TableCell align="right" sx={{ py: 1.5, fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', color: 'text.secondary' }}>
+                      Value
+                    </TableCell>
+                    <TableCell sx={{ py: 1.5, fontWeight: 600, fontSize: '0.75rem', textTransform: 'uppercase', color: 'text.secondary' }}>
+                      Date
+                    </TableCell>
+                  </TableRow>
+                </TableHead>  
+                <TableBody>
+                  {paginatedStocks.length > 0 ? (
+                    paginatedStocks.map((group) => {
+                      const stock = group.primary;
+                      const statusChips = getStatusSummaryChips(group.statusCounts).slice(0, 3);
+                      
+                      // Treat verified damaged items as a visible "Damage" movement in the UI
+                      // Check for damage transaction type OR remarks containing damage information
+                      const isDamageVerification =
+                        stock.transaction_type === 'damage' &&
+                        stock.movement_status === 'stock_room_verified';
+
+                      // Check if this is a return transaction (not damage)
+                      const isReturnTransaction = 
+                        stock.transaction_type === 'return' &&
+                        (stock.movement_type === 'return' || stock.movement_type === 'stock_in');
+
+                      // Check if group contains damage records
+                      const hasDamageInGroup = group.items.some(item => 
+                        item.transaction_type === 'damage' && 
+                        item.movement_status === 'stock_room_verified'
+                      );
+
+                      // Determine movement type key - prioritize damage if present
+                      let movementTypeKey;
+                      // Check if this is a damage transaction (by transaction_type, not just movement_type)
+                      const isDamageTransaction = stock.transaction_type === 'damage' && 
+                                                   stock.movement_status === 'stock_room_verified';
+                      const hasDamageTransactionInGroup = group.items.some(item => 
+                        item.transaction_type === 'damage' && 
+                        item.movement_status === 'stock_room_verified'
+                      );
+                      
+                      if (hasDamageTransactionInGroup || isDamageTransaction) {
+                        // If group contains damage transactions, show as "Damage"
+                        movementTypeKey = 'damage';
+                      } else if (hasDamageInGroup) {
+                        // Legacy check for damage records
+                        movementTypeKey = 'damage';
+                      } else if (isDamageVerification) {
+                        // Single damage record
+                        movementTypeKey = 'damage';
+                      } else {
+                        // Use the primary stock's movement type
+                        movementTypeKey = stock.movement_type;
+                      }
+
+                      const MovementIcon = MOVEMENT_CONFIG[movementTypeKey]?.icon;
+
+                      // Extract damaged quantity from remarks for damage transactions
+                      let displayQuantity = Math.abs(group.quantityDelta);
+                      if (isDamageVerification || hasDamageInGroup) {
+                        // For damage transactions, sum up damaged quantities from all records in the group
+                        let totalDamaged = 0;
+                        group.items.forEach(item => {
+                          if (item.transaction_type === 'damage' && item.movement_status === 'stock_room_verified') {
+                            const damageMatch = (item.remarks || '').match(/Quantity Damaged:\s*([\d.,]+)/i);
+                            if (damageMatch) {
+                              const qty = parseFloat(damageMatch[1].replace(/,/g, '')) || 0;
+                              totalDamaged += qty;
+                            }
+                          }
+                        });
+                        displayQuantity = totalDamaged > 0 ? totalDamaged : 0;
+                      }
+
+                      // For damage verifications, visually treat as a reduction (even though qty is 0)
+                      const isReduction = isDamageVerification ? true : group.quantityDelta < 0;
+                      
+                      // Handle both distribution_summary (grouped) and distribution (individual)
+                      const program = stock.distribution_summary 
+                        ? { title: stock.distribution_summary.program_title, barangay: stock.distribution_summary.program_barangay }
+                        : stock.distribution?.program;
+                      
+                      let summaryLine = '';
+                      if (program) {
+                        summaryLine = `${program.title || 'Program'} • ${program.barangay || '–'}`;
+                      } else {
+                        const sourceText = stock.source?.trim();
+                        const destinationText = stock.destination?.trim();
+                        if (sourceText && destinationText) {
+                          summaryLine = `${sourceText} → ${destinationText}`;
+                        } else if (sourceText) {
+                          summaryLine = sourceText;
+                        } else if (destinationText) {
+                          summaryLine = destinationText;
+                        }
+                      }
+                      
+                      // For grouped distributions, use summary data
+                      const beneficiaryCount = stock.distribution_summary 
+                        ? stock.distribution_summary.total_beneficiaries || 0
+                        : group.beneficiaryCount;
+                      
+                      const beneficiarySummary = beneficiaryCount > 0
+                        ? `${beneficiaryCount} ${beneficiaryCount === 1 ? 'beneficiary' : 'beneficiaries'}`
+                        : '';
+
+                      return (
+                        <TableRow
+                          key={group.key}
+                          onClick={() => handleOpenDetails(group)}
+                          sx={{
+                            '&:hover': { bgcolor: '#fafafa', cursor: 'pointer' },
+                            borderBottom: '1px solid', 
+                            borderColor: 'divider'
+                          }}
+                        >
+                          <TableCell sx={{ py: 1.5 }}>
+                            <ExpandMoreIcon sx={{ fontSize: '1.25rem', color: 'text.secondary' }} />
+                          </TableCell>
+
+                          {/* Item */}
+                          <TableCell sx={{ py: 1.5 }}>
+                            <Typography variant="body2" fontWeight="600">
+                              {stock.inventory?.name || 'Unknown'}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {stock.inventory?.code || '–'}
+                            </Typography>
+                          </TableCell>
+
+                          {/* Batch */}
+                          <TableCell sx={{ py: 1.5 }}>
+                            <Typography variant="body2" color="text.secondary">
+                              {stock.batch?.number || '–'}
+                            </Typography>
+                          </TableCell>
+
+                          {/* Movement */}
+                          <TableCell sx={{ py: 1.5 }}>
+                            <Chip
+                              label={
+                                (() => {
+                                  // If group has damage records, show "Damage" instead of "Multiple"
+                                  if (hasDamageInGroup) {
+                                    return MOVEMENT_CONFIG['damage']?.label || 'Damage';
+                                  }
+                                  // If multiple movement types but not damage-related, show "Multiple"
+                                  if (group.movementTypes.length > 1) {
+                                    return 'Multiple';
+                                  }
+                                  // Single movement type
+                                  return MOVEMENT_CONFIG[movementTypeKey]?.label || movementTypeKey;
+                                })()
+                              }
+                              color={
+                                (() => {
+                                  // If group has damage records, use damage color
+                                  if (hasDamageInGroup) {
+                                    return MOVEMENT_CONFIG['damage']?.color || 'error';
+                                  }
+                                  // If multiple movement types, use secondary
+                                  if (group.movementTypes.length > 1) {
+                                    return 'secondary';
+                                  }
+                                  // Single movement type
+                                  return MOVEMENT_CONFIG[movementTypeKey]?.color || 'default';
+                                })()
+                              }
+                              size="small"
+                              icon={
+                                (hasDamageInGroup || (group.movementTypes.length === 1 && MovementIcon))
+                                  ? <MovementIcon sx={{ fontSize: '0.875rem' }} />
+                                  : null
+                              }
+                              sx={{ height: 24, fontSize: '0.75rem' }}
+                            />
+                          </TableCell>
+
+                          {/* Status Summary */}
+                          <TableCell sx={{ py: 1.5 }}>
+                            <Stack direction="row" spacing={0.5} flexWrap="wrap">
+                              {statusChips.length > 0 ? (
+                                statusChips.map(({ status, label, count, color }) => (
+                                  <Chip
+                                    key={`${group.key}-${status}`}
+                                    label={`${label} ${count}`}
+                                    size="small"
+                                    color={color}
+                                    variant="outlined"
+                                    sx={{ height: 24, fontSize: '0.7rem' }}
+                                  />
+                                ))
+                              ) : (
+                                <Chip
+                                  label={
+                                    typeof stock.status === 'object' && stock.status?.label
+                                      ? stock.status.label
+                                      : stock.status || 'N/A'
+                                  }
+                                  size="small"
+                                  color={
+                                    typeof stock.status === 'object' && stock.status?.code
+                                      ? (stock.status.code === 'completed' || stock.status.code === 'all_delivered' ? 'success' :
+                                         stock.status.code === 'partially_delivered' || stock.status.code === 'in_transit' ? 'warning' :
+                                         stock.status.code === 'cancelled' ? 'error' : 'default')
+                                      : (stock.status === 'approved' ? 'success' :
+                                         stock.status === 'pending' ? 'warning' :
+                                         stock.status === 'rejected' ? 'error' : 'default')
+                                  }
+                                  sx={{ height: 24, fontSize: '0.75rem' }}
+                                />
+                              )}
+                            </Stack>
+                          </TableCell>
+
+                          {/* Quantity */}
+                          <TableCell align="right" sx={{ py: 1.5 }}>
+                            <Box display="flex" alignItems="center" justifyContent="flex-end" gap={1}>
+                              <Typography
+                                variant="body2"
+                                fontWeight="600"
+                                color={isReduction ? 'error.main' : 'success.main'}
+                              >
+                                {isDamageVerification ? (
+                                  // For damaged items, show the damaged quantity with special formatting
+                                  <Tooltip title="Damaged items (not restored to inventory)">
+                                    <span style={{ color: 'error.main' }}>
+                                      {formatQuantity(displayQuantity)} <span style={{ fontSize: '0.7em', opacity: 0.7 }}>(damaged)</span>
+                                    </span>
+                                  </Tooltip>
+                                ) : isReturnTransaction && displayQuantity === 0 ? (
+                                  // For return transactions with 0 quantity, show as return (not damaged)
+                                  <Tooltip title="Return transaction">
+                                    <span style={{ color: stock.movement_type === 'return' ? 'warning.main' : 'success.main' }}>
+                                      {formatQuantity(displayQuantity)} <span style={{ fontSize: '0.7em', opacity: 0.7 }}>(return)</span>
+                                    </span>
+                                  </Tooltip>
+                                ) : (
+                                  <>
+                                    {isReduction ? '−' : '+'}
+                                    {formatQuantity(displayQuantity)}
+                                  </>
+                                )}
+                              </Typography>
+
+                              {group.runningBalance !== null && group.runningBalance !== undefined && (
+                                <>
+                                  <Typography variant="body2" color="text.secondary">→</Typography>
+                                  <Tooltip title="Running Balance">
+                                    <Typography
+                                      variant="body2"
+                                      fontWeight="600"
+                                      sx={{
+                                        px: 1,
+                                        py: 0.3,
+                                        bgcolor: 'grey.100',
+                                        borderRadius: 0.5,
+                                        fontSize: '0.875rem'
+                                      }}
+                                    >
+                                      {formatQuantity(group.runningBalance)}
+                                    </Typography>
+                                  </Tooltip>
+                                </>
+                              )}
+                            </Box>
+                          </TableCell>
+
+                          {/* Value */}
+                          <TableCell align="right" sx={{ py: 1.5 }}>
+                            <Typography variant="body2" fontWeight="600">
+                              {formatCurrency(group.totalValue)}
+                            </Typography>
+                          </TableCell>
+
+                          {/* Date & summary */}
+                          <TableCell sx={{ py: 1.5 }}>
+                            <Typography variant="body2" fontWeight="600">
+                              {formatDate(stock.transaction_date)}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {formatTime(stock.occurred_at || stock.created_at || stock.transaction_date)}
+                            </Typography>
+                            <Box mt={0.5}>
+                              <Typography variant="body2" color="text.secondary">
+                                {summaryLine}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {beneficiarySummary}
+                              </Typography>
+                              <Box display="flex" alignItems="center" gap={0.5} mt={0.3}>
+                                {group.hasAttachments && (
+                                  <Tooltip title="Attachments available">
+                                    <AttachFileIcon sx={{ fontSize: '0.9rem', color: 'text.secondary' }} />
+                                  </Tooltip>
+                                )}
+                              </Box>
+                            </Box>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={8} align="center" sx={{ py: 8 }}>
+                        <InventoryIcon sx={{ fontSize: '3rem', color: 'text.disabled', mb: 2 }} />
+                        <Typography variant="body1" color="text.secondary" fontWeight="500">
+                          {hasActiveFilters ? 'No transactions found' : 'No transactions yet'}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" mt={0.5}>
+                          {hasActiveFilters
+                            ? 'Try adjusting your filters'
+                            : 'Transactions will appear here'}
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </Box>
+
+            {/* Pagination */}
+            {filteredStocks.length > 0 && (
+              <Box sx={{ px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography variant="body2" color="text.secondary">
+                  {page * limit + 1}–{Math.min((page + 1) * limit, filteredStocks.length)} of {filteredStocks.length}
+                </Typography>
+                <TablePagination
+                  component="div"
+                  count={filteredStocks.length}
+                  page={page}
+                  onPageChange={(_, newPage) => setPage(newPage)}
+                  rowsPerPage={limit}
+                  onRowsPerPageChange={(e) => {
+                    setLimit(parseInt(e.target.value, 10));
+                    setPage(0);
+                  }}
+                  rowsPerPageOptions={[10, 25, 50, 100]}
+                  sx={{ border: 0 }}
+                />
+              </Box>
+            )}
+          </>
+        )}
+      </Card>
+
+      {/* Modal for details */}
+      <TransactionDetailsModal
+        open={modalOpen}
+        onClose={handleCloseModal}
+        group={selectedGroup}
       />
 
-      {/* Filters Panel */}
-      <Collapse in={filters.showFilters}>
-        <Box sx={{ p: 3, backgroundColor: 'grey.50' }}>
-          <Grid container spacing={2} alignItems="center">
-            <Grid item xs={12} sm={6} md={2.4}>
-              <TextField
-                fullWidth
-                size="small"
-                label="From Date"
-                type="date"
-                value={filters.dateFrom}
-                onChange={(e) => handleFilterChange('dateFrom', e.target.value)}
-                InputLabelProps={{ shrink: true }}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={2.4}>
-              <TextField
-                fullWidth
-                size="small"
-                label="To Date"
-                type="date"
-                value={filters.dateTo}
-                onChange={(e) => handleFilterChange('dateTo', e.target.value)}
-                InputLabelProps={{ shrink: true }}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6} md={2.4}>
-              <TextField
-                fullWidth
-                size="small"
-                select
-                label="Movement Type"
-                value={filters.movementType}
-                onChange={(e) => handleFilterChange('movementType', e.target.value)}
-              >
-                <MenuItem value="">All Movements</MenuItem>
-                <MenuItem value="stock_in">Stock In</MenuItem>
-                <MenuItem value="stock_out">Stock Out</MenuItem>
-                <MenuItem value="adjustment">Adjustment</MenuItem>
-                <MenuItem value="transfer">Transfer</MenuItem>
-                <MenuItem value="distribution">Distribution</MenuItem>
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={6} md={2.4}>
-              <TextField
-                fullWidth
-                size="small"
-                select
-                label="Transaction Type"
-                value={filters.transactionType}
-                onChange={(e) => handleFilterChange('transactionType', e.target.value)}
-              >
-                <MenuItem value="">All Transactions</MenuItem>
-                <MenuItem value="purchase">Purchase</MenuItem>
-                <MenuItem value="grant">Grant</MenuItem>
-                <MenuItem value="distribution">Distribution</MenuItem>
-                <MenuItem value="damage">Damage/Loss</MenuItem>
-                <MenuItem value="expired">Expired</MenuItem>
-                <MenuItem value="adjustment">Adjustment</MenuItem>
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={6} md={2.4}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Search Items"
-                value={filters.itemSearch}
-                onChange={(e) => handleFilterChange('itemSearch', e.target.value)}
-                placeholder="Item name or reference"
-              />
-            </Grid>
-            <Grid item xs={12} sx={{ textAlign: 'right' }}>
-              <Button
-                startIcon={<ClearIcon />}
-                onClick={clearFilters}
-                size="small"
-              >
-                Clear Filters
-              </Button>
-            </Grid>
-          </Grid>
-        </Box>
-      </Collapse>
-
-      <Divider />
-
-      {/* Loading State */}
-      {loading && (
-        <Box display="flex" justifyContent="center" alignItems="center" p={4}>
-          <CircularProgress />
-          <Typography sx={{ ml: 2 }}>Loading transaction history...</Typography>
-        </Box>
-      )}
-
-      {/* Table */}
-      {!loading && (
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ width: '50px' }}></TableCell>
-                <TableCell sx={{ width: '240px', fontWeight: 600, color: 'text.secondary' }}>
-                  Item & Reference
-                </TableCell>
-                <TableCell sx={{ width: '120px', fontWeight: 600, color: 'text.secondary' }}>
-                  Movement
-                </TableCell>
-                <TableCell sx={{ width: '140px', fontWeight: 600, color: 'text.secondary' }}>
-                  Transaction
-                </TableCell>
-                <TableCell align="right" sx={{ width: '100px' }}>
-                  <TableSortLabel
-                    active={orderBy === 'quantity'}
-                    direction={orderBy === 'quantity' ? order : 'asc'}
-                    onClick={() => handleSort('quantity')}
-                    sx={{ fontWeight: 600, color: 'text.secondary' }}
-                  >
-                    Quantity
-                  </TableSortLabel>
-                </TableCell>
-                <TableCell align="right" sx={{ width: '140px' }}>
-                  <TableSortLabel
-                    active={orderBy === 'total_value'}
-                    direction={orderBy === 'total_value' ? order : 'asc'}
-                    onClick={() => handleSort('total_value')}
-                    sx={{ fontWeight: 600, color: 'text.secondary' }}
-                  >
-                    Total Value
-                  </TableSortLabel>
-                </TableCell>
-                <TableCell align="right" sx={{ width: '100px', fontWeight: 600, color: 'text.secondary' }}>
-                  Balance
-                </TableCell>
-                <TableCell sx={{ width: '140px' }}>
-                  <TableSortLabel
-                    active={orderBy === 'transaction_date'}
-                    direction={orderBy === 'transaction_date' ? order : 'asc'}
-                    onClick={() => handleSort('transaction_date')}
-                    sx={{ fontWeight: 600, color: 'text.secondary' }}
-                  >
-                    Date & Time
-                  </TableSortLabel>
-                </TableCell>
-                <TableCell sx={{ width: '120px', fontWeight: 600, color: 'text.secondary' }}>
-                  Reference
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {paginatedStocks.length > 0 ? (
-                paginatedStocks.map((stock) => {
-                  const isExpanded = expandedRows.has(stock.id);
-                  const hasDetails = stock.source || stock.destination || stock.batch_number || stock.remarks;
-                  
-                  return (
-                    <>
-                      <TableRow hover key={stock.id}>
-                        {/* Expand/Collapse Button */}
-                        <TableCell>
-                          {hasDetails && (
-                            <IconButton
-                              size="small"
-                              onClick={() => handleExpandRow(stock.id)}
-                              sx={{ color: 'text.secondary' }}
-                            >
-                              {isExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                            </IconButton>
-                          )}
-                        </TableCell>
-                        
-                        {/* Item & Reference */}
-                        <TableCell>
-                          <Box>
-                            <Typography fontWeight="600" noWrap sx={{ maxWidth: '200px' }}>
-                              {safeGet(stock, 'inventory.item_name', 'Unknown Item')}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary" noWrap>
-                              {safeGet(stock, 'inventory.item_type', '')} 
-                              {safeGet(stock, 'inventory.item_type', '') && safeGet(stock, 'inventory.unit', '') && ' • '}
-                              {safeGet(stock, 'inventory.unit', '')}
-                            </Typography>
-                          </Box>
-                        </TableCell>
-
-                        {/* Movement Type */}
-                        <TableCell>
-                          {getMovementTypeLabel(stock.movement_type)}
-                        </TableCell>
-
-                        {/* Transaction Type */}
-                        <TableCell>
-                          {getTransactionTypeLabel(stock.transaction_type)}
-                        </TableCell>
-
-                        {/* Quantity - FIXED: Proper sign handling */}
-                        <TableCell align="right">
-                          <Typography 
-                            variant="body2" 
-                            fontWeight="600"
-                            color={isStockReduction(stock.movement_type, stock.transaction_type) ? 'error.main' : 'success.main'}
-                          >
-                            {isStockReduction(stock.movement_type, stock.transaction_type) ? '-' : '+'}{formatQuantity(Math.abs(stock.quantity || 0))}
-                          </Typography>
-                        </TableCell>
-
-                        {/* Total Value */}
-                        <TableCell align="right">
-                          <Typography variant="body2" fontWeight="500">
-                            {formatCurrency(stock.total_value)}
-                          </Typography>
-                        </TableCell>
-
-                        {/* Running Balance */}
-                        <TableCell align="right">
-                          <Typography variant="body2" color="text.secondary">
-                            {formatQuantity(stock.running_balance)}
-                          </Typography>
-                        </TableCell>
-
-                        {/* Date & Time */}
-                        <TableCell>
-                          <Typography variant="body2" color="text.primary">
-                            {formatDate(stock.transaction_date)}
-                          </Typography>
-                        </TableCell>
-
-                        {/* Reference */}
-                        <TableCell>
-                          <Typography variant="body2" color="text.secondary" noWrap>
-                            {stock.reference || '—'}
-                          </Typography>
-                        </TableCell>
-                      </TableRow>
-                      
-                      {/* Expandable Details Row */}
-                      {hasDetails && (
-                        <HistoryDetailsRow stock={stock} isOpen={isExpanded} />
-                      )}
-                    </>
-                  );
-                })
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
-                    <Typography variant="h6" color="text.secondary" gutterBottom>
-                      No transaction history found
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {filters.dateFrom || filters.dateTo || filters.movementType || filters.transactionType || filters.itemSearch
-                        ? 'Try adjusting your filters to see more results.'
-                        : 'Transaction history will appear here once stock movements are recorded.'
-                      }
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
-
-      {/* Pagination */}
-      {!loading && filteredStocks.length > 0 && (
-        <Box p={2}>
-          <TablePagination
-            component="div"
-            count={filteredStocks.length}
-            page={page}
-            onPageChange={(_, newPage) => setPage(newPage)}
-            rowsPerPage={limit}
-            onRowsPerPageChange={(e) => {
-              setLimit(parseInt(e.target.value, 10));
-              setPage(0);
-            }}
-            rowsPerPageOptions={[10, 25, 50, 100]}
-            showFirstButton
-            showLastButton
-          />
-        </Box>
-      )}
-    </Card>
+      {/* Hidden printable report */}
+      <Box sx={{ display: 'none' }}>
+        <InventoryHistoryReport
+          ref={reportRef}
+          groups={filteredStocks}
+          summary={reportSummary}
+          isPrinting={isPrinting}
+        />
+      </Box>
+    </>
   );
-};
-
-// PropTypes for type checking
-TransactionHistoryTable.propTypes = {
-  stocks: PropTypes.arrayOf(
-    PropTypes.shape({
-      id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-      transaction_date: PropTypes.string,
-      movement_type: PropTypes.string,
-      transaction_type: PropTypes.string,
-      quantity: PropTypes.number,
-      unit_cost: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-      total_value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-      running_balance: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-      reference: PropTypes.string,
-      source: PropTypes.string,
-      destination: PropTypes.string,
-      batch_number: PropTypes.string,
-      expiry_date: PropTypes.string,
-      remarks: PropTypes.string,
-      transacted_by: PropTypes.oneOfType([
-        PropTypes.string,
-        PropTypes.shape({
-          fname: PropTypes.string,
-          mname: PropTypes.string,
-          lname: PropTypes.string,
-          extension_name: PropTypes.string,
-          email: PropTypes.string,
-          username: PropTypes.string
-        })
-      ]),
-      verified_by: PropTypes.oneOfType([
-        PropTypes.string,
-        PropTypes.shape({
-          fname: PropTypes.string,
-          mname: PropTypes.string,
-          lname: PropTypes.string,
-          extension_name: PropTypes.string,
-          email: PropTypes.string,
-          username: PropTypes.string
-        })
-      ]),
-      inventory: PropTypes.shape({
-        item_name: PropTypes.string,
-        item_type: PropTypes.string,
-        unit: PropTypes.string
-      })
-    })
-  ),
-  loading: PropTypes.bool,
-  onRefresh: PropTypes.func,
-  error: PropTypes.string
-};
-
-// PropTypes for HistoryDetailsRow
-HistoryDetailsRow.propTypes = {
-  stock: PropTypes.object.isRequired,
-  isOpen: PropTypes.bool.isRequired
 };
 
 export default TransactionHistoryTable;

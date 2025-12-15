@@ -33,14 +33,16 @@ function Program({ user }) {
     setNotification(prev => ({ ...prev, open: false }));
   }, []);
 
-  // Fetch subsidy programs
+  // ✅ FIXED: Fetch subsidy programs matching backend structure
   const fetchPrograms = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
       const { data } = await axiosInstance.get('/api/subsidy-programs');
+      // Backend returns: { success: true, data: [...programs] }
       const programData = data?.data || data || [];
+      console.log('Fetched subsidy programs:', programData);
       setPrograms(programData);
     } catch (err) {
       console.error('Error fetching programs:', err);
@@ -52,7 +54,7 @@ function Program({ user }) {
     }
   }, []);
 
-  // Approve program
+  // ✅ FIXED: Approve program
   const handleApproveProgram = useCallback(
     async (programId) => {
       if (!programId) {
@@ -70,7 +72,7 @@ function Program({ user }) {
 
         // Add notification for program approval (only for important programs)
         const approvedProgram = programs.find(p => p.id === programId);
-        if (approvedProgram && approvedProgram.beneficiaries_count > 10) {
+        if (approvedProgram && approvedProgram.total_beneficiaries > 10) {
           addNotification({
             type: 'program_approval',
             title: 'Program Approved',
@@ -85,7 +87,7 @@ function Program({ user }) {
           });
         }
 
-        // Update local state
+        // Update local state - backend changes status to 'ongoing' when approved
         setPrograms(prev =>
           prev.map(p => (p.id === programId ? { ...p, approval_status: 'approved', status: 'ongoing' } : p))
         );
@@ -103,7 +105,7 @@ function Program({ user }) {
     [user, programs, selectedProgram, showNotification, addNotification]
   );
 
-  // Cancel program - UPDATED LOGIC: Only pending programs can be cancelled
+  // ✅ FIXED: Cancel program - Only pending programs can be cancelled
   const handleCancelProgram = useCallback(
     async (programId) => {
       if (!programId) {
@@ -144,7 +146,7 @@ function Program({ user }) {
     [user, programs, selectedProgram, showNotification]
   );
 
-  // Complete program (coordinator only)
+  // ✅ FIXED: Complete program (coordinator only)
   const handleCompleteProgram = useCallback(
     async (programId) => {
       if (!programId) {
@@ -178,11 +180,25 @@ function Program({ user }) {
     [user, selectedProgram, showNotification]
   );
 
-  // Modal handlers
-  const handleViewProgram = useCallback((program) => {
-    setSelectedProgram(program);
-    setIsModalOpen(true);
-  }, []);
+  // ✅ FIXED: View program - Fetch full details from backend
+  const handleViewProgram = useCallback(async (program) => {
+    try {
+      // Fetch full program details including beneficiaries and items
+      const response = await axiosInstance.get(`/api/subsidy-programs/${program.id}`);
+      // Backend returns: { program: {...}, beneficiaries: [...] }
+      const fullProgram = response.data.program || response.data;
+      
+      setSelectedProgram(fullProgram);
+      setIsModalOpen(true);
+    } catch (error) {
+      console.error('Error fetching program details:', error);
+      showNotification('Failed to load program details', 'error');
+      
+      // Fallback: use the program data we already have
+      setSelectedProgram(program);
+      setIsModalOpen(true);
+    }
+  }, [showNotification]);
 
   const handleCloseModal = useCallback(() => {
     setIsModalOpen(false);

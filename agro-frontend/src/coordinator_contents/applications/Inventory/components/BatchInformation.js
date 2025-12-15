@@ -1,8 +1,23 @@
 /* eslint-disable no-unused-vars */
 import PropTypes from 'prop-types';
-import { Grid, TextField, FormControl, InputLabel, Select, MenuItem, Typography, Box, Button, Alert } from '@mui/material';
+import { 
+  Grid, 
+  TextField, 
+  FormControl, 
+  InputLabel, 
+  Select, 
+  MenuItem, 
+  Typography, 
+  Box, 
+  Button, 
+  Alert,
+  Autocomplete
+} from '@mui/material';
 import { useState, useEffect } from 'react';
 import AddIcon from '@mui/icons-material/Add';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import axiosInstance from '../../../../api/axiosInstance';
 
 function BatchInformation({ formData, setFormData }) {
@@ -13,28 +28,43 @@ function BatchInformation({ formData, setFormData }) {
   const [creatingLocation, setCreatingLocation] = useState(false);
   const [locationError, setLocationError] = useState('');
 
+  // ✅ Predefined source/supplier suggestions
+  const [sourceSuggestions, setSourceSuggestions] = useState([
+    'Department of Agriculture (DA)',
+    'National Food Authority (NFA)',
+    'Local Government Unit (LGU)',
+    'Cooperative'
+  ]);
+
   useEffect(() => {
     fetchLocations();
+    loadRecentSources();
   }, []);
-
-  // Check if we should show the create form when locations are loaded
-  useEffect(() => {
-    if (locations.length === 0 && !showNewLocationForm) {
-      setShowNewLocationForm(true);
-    }
-  }, [locations.length, showNewLocationForm]);
 
   const fetchLocations = async () => {
     try {
       const response = await axiosInstance.get('/api/inventory/locations');
       const data = Array.isArray(response.data) ? response.data : response.data?.data || [];
       setLocations(data);
-      // If locations are loaded and we have a create form open, close it
-      if (data.length > 0 && showNewLocationForm) {
-        setShowNewLocationForm(false);
-      }
     } catch (err) {
       console.error('Error fetching locations:', err);
+    }
+  };
+
+  // ✅ Load recently used sources from backend (optional)
+  const loadRecentSources = async () => {
+    try {
+      const response = await axiosInstance.get('/api/inventory/recent-sources');
+      const recentSources = Array.isArray(response.data) 
+        ? response.data 
+        : response.data?.data || [];
+      
+      // Merge with predefined suggestions (avoid duplicates)
+      const allSources = [...new Set([...sourceSuggestions, ...recentSources])];
+      setSourceSuggestions(allSources);
+    } catch (err) {
+      // If endpoint doesn't exist, just use predefined suggestions
+      console.log('Recent sources endpoint not available, using predefined list');
     }
   };
 
@@ -51,7 +81,7 @@ function BatchInformation({ formData, setFormData }) {
       const response = await axiosInstance.post('/api/inventory/locations', {
         name: newLocationName.trim(),
         address: newLocationAddress.trim() || null,
-        location_type: 'warehouse', // Default type
+        location_type: 'warehouse',
         remarks: null
       });
 
@@ -77,7 +107,7 @@ function BatchInformation({ formData, setFormData }) {
 
   return (
     <Box sx={{ borderTop: '1px solid', borderColor: 'grey.200', pt: 3 }}>
-      {/* Title - Exact match to sample */}
+      {/* Title */}
       <Typography variant="body2" fontWeight="600" sx={{ mb: 2, fontSize: '0.875rem', color: '#111827' }}>
         Batch Information
       </Typography>
@@ -149,7 +179,7 @@ function BatchInformation({ formData, setFormData }) {
         </Grid>
         <Grid item xs={12} sm={6}>
           <Typography variant="body2" sx={{ mb: 0.5, fontSize: '0.875rem', fontWeight: 500, color: '#374151' }}>
-            Unit Cost ($) *
+            Unit Cost (₱) *
           </Typography>
           <TextField
             fullWidth
@@ -191,37 +221,62 @@ function BatchInformation({ formData, setFormData }) {
             </Typography>
           </Box>
         </Grid>
+        
+        {/* Location field */}
         <Grid item xs={12} sm={6}>
           <Typography variant="body2" sx={{ mb: 0.5, fontSize: '0.875rem', fontWeight: 500, color: '#374151' }}>
-            Location *
+            Inventory *
           </Typography>
-          {locations.length > 0 && !showNewLocationForm ? (
+          
+          {!showNewLocationForm ? (
             <>
-              <FormControl fullWidth>
-                <Select
-                  value={formData.location || ''}
-                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                  required
-                  sx={{
-                    borderRadius: 2,
-                    border: '1px solid',
-                    borderColor: '#d1d5db',
-                    '&:focus-within': {
-                      borderColor: '#2563eb',
-                      boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.1)'
-                    },
-                    '& .MuiOutlinedInput-notchedOutline': {
-                      border: 'none'
-                    }
+              {locations.length > 0 ? (
+                <FormControl fullWidth>
+                  <Select
+                    value={formData.location || ''}
+                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                    required
+                    displayEmpty
+                    sx={{
+                      borderRadius: 2,
+                      border: '1px solid',
+                      borderColor: '#d1d5db',
+                      '&:focus-within': {
+                        borderColor: '#2563eb',
+                        boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.1)'
+                      },
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        border: 'none'
+                      }
+                    }}
+                  >
+                    <MenuItem value="" disabled>
+                      <em>Select a location</em>
+                    </MenuItem>
+                    {locations.map((location) => (
+                      <MenuItem key={location.id} value={location.id.toString()}>
+                        {location.name} {location.address ? `(${location.address})` : ''}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              ) : (
+                <Box 
+                  sx={{ 
+                    p: 2, 
+                    backgroundColor: '#fef3c7', 
+                    borderRadius: 2, 
+                    border: '1px solid', 
+                    borderColor: '#fbbf24',
+                    mb: 1
                   }}
                 >
-                  {locations.map((location) => (
-                    <MenuItem key={location.id} value={location.id.toString()}>
-                      {location.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+                  <Typography variant="body2" sx={{ fontSize: '0.875rem', color: '#92400e' }}>
+                    No locations available. Please create one first.
+                  </Typography>
+                </Box>
+              )}
+              
               <Button
                 startIcon={<AddIcon />}
                 onClick={() => setShowNewLocationForm(true)}
@@ -229,21 +284,26 @@ function BatchInformation({ formData, setFormData }) {
                   mt: 1,
                   textTransform: 'none',
                   fontSize: '0.875rem',
-                  color: '#2563eb'
+                  color: '#2563eb',
+                  fontWeight: 500
                 }}
                 size="small"
               >
-                Add New Location
+                {locations.length === 0 ? 'Create Location' : 'Add New Location'}
               </Button>
             </>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <Typography variant="body2" sx={{ fontSize: '0.875rem', color: '#6b7280' }}>
-                {locations.length === 0 ? 'No locations available. Create one:' : 'Create New Location:'}
+              <Typography variant="body2" sx={{ fontSize: '0.875rem', color: '#6b7280', fontWeight: 500 }}>
+                Create New Location:
               </Typography>
+              
               {locationError && (
-                <Alert severity="error" sx={{ fontSize: '0.875rem' }}>{locationError}</Alert>
+                <Alert severity="error" sx={{ fontSize: '0.875rem' }}>
+                  {locationError}
+                </Alert>
               )}
+              
               <TextField
                 fullWidth
                 required
@@ -268,6 +328,7 @@ function BatchInformation({ formData, setFormData }) {
                   }
                 }}
               />
+              
               <TextField
                 fullWidth
                 label="Address (Optional)"
@@ -291,6 +352,7 @@ function BatchInformation({ formData, setFormData }) {
                   }
                 }}
               />
+              
               <Box sx={{ display: 'flex', gap: 1 }}>
                 <Button
                   variant="contained"
@@ -301,91 +363,125 @@ function BatchInformation({ formData, setFormData }) {
                     backgroundColor: '#2563eb',
                     '&:hover': { backgroundColor: '#1d4ed8' },
                     textTransform: 'none',
-                    px: 2
+                    px: 2,
+                    fontWeight: 500
                   }}
                   size="small"
                 >
                   {creatingLocation ? 'Creating...' : 'Create Location'}
                 </Button>
-                {locations.length > 0 && (
-                  <Button
-                    variant="outlined"
-                    onClick={() => {
-                      setShowNewLocationForm(false);
-                      setNewLocationName('');
-                      setNewLocationAddress('');
-                      setLocationError('');
-                    }}
-                    sx={{
-                      borderRadius: 2,
-                      textTransform: 'none',
-                      px: 2
-                    }}
-                    size="small"
-                  >
-                    Cancel
-                  </Button>
-                )}
+                <Button
+                  variant="outlined"
+                  onClick={() => {
+                    setShowNewLocationForm(false);
+                    setNewLocationName('');
+                    setNewLocationAddress('');
+                    setLocationError('');
+                  }}
+                  sx={{
+                    borderRadius: 2,
+                    textTransform: 'none',
+                    px: 2,
+                    borderColor: '#d1d5db',
+                    color: '#6b7280',
+                    '&:hover': {
+                      borderColor: '#9ca3af',
+                      backgroundColor: '#f9fafb'
+                    }
+                  }}
+                  size="small"
+                >
+                  Cancel
+                </Button>
               </Box>
             </Box>
           )}
         </Grid>
+        
         <Grid item xs={12} sm={6}>
           <Typography variant="body2" sx={{ mb: 0.5, fontSize: '0.875rem', fontWeight: 500, color: '#374151' }}>
             Date Received *
           </Typography>
-          <TextField
-            fullWidth
-            type="date"
-            required
-            value={formData.dateReceived || new Date().toISOString().split('T')[0]}
-            onChange={(e) => setFormData({ ...formData, dateReceived: e.target.value })}
-            InputLabelProps={{ shrink: true }}
-            sx={{
-              '& .MuiOutlinedInput-root': {
-                borderRadius: 2,
-                px: 1.5,
-                py: 1,
-                border: '1px solid',
-                borderColor: '#d1d5db',
-                '&:focus-within': {
-                  borderColor: '#2563eb',
-                  boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.1)'
+          <LocalizationProvider dateAdapter={AdapterDateFns}>
+            <DatePicker
+              value={formData.dateReceived ? new Date(formData.dateReceived) : new Date()}
+              onChange={(newValue) => {
+                if (newValue && !Number.isNaN(newValue.getTime())) {
+                  const year = newValue.getFullYear();
+                  const month = String(newValue.getMonth() + 1).padStart(2, '0');
+                  const day = String(newValue.getDate()).padStart(2, '0');
+                  setFormData({ ...formData, dateReceived: `${year}-${month}-${day}` });
                 }
-              },
-              '& .MuiOutlinedInput-notchedOutline': {
-                border: 'none'
-              }
-            }}
-          />
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  fullWidth
+                  required
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: 2,
+                      px: 1.5,
+                      py: 1,
+                      border: '1px solid',
+                      borderColor: '#d1d5db',
+                      '&:focus-within': {
+                        borderColor: '#2563eb',
+                        boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.1)'
+                      }
+                    },
+                    '& .MuiOutlinedInput-notchedOutline': {
+                      border: 'none'
+                    }
+                  }}
+                />
+              )}
+            />
+          </LocalizationProvider>
         </Grid>
+        
         <Grid item xs={12} sm={6}>
           <Typography variant="body2" sx={{ mb: 0.5, fontSize: '0.875rem', fontWeight: 500, color: '#374151' }}>
             Expiry Date
           </Typography>
-          <TextField
-            fullWidth
-            type="date"
-            value={formData.expiryDate || ''}
-            onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
-            InputLabelProps={{ shrink: true }}
-            sx={{
-              '& .MuiOutlinedInput-root': {
-                borderRadius: 2,
-                px: 1.5,
-                py: 1,
-                border: '1px solid',
-                borderColor: '#d1d5db',
-                '&:focus-within': {
-                  borderColor: '#2563eb',
-                  boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.1)'
+          <LocalizationProvider dateAdapter={AdapterDateFns}>
+            <DatePicker
+              value={formData.expiryDate ? new Date(formData.expiryDate) : null}
+              minDate={new Date()}
+              onChange={(newValue) => {
+                if (newValue && !Number.isNaN(newValue.getTime())) {
+                  const year = newValue.getFullYear();
+                  const month = String(newValue.getMonth() + 1).padStart(2, '0');
+                  const day = String(newValue.getDate()).padStart(2, '0');
+                  setFormData({ ...formData, expiryDate: `${year}-${month}-${day}` });
+                } else {
+                  setFormData({ ...formData, expiryDate: '' });
                 }
-              },
-              '& .MuiOutlinedInput-notchedOutline': {
-                border: 'none'
-              }
-            }}
-          />
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  fullWidth
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: 2,
+                      px: 1.5,
+                      py: 1,
+                      border: '1px solid',
+                      borderColor: '#d1d5db',
+                      '&:focus-within': {
+                        borderColor: '#2563eb',
+                        boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.1)'
+                      }
+                    },
+                    '& .MuiOutlinedInput-notchedOutline': {
+                      border: 'none'
+                    }
+                  }}
+                />
+              )}
+            />
+          </LocalizationProvider>
         </Grid>
       </Grid>
 
@@ -419,9 +515,6 @@ function BatchInformation({ formData, setFormData }) {
               >
                 <MenuItem value="purchase">Purchase</MenuItem>
                 <MenuItem value="grant">Grant</MenuItem>
-                <MenuItem value="return">Return</MenuItem>
-                <MenuItem value="transfer_in">Transfer In</MenuItem>
-                <MenuItem value="initial_stock">Initial Stock</MenuItem>
               </Select>
             </FormControl>
           </Grid>
@@ -452,34 +545,64 @@ function BatchInformation({ formData, setFormData }) {
               }}
             />
           </Grid>
+          
+          {/* ✅ SOURCE/SUPPLIER WITH AUTOCOMPLETE */}
           <Grid item xs={12}>
             <Typography variant="body2" sx={{ mb: 0.5, fontSize: '0.875rem', fontWeight: 500, color: '#374151' }}>
               Source/Supplier *
             </Typography>
-            <TextField
-              fullWidth
-              required
+            <Autocomplete
+              freeSolo
+              options={sourceSuggestions}
               value={formData.source || ''}
-              onChange={(e) => setFormData({ ...formData, source: e.target.value })}
-              placeholder="e.g., ABC Pharmaceutical Inc."
+              onChange={(event, newValue) => {
+                setFormData({ ...formData, source: newValue || '' });
+              }}
+              onInputChange={(event, newInputValue) => {
+                setFormData({ ...formData, source: newInputValue });
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  required
+                  placeholder="e.g., Department of Agriculture or type your own"
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: 2,
+                      px: 1.5,
+                      py: 1,
+                      border: '1px solid',
+                      borderColor: '#d1d5db',
+                      '&:focus-within': {
+                        borderColor: '#2563eb',
+                        boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.1)'
+                      }
+                    },
+                    '& .MuiOutlinedInput-notchedOutline': {
+                      border: 'none'
+                    }
+                  }}
+                />
+              )}
               sx={{
-                '& .MuiOutlinedInput-root': {
-                  borderRadius: 2,
-                  px: 1.5,
-                  py: 1,
-                  border: '1px solid',
-                  borderColor: '#d1d5db',
-                  '&:focus-within': {
-                    borderColor: '#2563eb',
-                    boxShadow: '0 0 0 2px rgba(37, 99, 235, 0.1)'
-                  }
-                },
-                '& .MuiOutlinedInput-notchedOutline': {
-                  border: 'none'
+                '& .MuiAutocomplete-listbox': {
+                  fontSize: '0.875rem'
                 }
               }}
             />
+            <Typography 
+              variant="caption" 
+              sx={{ 
+                mt: 0.5, 
+                display: 'block', 
+                color: '#6b7280',
+                fontSize: '0.75rem'
+              }}
+            >
+              Select from suggestions or type your own source/supplier
+            </Typography>
           </Grid>
+          
           <Grid item xs={12}>
             <Typography variant="body2" sx={{ mb: 0.5, fontSize: '0.875rem', fontWeight: 500, color: '#374151' }}>
               Remarks
@@ -521,4 +644,3 @@ BatchInformation.propTypes = {
 };
 
 export default BatchInformation;
-

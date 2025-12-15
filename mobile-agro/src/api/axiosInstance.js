@@ -1,46 +1,44 @@
 // /src/api/axiosInstance.js
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+a
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://maoopolagroconnect.online';
+
+console.log('📡 Axios Instance - API_URL:', API_URL);
 
 const axiosInstance = axios.create({
-  baseURL: 'http://192.168.254.101:8000',
-  timeout: 30000, // 30 seconds
+  baseURL: API_URL,
+  timeout: 30000,
   headers: {
     Accept: 'application/json',
     'Content-Type': 'application/json',
   },
+  // For HTTPS connections, ensure proper SSL handling
+  // Note: In Expo Go, SSL validation is handled by the system
+  // If you get SSL errors, ensure your certificate is valid and trusted
+  validateStatus: function (status) {
+    return status >= 200 && status < 500; // Accept all status codes < 500
+  },
 });
 
-// Request Interceptor - Add token and debug
+// Request Interceptor - Add token
 axiosInstance.interceptors.request.use(
   async (config) => {
     try {
-      // Get token from AsyncStorage
       const token = await AsyncStorage.getItem('token');
-      
-      // Debug logging
-      console.log('🔍 Request Debug:', {
-        url: config.url,
-        method: config.method?.toUpperCase(),
-        hasToken: !!token,
-        tokenPreview: token ? `${token.substring(0, 20)}...` : 'NO TOKEN',
-      });
+      console.log('🔑 Request Interceptor - Token:', token ? 'Present' : 'None');
+      console.log('📤 Request:', config.method?.toUpperCase(), config.url);
       
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
-        console.log('✅ Token added to request');
-      } else {
-        console.warn('⚠️ NO TOKEN FOUND - Request will fail if endpoint requires auth');
       }
-      
     } catch (error) {
-      console.error('❌ Error retrieving token:', error);
+      console.error('❌ Request Interceptor Error:', error);
     }
-    
     return config;
   },
   (error) => {
-    console.error('❌ Request interceptor error:', error);
+    console.error('❌ Request Interceptor Failed:', error);
     return Promise.reject(error);
   }
 );
@@ -48,46 +46,24 @@ axiosInstance.interceptors.request.use(
 // Response Interceptor - Handle errors
 axiosInstance.interceptors.response.use(
   (response) => {
-    // Log successful responses
-    console.log('✅ Response:', {
-      url: response.config.url,
-      status: response.status,
-      hasData: !!response.data,
-    });
+    console.log('✅ Response:', response.status, response.config.url);
     return response;
   },
   async (error) => {
+    console.log('🔴 Response Error Interceptor Triggered');
+    
     const originalRequest = error.config;
 
-    // Enhanced error logging
     if (error.response) {
       const { status, data } = error.response;
-      
-      console.error('❌ API Error:', {
-        url: originalRequest?.url,
-        method: originalRequest?.method?.toUpperCase(),
-        status,
-        message: data?.message || data?.error,
-        data: JSON.stringify(data).substring(0, 200),
-      });
+      console.log('📥 Error Response:', status, data);
 
-      // Handle 401 Unauthorized
       if (status === 401 && !originalRequest._retry) {
+        console.log('🔒 401 Unauthorized - Clearing auth data');
         originalRequest._retry = true;
-        
-        console.warn('🔐 401 Unauthorized - Token may be expired or invalid');
-        
-        // Check if token exists
-        const token = await AsyncStorage.getItem('token');
-        console.log('Token check:', token ? 'EXISTS' : 'MISSING');
-        
-        // Clear invalid token
+
         await AsyncStorage.multiRemove(['token', 'userData']);
-        console.log('🗑️ Cleared auth data');
-        
-        // You might want to trigger a logout/redirect to login here
-        // Example: navigationRef.current?.navigate('Login');
-        
+
         return Promise.reject({
           ...error,
           message: 'Session expired. Please login again.',
@@ -95,8 +71,8 @@ axiosInstance.interceptors.response.use(
         });
       }
 
-      // Handle other status codes
       if (status === 403) {
+        console.log('🚫 403 Forbidden');
         return Promise.reject({
           ...error,
           message: data?.message || 'Access denied',
@@ -105,6 +81,7 @@ axiosInstance.interceptors.response.use(
       }
 
       if (status === 404) {
+        console.log('🔍 404 Not Found');
         return Promise.reject({
           ...error,
           message: data?.message || 'Resource not found',
@@ -113,9 +90,10 @@ axiosInstance.interceptors.response.use(
       }
 
       if (status === 422) {
+        console.log('⚠️ 422 Validation Error:', data?.errors);
         const errors = data?.errors || {};
         const errorMessages = Object.values(errors).flat().join(', ');
-        
+
         return Promise.reject({
           ...error,
           message: errorMessages || data?.message || 'Validation error',
@@ -125,28 +103,59 @@ axiosInstance.interceptors.response.use(
       }
 
       if (status >= 500) {
+        console.log('💥 Server Error:', status);
         return Promise.reject({
           ...error,
           message: 'Server error. Please try again later.',
           isServerError: true,
         });
       }
+    }
 
-    } else if (error.request) {
-      console.error('❌ Network Error:', {
-        url: originalRequest?.url,
-        message: 'No response from server',
-      });
-
+    if (error.request) {
+      console.log('🌐 Network Error');
+      
+      // Check for SSL/Certificate errors
+      if (error.message && (
+        error.message.includes('cert') || 
+        error.message.includes('SSL') || 
+        error.message.includes('Trust anchor') ||
+        error.message.includes('Certificate')
+      )) {
+        console.error('🔒 SSL Certificate Error:', error.message);
+        return Promise.reject({
+          ...error,
+          message: 'SSL Certificate Error: Unable to verify server certificate. Please ensure your API uses a valid SSL certificate.',
+          isSSLError: true,
+          isNetworkError: true,
+        });
+      }
+      
       return Promise.reject({
         ...error,
         message: 'Network error. Check your connection.',
         isNetworkError: true,
       });
-    } else {
-      console.error('❌ Setup Error:', error.message);
+    }
+    
+    // Check for SSL errors in the error message
+    if (error.message && (
+      error.message.includes('cert') || 
+      error.message.includes('SSL') || 
+      error.message.includes('Trust anchor') ||
+      error.message.includes('Certificate') ||
+      error.message.includes('CertPathValidatorException')
+    )) {
+      console.error('🔒 SSL Certificate Error:', error.message);
+      return Promise.reject({
+        ...error,
+        message: 'SSL Certificate Error: Unable to verify server certificate. Please ensure your API uses a valid SSL certificate from a trusted Certificate Authority (CA).',
+        isSSLError: true,
+        isNetworkError: true,
+      });
     }
 
+    console.error('❓ Unknown Error:', error);
     return Promise.reject(error);
   }
 );

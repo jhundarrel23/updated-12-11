@@ -16,6 +16,8 @@ import {
   Divider,
   useTheme
 } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useNotificationBadge } from '../hooks/useNotificationBadge';
 
 const DrawerNavigation = ({ 
   user, 
@@ -26,8 +28,10 @@ const DrawerNavigation = ({
   onClose 
 }) => {
   const theme = useTheme();
+  
+  // Use the notification badge hook for consistent count
+  const { unreadCount: unreadNotifications } = useNotificationBadge(user?.role || 'coordinator');
 
-  // Get user initials for avatar
   const getUserInitials = () => {
     if (user?.fname && user?.lname) {
       return `${user.fname[0]}${user.lname[0]}`.toUpperCase();
@@ -35,42 +39,40 @@ const DrawerNavigation = ({
     return 'U';
   };
 
-  // Get full name
   const getFullName = () => {
     const parts = [user?.fname, user?.mname, user?.lname, user?.extension_name]
       .filter(Boolean);
     return parts.join(' ') || 'User';
   };
 
-  // Navigation items configuration
   const navigationItems = [
     {
       id: 'home',
-      icon: 'home',
+      icon: 'view-dashboard-outline',
       label: 'Dashboard',
       route: 'home',
       badge: null
     },
     {
       id: 'programs',
-      icon: 'package-variant',
+      icon: 'package-variant-closed',
       label: 'Distribution Programs',
       route: 'programs',
       badge: stats?.activePrograms || 0
     },
     {
       id: 'beneficiaries',
-      icon: 'account-group',
+      icon: 'account-group-outline',
       label: 'My Beneficiaries',
       route: 'beneficiaries',
       badge: null
     },
     {
       id: 'pending',
-      icon: 'clock-outline',
-      label: 'Pending Distributions',
+      icon: 'clock-time-four-outline',
+      label: 'Enrollment Pending',
       route: 'pending',
-      badge: stats?.pendingDistributions || 0,
+      badge: stats?.pendingEnrollments || 0,
       badgeColor: '#f59e0b'
     }
   ];
@@ -78,7 +80,7 @@ const DrawerNavigation = ({
   const secondaryItems = [
     {
       id: 'statistics',
-      icon: 'chart-line',
+      icon: 'chart-bar',
       label: 'Statistics & Reports',
       route: 'statistics',
       badge: null
@@ -92,7 +94,7 @@ const DrawerNavigation = ({
     },
     {
       id: 'locations',
-      icon: 'map-marker-multiple',
+      icon: 'map-marker-radius-outline',
       label: 'Locations & Barangays',
       route: 'locations',
       badge: null
@@ -102,7 +104,7 @@ const DrawerNavigation = ({
   const settingsItems = [
     {
       id: 'profile',
-      icon: 'account',
+      icon: 'account-circle-outline',
       label: 'My Profile',
       route: 'profile',
       badge: null
@@ -112,7 +114,7 @@ const DrawerNavigation = ({
       icon: 'bell-outline',
       label: 'Notifications',
       route: 'notifications',
-      badge: 3,
+      badge: unreadNotifications,
       badgeColor: '#ef4444'
     },
     {
@@ -155,24 +157,29 @@ const DrawerNavigation = ({
         style={[
           styles.drawerItem,
           isActive && { 
-            backgroundColor: theme.colors.primaryContainer,
-            borderLeftWidth: 4,
-            borderLeftColor: theme.colors.primary
+            backgroundColor: `${theme.colors.primary}08`,
           }
         ]}
         onPress={() => handleNavigation(item.route)}
-        activeOpacity={0.7}
+        activeOpacity={0.6}
       >
-        <IconButton
-          icon={item.icon}
-          size={24}
-          iconColor={isActive ? theme.colors.primary : theme.colors.onSurfaceVariant}
-          style={styles.drawerIcon}
-        />
+        <View style={[
+          styles.iconWrapper,
+          isActive && { 
+            backgroundColor: `${theme.colors.primary}15`,
+          }
+        ]}>
+          <MaterialCommunityIcons
+            name={item.icon}
+            size={22}
+            color={isActive ? theme.colors.primary : theme.colors.onSurfaceVariant}
+          />
+        </View>
         <Text 
           style={[
             styles.drawerItemText,
-            { color: isActive ? theme.colors.primary : theme.colors.onSurface }
+            { color: isActive ? theme.colors.primary : theme.colors.onSurface },
+            isActive && { fontWeight: '600' }
           ]}
         >
           {item.label}
@@ -188,6 +195,9 @@ const DrawerNavigation = ({
             {item.badge > 99 ? '99+' : item.badge}
           </Badge>
         )}
+        {isActive && (
+          <View style={[styles.activeIndicator, { backgroundColor: theme.colors.primary }]} />
+        )}
       </TouchableOpacity>
     );
   };
@@ -195,103 +205,125 @@ const DrawerNavigation = ({
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.surface }]}>
       <StatusBar 
-        backgroundColor={theme.colors.primary} 
-        barStyle="light-content" 
+        backgroundColor={theme.colors.surface} 
+        barStyle="dark-content" 
       />
       
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        {/* User Profile Header */}
-        <View style={[styles.drawerHeader, { backgroundColor: theme.colors.primary }]}>
-          <TouchableOpacity 
-            style={styles.closeButton}
-            onPress={onClose}
-          >
-            <IconButton icon="close" iconColor="#fff" size={24} />
-          </TouchableOpacity>
+      {/* Header with Close Button */}
+      <View style={[styles.topHeader, { borderBottomColor: theme.colors.outlineVariant }]}>
+        <Text style={[styles.headerTitle, { color: theme.colors.onSurface }]}>Menu</Text>
+        <IconButton 
+          icon="close" 
+          size={24} 
+          onPress={onClose}
+          iconColor={theme.colors.onSurfaceVariant}
+        />
+      </View>
 
-          <TouchableOpacity 
-            style={styles.profileSection}
-            onPress={() => handleNavigation('profile')}
-            activeOpacity={0.8}
-          >
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        {/* User Profile Card */}
+        <TouchableOpacity 
+          style={[styles.profileCard, { backgroundColor: theme.colors.surfaceVariant }]}
+          onPress={() => handleNavigation('profile')}
+          activeOpacity={0.7}
+        >
+          <View style={styles.profileCardContent}>
             <Avatar.Text 
-              size={70} 
+              size={56} 
               label={getUserInitials()} 
-              style={styles.avatar}
+              style={[styles.avatar, { backgroundColor: theme.colors.primary }]}
+              labelStyle={styles.avatarLabel}
             />
-            <Text style={styles.drawerName}>{getFullName()}</Text>
-            <Text style={styles.drawerRole}>
-              {user?.role === 'coordinator' ? '👤 Coordinator' : '👤 User'}
-            </Text>
-            {user?.sector?.sector_name && (
-              <View style={styles.sectorBadge}>
-                <Text style={styles.sectorText}>
-                  📋 {user.sector.sector_name}
+            <View style={styles.profileInfo}>
+              <Text style={[styles.profileName, { color: theme.colors.onSurface }]} numberOfLines={1}>
+                {getFullName()}
+              </Text>
+              <View style={styles.roleContainer}>
+                <MaterialCommunityIcons 
+                  name="shield-account-outline" 
+                  size={14} 
+                  color={theme.colors.onSurfaceVariant} 
+                />
+                <Text style={[styles.profileRole, { color: theme.colors.onSurfaceVariant }]}>
+                  {user?.role === 'coordinator' ? 'Coordinator' : 'User'}
                 </Text>
               </View>
-            )}
-            <View style={styles.viewProfileButton}>
-              <Text style={styles.viewProfileText}>View Profile →</Text>
+              {user?.sector?.sector_name && (
+                <View style={styles.sectorContainer}>
+                  <MaterialCommunityIcons 
+                    name="briefcase-outline" 
+                    size={12} 
+                    color={theme.colors.primary} 
+                  />
+                  <Text style={[styles.sectorText, { color: theme.colors.primary }]} numberOfLines={1}>
+                    {user.sector.sector_name}
+                  </Text>
+                </View>
+              )}
             </View>
-          </TouchableOpacity>
-        </View>
-
-        <Divider style={styles.divider} />
+            <MaterialCommunityIcons 
+              name="chevron-right" 
+              size={24} 
+              color={theme.colors.onSurfaceVariant} 
+            />
+          </View>
+        </TouchableOpacity>
 
         {/* Main Navigation */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.colors.onSurfaceVariant }]}>
-            MAIN NAVIGATION
+            Main Navigation
           </Text>
-          {navigationItems.map(renderMenuItem)}
+          <View style={styles.menuGroup}>
+            {navigationItems.map(renderMenuItem)}
+          </View>
         </View>
-
-        <Divider style={styles.divider} />
 
         {/* Secondary Navigation */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.colors.onSurfaceVariant }]}>
-            REPORTS & DATA
+            Reports & Data
           </Text>
-          {secondaryItems.map(renderMenuItem)}
+          <View style={styles.menuGroup}>
+            {secondaryItems.map(renderMenuItem)}
+          </View>
         </View>
-
-        <Divider style={styles.divider} />
 
         {/* Settings & Support */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.colors.onSurfaceVariant }]}>
-            SETTINGS & SUPPORT
+            Settings & Support
           </Text>
-          {settingsItems.map(renderMenuItem)}
+          <View style={styles.menuGroup}>
+            {settingsItems.map(renderMenuItem)}
+          </View>
         </View>
 
         {/* App Version */}
         <View style={styles.versionContainer}>
           <Text style={[styles.versionText, { color: theme.colors.onSurfaceVariant }]}>
-            MAO Distribution v1.0.0
+            MAO Distribution System
           </Text>
           <Text style={[styles.versionSubtext, { color: theme.colors.onSurfaceVariant }]}>
-            Municipal Agriculture Office
+            Version 1.0.0
           </Text>
         </View>
       </ScrollView>
 
-      {/* Logout Button (Fixed at Bottom) */}
+      {/* Logout Button */}
       <View style={[styles.logoutContainer, { borderTopColor: theme.colors.outlineVariant }]}>
         <TouchableOpacity
           style={[styles.logoutButton, { backgroundColor: theme.colors.errorContainer }]}
           onPress={handleLogout}
           activeOpacity={0.7}
         >
-          <IconButton
-            icon="logout"
-            size={24}
-            iconColor={theme.colors.error}
-            style={styles.logoutIcon}
+          <MaterialCommunityIcons
+            name="logout-variant"
+            size={20}
+            color={theme.colors.error}
           />
           <Text style={[styles.logoutText, { color: theme.colors.error }]}>
-            Logout
+            Sign Out
           </Text>
         </TouchableOpacity>
       </View>
@@ -303,114 +335,133 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  topHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: 20,
+    paddingRight: 8,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+  },
   scrollView: {
     flex: 1,
   },
-  closeButton: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    zIndex: 10,
+  profileCard: {
+    margin: 16,
+    borderRadius: 16,
+    overflow: 'hidden',
   },
-  drawerHeader: {
-    paddingTop: 50,
-    paddingBottom: 30,
-    paddingHorizontal: 20,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-  },
-  profileSection: {
+  profileCardContent: {
+    flexDirection: 'row',
     alignItems: 'center',
+    padding: 16,
+    gap: 12,
   },
   avatar: {
-    marginBottom: 12,
-    elevation: 4,
+    elevation: 0,
   },
-  drawerName: {
+  avatarLabel: {
     fontSize: 20,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 4,
+    fontWeight: '600',
   },
-  drawerRole: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.9)',
-    marginBottom: 8,
+  profileInfo: {
+    flex: 1,
+    gap: 4,
   },
-  sectorBadge: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginTop: 4,
+  profileName: {
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  roleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  profileRole: {
+    fontSize: 13,
+  },
+  sectorContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
   },
   sectorText: {
-    color: '#fff',
     fontSize: 12,
-    fontWeight: '600',
-  },
-  viewProfileButton: {
-    marginTop: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
-  },
-  viewProfileText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  divider: {
-    marginVertical: 8,
+    fontWeight: '500',
+    flex: 1,
   },
   section: {
-    paddingVertical: 8,
+    marginTop: 8,
+    marginBottom: 16,
   },
   sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 11,
+    fontWeight: '600',
+    textTransform: 'uppercase',
     paddingHorizontal: 20,
     paddingVertical: 8,
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
+  },
+  menuGroup: {
+    paddingHorizontal: 8,
+    gap: 2,
   },
   drawerItem: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
-    paddingHorizontal: 16,
-    marginHorizontal: 8,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    position: 'relative',
+    gap: 12,
   },
-  drawerIcon: {
-    margin: 0,
+  iconWrapper: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   drawerItemText: {
     flex: 1,
     fontSize: 15,
-    fontWeight: '500',
-    marginLeft: 12,
+    letterSpacing: -0.1,
   },
   badge: {
     marginLeft: 8,
   },
+  activeIndicator: {
+    position: 'absolute',
+    right: 0,
+    top: '50%',
+    marginTop: -12,
+    width: 3,
+    height: 24,
+    borderTopLeftRadius: 3,
+    borderBottomLeftRadius: 3,
+  },
   versionContainer: {
     alignItems: 'center',
-    paddingVertical: 20,
+    paddingVertical: 24,
     paddingHorizontal: 16,
+    marginTop: 8,
   },
   versionText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
     marginBottom: 2,
   },
   versionSubtext: {
-    fontSize: 10,
+    fontSize: 11,
+    opacity: 0.6,
   },
   logoutContainer: {
     borderTopWidth: 1,
@@ -421,16 +472,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  logoutIcon: {
-    margin: 0,
+    paddingVertical: 14,
+    borderRadius: 12,
+    gap: 8,
   },
   logoutText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
-    marginLeft: 8,
+    letterSpacing: -0.1,
   },
 });
 

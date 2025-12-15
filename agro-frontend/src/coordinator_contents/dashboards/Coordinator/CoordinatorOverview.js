@@ -128,7 +128,6 @@ export default function CoordinatorOverview() {
 
 	// Option 1: Using navigate
 	const handleNavigation = (path) => {
-		console.log('Navigating to:', path);
 		try {
 			navigate(path);
 		} catch (error) {

@@ -1,11 +1,12 @@
 // =====================================================
-// FILE: ProgramsScreen.js - FIXED NAVIGATION
-// Properly handles back button visibility
+// FILE: ProgramsScreen.js - WITH SIMPLE HISTORY BUTTON
+// Uses direct TouchableOpacity - no Menu dependency
 // =====================================================
 
 import React, { useState } from 'react';
-import { View, ScrollView, StyleSheet, RefreshControl } from 'react-native';
+import { View, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { useTheme, IconButton, Text } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 // Components
 import ProgramsHeader from './components/ProgramsHeader';
@@ -17,8 +18,9 @@ import ProgramsEmpty from './components/ProgramsEmpty';
 import useProgramsData from './hooks/useProgramsData';
 
 /**
- * Programs Screen
+ * Programs Screen - WITH HISTORY BUTTON
  * Displays all distribution programs with filtering and sorting
+ * ✅ Simple clickable history icon (no Menu component)
  */
 const ProgramsScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) => {
   const theme = useTheme();
@@ -73,10 +75,16 @@ const ProgramsScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) => {
     });
   };
 
+  // ✅ Navigate to programs history list
+  const handleViewAllHistory = () => {
+    console.log('📜 Opening programs history list');
+    onNavigate('programs-history-list');
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      {/* ✅ FIXED: Only show back button when canGoBack is true */}
-      {canGoBack && (
+      {/* ✅ Header with Simple History Button */}
+      {canGoBack ? (
         <View style={[styles.headerBar, { backgroundColor: theme.colors.surface, borderBottomWidth: 1, borderBottomColor: theme.colors.outlineVariant }]}>
           <IconButton
             icon="arrow-left"
@@ -87,6 +95,40 @@ const ProgramsScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) => {
           <Text style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
             Distribution Programs
           </Text>
+          
+          {/* ✅ Simple History Button */}
+          <TouchableOpacity 
+            onPress={handleViewAllHistory}
+            style={styles.historyButton}
+            activeOpacity={0.7}
+          >
+            <MaterialCommunityIcons 
+              name="history" 
+              size={24} 
+              color={theme.colors.primary} 
+            />
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={[styles.headerBar, { backgroundColor: theme.colors.surface, borderBottomWidth: 1, borderBottomColor: theme.colors.outlineVariant }]}>
+          <View style={styles.headerContent}>
+            <Text style={[styles.headerTitle, { color: theme.colors.onSurface }]}>
+              Distribution Programs
+            </Text>
+          </View>
+          
+          {/* ✅ Simple History Button */}
+          <TouchableOpacity 
+            onPress={handleViewAllHistory}
+            style={styles.historyButton}
+            activeOpacity={0.7}
+          >
+            <MaterialCommunityIcons 
+              name="history" 
+              size={24} 
+              color={theme.colors.primary} 
+            />
+          </TouchableOpacity>
         </View>
       )}
 
@@ -146,11 +188,19 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
   },
+  headerContent: {
+    flex: 1,
+    marginLeft: 8,
+  },
   headerTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    marginLeft: 8,
     flex: 1,
+  },
+  historyButton: {
+    padding: 8,
+    marginRight: 4,
+    borderRadius: 8,
   },
   scrollView: {
     flex: 1,
@@ -158,3 +208,5 @@ const styles = StyleSheet.create({
 });
 
 export default ProgramsScreen;
+
+    

@@ -1,51 +1,52 @@
 import { Card, Typography, Grid, Button, Box } from '@mui/material';
 import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
-import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import DescriptionIcon from '@mui/icons-material/Description';
 import PropTypes from 'prop-types';
+import { useNavigate } from 'react-router-dom';
 
 function QuickActions({ onTabChange }) {
+  const navigate = useNavigate();
+
+  const goToInventoryList = () => {
+    if (onTabChange) {
+      onTabChange(1);
+    } else {
+      navigate('/coordinator/inventory-management?view=items');
+    }
+  };
+
+  const goToReports = () => {
+    if (onTabChange) {
+      onTabChange(2);
+    } else {
+      navigate('/coordinator/inventory-management?view=history');
+    }
+  };
+
+  const goToPrograms = () => {
+    navigate('/coordinator/program-management');
+  };
+
   // Match sample-inventory: package-plus, package-minus, truck, file-text
   const actions = [
     { 
       icon: <AddCircleOutlineIcon />, 
       label: 'Stock In', 
       color: 'blue',
-      onClick: () => {
-        // Switch to Inventory List tab (tab index 1)
-        if (onTabChange) onTabChange(1);
-        console.log('Stock In clicked');
-      }
-    },
-    { 
-      icon: <RemoveCircleOutlineIcon />, 
-      label: 'Stock Out', 
-      color: 'red',
-      onClick: () => {
-        // Switch to Inventory List tab (tab index 1)
-        if (onTabChange) onTabChange(1);
-        console.log('Stock Out clicked');
-      }
+      onClick: goToInventoryList
     },
     { 
       icon: <LocalShippingIcon />, 
       label: 'Distribution', 
       color: 'purple',
-      onClick: () => {
-        // Distribution tracking - disabled for now
-        console.log('Distribution clicked - Feature coming soon');
-      }
+      onClick: goToPrograms
     },
-    { 
-      icon: <DescriptionIcon />, 
-      label: 'View Reports', 
+    {
+      icon: <DescriptionIcon />,
+      label: 'Inventory Reports',
       color: 'green',
-      onClick: () => {
-        // Switch to Reports tab (tab index 4)
-        if (onTabChange) onTabChange(4);
-        console.log('View Reports clicked');
-      }
+      onClick: goToReports
     }
   ];
 

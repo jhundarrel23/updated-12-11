@@ -75,12 +75,22 @@ function ItemList() {
     try {
       setLoading(true);
       const response = await axiosInstance.get('/api/inventory/items'); 
-      console.log("API Response:", response.data);
-
+      
       const data = Array.isArray(response.data) ? response.data : response.data.data || [];
+      
+      if (data.length > 0 && data[0].batches && data[0].batches.length > 0) {
+        let batchTotal = 0;
+        data[0].batches.forEach(batch => {
+          batchTotal += parseFloat(batch.current_balance || 0);
+        });
+      }
+      
       setItems(data);
     } catch (err) {
-      console.error('Error fetching items:', err);
+      console.error('=== Error Fetching Items ===');
+      console.error('Error:', err);
+      console.error('Error Response:', err.response);
+      
       if (err.response) {
         setError(`Server responded with status ${err.response.status}`);
       } else if (err.request) {
@@ -123,10 +133,8 @@ function ItemList() {
         await axiosInstance.delete(`/api/inventory/items/${item.id}`);
         setItems((prev) => prev.filter((i) => i.id !== item.id));
         
-        // Optional: Show success message
-        console.log(`Item "${item.item_name}" deleted successfully`);
       } catch (err) {
-        console.error('Error deleting item:', err);
+        console.error('❌ Error deleting item:', err);
         
         // Improved error handling
         let errorMessage = 'Failed to delete item';
@@ -149,7 +157,6 @@ function ItemList() {
 
   // New function to handle edit
   const handleEdit = (item) => {
-    console.log('Edit item:', item);
     setSelectedItem(item);
     setEditModalOpen(true);
   };
@@ -159,14 +166,12 @@ function ItemList() {
   };
 
   const handleAddItemSubmit = (newItem) => {
-    console.log('Item Created:', newItem);
     // Refresh from backend to avoid duplicate/flicker and ensure casts/defaults
     fetchItems();
   };
 
   // New function to handle edit item submit
   const handleEditItemSubmit = (updatedItem) => {
-    console.log('Item Updated:', updatedItem);
     setItems((prev) => 
       prev.map((item) => 
         item.id === updatedItem.id ? updatedItem : item
@@ -231,7 +236,7 @@ function ItemList() {
             Inventory List
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.875rem' }}>
-            Manage and track all inventory items
+            Manage and track all inventory items • Total: {items.length} items
           </Typography>
         </Box>
         <Button

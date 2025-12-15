@@ -10,9 +10,9 @@ import {
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import InventoryIcon from '@mui/icons-material/Inventory';
-import StorageIcon from '@mui/icons-material/Storage';
 import HistoryIcon from '@mui/icons-material/History';
-import AnalyticsIcon from '@mui/icons-material/Analytics';
+import AssignmentReturnIcon from '@mui/icons-material/AssignmentReturn';
+import AssessmentIcon from '@mui/icons-material/Assessment';
 
 function PageHeader({ activeTab = 0, onTabChange }) {
   const navigationTabs = [
@@ -27,16 +27,20 @@ function PageHeader({ activeTab = 0, onTabChange }) {
       value: 1
     },
     {
-      label: 'Batch Management',
-      icon: <StorageIcon fontSize="small" />,
+      label: 'Transaction History',
+      icon: <HistoryIcon fontSize="small" />,
       value: 2
     },
     {
-      label: 'Transaction History',
-      icon: <HistoryIcon fontSize="small" />,
+      label: 'Stock Room Verification',
+      icon: <AssignmentReturnIcon fontSize="small" />,
       value: 3
     },
-  
+    {
+      label: 'Summary Reports',
+      icon: <AssessmentIcon fontSize="small" />,
+      value: 4
+    }
   ];
 
   const handleTabChange = (event, newValue) => {
@@ -71,6 +75,8 @@ function PageHeader({ activeTab = 0, onTabChange }) {
             value={activeTab}
             onChange={handleTabChange}
             aria-label="inventory management tabs"
+            variant="scrollable"
+            scrollButtons="auto"
             sx={{
               '& .MuiTab-root': {
                 minHeight: 48,

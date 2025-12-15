@@ -62,6 +62,10 @@ const formatQuantityValue = (value, unit) => {
 const getUserFullName = (user) => {
   if (!user) return 'System';
   
+  // Handle both object format and string format
+  if (typeof user === 'string') return user;
+  if (user.name) return user.name;
+  
   const parts = [
     user.fname,
     user.mname,
@@ -140,9 +144,15 @@ const getMovementTypeConfig = (movementType, transactionType) => {
 };
 
 const getTransactionTypeConfig = (transactionType) => {
+  // Handle object type
+  let typeValue = transactionType;
+  if (typeof transactionType === 'object') {
+    typeValue = transactionType?.label || transactionType?.code || 'N/A';
+  }
+  
   const typeMap = {
     purchase: { text: 'Purchase', color: 'primary' },
-    grant: { text: 'grant', color: 'success' },
+    grant: { text: 'Grant', color: 'success' },
     return: { text: 'Return', color: 'info' },
     distribution: { text: 'Distribution', color: 'primary' },
     damage: { text: 'Damaged/Lost', color: 'error' },
@@ -153,7 +163,7 @@ const getTransactionTypeConfig = (transactionType) => {
     initial_stock: { text: 'Initial Stock', color: 'default' }
   };
 
-  const transaction = typeMap[transactionType] || { text: transactionType, color: 'default' };
+  const transaction = typeMap[typeValue] || { text: typeValue || 'N/A', color: 'default' };
 
   return (
     <Chip
@@ -167,14 +177,30 @@ const getTransactionTypeConfig = (transactionType) => {
 };
 
 const getStatusLabel = (status) => {
+  // Handle object type
+  let statusValue = status;
+  let statusCode = '';
+  
+  if (typeof status === 'object') {
+    statusValue = status?.label || status?.code || 'N/A';
+    statusCode = status?.code || '';
+  } else {
+    statusCode = status || '';
+  }
+  
   const statusMap = {
     pending: { text: 'Pending', color: 'warning' },
     approved: { text: 'Approved', color: 'info' },
     rejected: { text: 'Rejected', color: 'error' },
-    completed: { text: 'Completed', color: 'success' }
+    completed: { text: 'Completed', color: 'success' },
+    allocated: { text: 'Allocated', color: 'info' },
+    out_for_delivery: { text: 'Out for Delivery', color: 'warning' },
+    delivered: { text: 'Delivered', color: 'success' },
+    unclaimed: { text: 'Unclaimed', color: 'error' },
+    returned: { text: 'Returned', color: 'error' }
   };
 
-  const statusInfo = statusMap[status] || { text: 'Unknown', color: 'default' };
+  const statusInfo = statusMap[statusCode] || statusMap[statusValue] || { text: statusValue || 'Unknown', color: 'default' };
 
   return (
     <Chip
@@ -250,14 +276,148 @@ const applyPagination = (transactions, page, limit) => {
 
 // Expandable row component for additional details
 const TransactionDetailsRow = ({ transaction, isOpen }) => {
+  const txType = typeof transaction.transaction_type === 'object' 
+    ? (transaction.transaction_type?.code || transaction.transaction_type?.label)
+    : transaction.transaction_type;
+  const isDistribution = txType === 'distribution';
+  const distributionInfo = transaction.distribution_summary || transaction.distribution;
+  
   return (
     <TableRow>
-      <TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={11}>
+      <TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={isDistribution ? 13 : 12}>
         <Collapse in={isOpen} timeout="auto" unmountOnExit>
           <Box sx={{ margin: 1, p: 2, backgroundColor: 'grey.50', borderRadius: 1 }}>
             <Typography variant="h6" gutterBottom component="div" fontWeight={600}>
               Transaction Details
             </Typography>
+            
+            {/* Distribution Details Section */}
+            {isDistribution && distributionInfo && (
+              <Box sx={{ mb: 3, p: 2, bgcolor: 'primary.50', borderRadius: 1, border: '1px solid', borderColor: 'primary.200' }}>
+                <Typography variant="subtitle2" fontWeight={600} gutterBottom sx={{ color: 'primary.main', mb: 2 }}>
+                  Distribution Information
+                </Typography>
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 2 }}>
+                  {distributionInfo.program_title && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block" fontWeight={600}>
+                        Program
+                      </Typography>
+                      <Typography variant="body2" fontWeight={600} sx={{ color: 'primary.main' }}>
+                        {distributionInfo.program_title}
+                      </Typography>
+                      {distributionInfo.program_barangay && (
+                        <Typography variant="caption" color="text.secondary">
+                          {distributionInfo.program_barangay}
+                        </Typography>
+                      )}
+                    </Box>
+                  )}
+                  {distributionInfo.beneficiaries && distributionInfo.beneficiaries.length > 0 && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block" fontWeight={600}>
+                        Beneficiaries ({distributionInfo.beneficiaries.length})
+                      </Typography>
+                      <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+                        {distributionInfo.beneficiaries.slice(0, 5).map((ben, idx) => (
+                          <Box key={idx} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Typography variant="body2" fontWeight={500}>
+                              {ben.name}
+                            </Typography>
+                            <Chip
+                              label={`${formatQuantityValue(ben.quantity, transaction.inventory?.unit)} ${transaction.inventory?.unit || ''}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ ml: 1, fontSize: '0.7rem', height: 20 }}
+                            />
+                          </Box>
+                        ))}
+                        {distributionInfo.beneficiaries.length > 5 && (
+                          <Typography variant="caption" color="text.secondary">
+                            +{distributionInfo.beneficiaries.length - 5} more beneficiaries
+                          </Typography>
+                        )}
+                      </Stack>
+                    </Box>
+                  )}
+                  {distributionInfo.batches && distributionInfo.batches.length > 0 && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block" fontWeight={600}>
+                        Batches ({distributionInfo.batches.length})
+                      </Typography>
+                      <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+                        {(() => {
+                          // Calculate total quantity per batch by grouping by batch_number
+                          const batchTotals = {};
+                          
+                          // Group batches by batch_number and sum quantities
+                          distributionInfo.batches.forEach(batch => {
+                            const batchNum = batch.batch_number;
+                            if (!batchTotals[batchNum]) {
+                              batchTotals[batchNum] = {
+                                batch_number: batchNum,
+                                quantity: 0,
+                                location: batch.location || 'Unknown'
+                              };
+                            }
+                            batchTotals[batchNum].quantity += parseFloat(batch.quantity || 0);
+                          });
+                          
+                          // If we have total_quantity and only one batch, use total_quantity for accuracy
+                          if (distributionInfo.total_quantity && Object.keys(batchTotals).length === 1) {
+                            const singleBatch = Object.values(batchTotals)[0];
+                            const calculatedTotal = singleBatch.quantity;
+                            
+                            // If calculated doesn't match total_quantity, use total_quantity (more accurate)
+                            if (Math.abs(calculatedTotal - distributionInfo.total_quantity) > 0.01) {
+                              singleBatch.quantity = distributionInfo.total_quantity;
+                            }
+                          }
+                          
+                          return Object.values(batchTotals).map((batch, idx) => (
+                            <Box key={idx}>
+                              <Typography variant="body2" fontWeight={500} sx={{ fontFamily: 'monospace' }}>
+                                {batch.batch_number}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {batch.location} • {formatQuantityValue(batch.quantity, transaction.inventory?.unit)} {transaction.inventory?.unit || ''}
+                              </Typography>
+                            </Box>
+                          ));
+                        })()}
+                      </Stack>
+                    </Box>
+                  )}
+                  {distributionInfo.batch_allocation && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block" fontWeight={600}>
+                        Batch Allocation
+                      </Typography>
+                      <Typography variant="body2" fontWeight={500} sx={{ fontFamily: 'monospace' }}>
+                        {distributionInfo.batch_allocation.batch_number}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Location: {distributionInfo.batch_allocation.warehouse_location}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        Quantity: {formatQuantityValue(distributionInfo.batch_allocation.quantity, transaction.inventory?.unit)} {transaction.inventory?.unit || ''}
+                      </Typography>
+                    </Box>
+                  )}
+                  {!distributionInfo.batches && !distributionInfo.batch_allocation && transaction.batch?.number && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" display="block" fontWeight={600}>
+                        Batch Number
+                      </Typography>
+                      <Typography variant="body2" fontWeight={500} sx={{ fontFamily: 'monospace' }}>
+                        {transaction.batch.number}
+                      </Typography>
+                    </Box>
+                  )}
+                </Box>
+              </Box>
+            )}
+            
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 2, mt: 2 }}>
               {transaction.source && (
                 <Box>
@@ -279,33 +439,33 @@ const TransactionDetailsRow = ({ transaction, isOpen }) => {
                   </Typography>
                 </Box>
               )}
-              {transaction.date_received && (
-                <Box>
-                  <Typography variant="caption" color="text.secondary" display="block">
-                    Date Received
-                  </Typography>
-                  <Typography variant="body2" fontWeight={500}>
-                    {formatDate(transaction.date_received)}
-                  </Typography>
-                </Box>
-              )}
-              {transaction.expiry_date && (
+              {transaction.batch?.expiry_date && (
                 <Box>
                   <Typography variant="caption" color="text.secondary" display="block">
                     Expiry Date
                   </Typography>
-                  <Typography variant="body2" fontWeight={500} color={new Date(transaction.expiry_date) < new Date() ? 'error.main' : 'text.primary'}>
-                    {formatDate(transaction.expiry_date)}
+                  <Typography variant="body2" fontWeight={500} color={new Date(transaction.batch.expiry_date) < new Date() ? 'error.main' : 'text.primary'}>
+                    {formatDate(transaction.batch.expiry_date)}
                   </Typography>
                 </Box>
               )}
-              {transaction.batch_number && (
+              {transaction.movement_status && (
                 <Box>
                   <Typography variant="caption" color="text.secondary" display="block">
-                    Batch Number
+                    Movement Status
                   </Typography>
                   <Typography variant="body2" fontWeight={500}>
-                    {transaction.batch_number}
+                    {transaction.movement_status}
+                  </Typography>
+                </Box>
+              )}
+              {transaction.current_location && (
+                <Box>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    Current Location
+                  </Typography>
+                  <Typography variant="body2" fontWeight={500}>
+                    {transaction.current_location}
                   </Typography>
                 </Box>
               )}
@@ -314,16 +474,16 @@ const TransactionDetailsRow = ({ transaction, isOpen }) => {
                   Transacted By
                 </Typography>
                 <Typography variant="body2" fontWeight={500}>
-                  {getUserFullName(transaction.transactor)}
+                  {getUserFullName(transaction.transacted_by || transaction.transactor)}
                 </Typography>
               </Box>
-              {transaction.verifiedBy && (
+              {transaction.approved_by && (
                 <Box>
                   <Typography variant="caption" color="text.secondary" display="block">
-                    Verified By
+                    Approved By
                   </Typography>
                   <Typography variant="body2" fontWeight={500}>
-                    {getUserFullName(transaction.verifiedBy)}
+                    {getUserFullName(transaction.approved_by)}
                   </Typography>
                 </Box>
               )}
@@ -432,7 +592,7 @@ function StockTransactionsTable({ transactions, selectedInventory }) {
           <Table>
             <TableBody>
               <TableRow>
-                <TableCell colSpan={11} align="center" sx={{ py: 8 }}>
+                <TableCell colSpan={selectedInventory ? 14 : 15} align="center" sx={{ py: 8 }}>
                   <Typography variant="h6" color="text.secondary" gutterBottom>
                     No stock transactions found
                   </Typography>
@@ -466,14 +626,20 @@ function StockTransactionsTable({ transactions, selectedInventory }) {
                 />
               </TableCell>
               <TableCell sx={{ width: '50px' }} />
-              <TableCell sx={{ width: '220px', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '12px' }}>
-                Item & Reference
-              </TableCell>
               {!selectedInventory && (
                 <TableCell sx={{ width: '180px', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '12px' }}>
-                  Item Details
+                  Item
                 </TableCell>
               )}
+              <TableCell sx={{ width: '150px', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '12px' }}>
+                Reference
+              </TableCell>
+              <TableCell sx={{ width: '150px', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '12px' }}>
+                Program & Beneficiary
+              </TableCell>
+              <TableCell sx={{ width: '120px', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '12px' }}>
+                Batch
+              </TableCell>
               <TableCell sx={{ width: '120px', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '12px' }}>
                 Movement
               </TableCell>
@@ -503,8 +669,15 @@ function StockTransactionsTable({ transactions, selectedInventory }) {
                   Total Value
                 </TableSortLabel>
               </TableCell>
-              <TableCell align="right" sx={{ width: '120px', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '12px' }}>
-                Balance
+              <TableCell align="right" sx={{ width: '120px' }}>
+                <TableSortLabel
+                  active={orderBy === 'running_balance'}
+                  direction={orderBy === 'running_balance' ? order : 'asc'}
+                  onClick={() => handleRequestSort('running_balance')}
+                  sx={{ fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', fontSize: '12px' }}
+                >
+                  Balance After
+                </TableSortLabel>
               </TableCell>
               <TableCell sx={{ width: '110px' }}>
                 <TableSortLabel
@@ -528,8 +701,14 @@ function StockTransactionsTable({ transactions, selectedInventory }) {
             {paginatedTransactions.map((transaction) => {
               const isSelected = selected.includes(transaction.id);
               const isExpanded = expandedRows.has(transaction.id);
-              const hasDetails = transaction.source || transaction.destination || transaction.date_received || transaction.expiry_date || transaction.remarks;
-              const actualMovementType = transaction.movement_type || determineMovementType(transaction.transaction_type);
+              const hasDetails = transaction.source || transaction.destination || transaction.batch?.number || transaction.batch?.expiry_date || transaction.remarks || transaction.movement_status || transaction.current_location || transaction.distribution_summary || transaction.distribution;
+              
+              // Handle transaction_type object
+              const txType = typeof transaction.transaction_type === 'object' 
+                ? (transaction.transaction_type?.code || transaction.transaction_type?.label)
+                : transaction.transaction_type;
+              
+              const actualMovementType = transaction.movement_type || determineMovementType(txType);
               
               return (
                 <React.Fragment key={transaction.id}>
@@ -555,50 +734,126 @@ function StockTransactionsTable({ transactions, selectedInventory }) {
                       )}
                     </TableCell>
                     
-                    {/* Reference & Date */}
-                    <TableCell sx={{ maxWidth: '220px' }}>
-                      <Box>
-                        <Typography variant="body2" fontWeight="600">
-                          {formatDate(transaction.transaction_date)}
-                        </Typography>
-                        {transaction.reference && (
-                          <Typography variant="body2" color="text.secondary" noWrap>
-                            Ref: {transaction.reference}
-                          </Typography>
-                        )}
-                        <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-                          {formatDateTime(transaction.created_at)}
-                        </Typography>
-                      </Box>
-                    </TableCell>
-
-                    {/* Item Details (only show if not filtered by specific inventory) */}
+                    {/* Item Name (only show if not filtered by specific inventory) */}
                     {!selectedInventory && (
                       <TableCell sx={{ maxWidth: '180px' }}>
                         <Box>
-                          <Typography fontWeight="bold" noWrap>
-                            {transaction.inventory?.item_name || 'Unknown Item'}
+                          <Typography fontWeight="600" variant="body2" noWrap>
+                            {transaction.inventory?.name || transaction.inventory?.item_name || 'Unknown Item'}
                           </Typography>
                           <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-                            Item ID: {transaction.inventory?.id || 'N/A'}
+                            ID: {transaction.inventory?.id || 'N/A'}
                           </Typography>
-                          {transaction.inventory && (
-                            <Box sx={{ mt: 0.5 }}>
-                              <Typography 
-                                variant="caption" 
-                                sx={{ 
-                                  color: (transaction.inventory.current_stock || 0) <= (transaction.inventory.minimum_stock || 0) ? 'warning.main' : 'success.main',
-                                  fontWeight: 600,
-                                  fontFamily: 'monospace'
-                                }}
-                              >
-                                Stock: {(transaction.inventory.current_stock || 0).toLocaleString()} {transaction.inventory.unit || ''}
-                              </Typography>
-                            </Box>
-                          )}
                         </Box>
                       </TableCell>
                     )}
+
+                    {/* Reference Number */}
+                    <TableCell sx={{ maxWidth: '150px' }}>
+                      {transaction.reference_number ? (
+                        <Typography variant="body2" color="primary.main" sx={{ fontFamily: 'monospace', fontWeight: 500 }}>
+                          {transaction.reference_number}
+                        </Typography>
+                      ) : (
+                        <Typography variant="caption" color="text.secondary">
+                          —
+                        </Typography>
+                      )}
+                    </TableCell>
+
+                    {/* Program & Beneficiary (for distributions) */}
+                    <TableCell sx={{ maxWidth: '150px' }}>
+                      {(() => {
+                        const txType = typeof transaction.transaction_type === 'object' 
+                          ? (transaction.transaction_type?.code || transaction.transaction_type?.label)
+                          : transaction.transaction_type;
+                        
+                        if (txType === 'distribution') {
+                          return (
+                            <Box>
+                              {transaction.distribution_summary ? (
+                                <>
+                                  <Typography variant="body2" fontWeight="600" noWrap title={transaction.distribution_summary.program_title || 'Unknown Program'}>
+                                    {transaction.distribution_summary.program_title || 'Unknown Program'}
+                                  </Typography>
+                                  {transaction.distribution_summary.program_barangay && (
+                                    <Typography variant="caption" color="text.secondary" display="block">
+                                      {transaction.distribution_summary.program_barangay}
+                                    </Typography>
+                                  )}
+                                  <Chip
+                                    label={`${transaction.distribution_summary.total_beneficiaries || transaction.distribution_summary.beneficiaries?.length || 0} beneficiaries`}
+                                    size="small"
+                                    sx={{
+                                      mt: 0.5,
+                                      fontSize: '0.7rem',
+                                      height: 20,
+                                      bgcolor: '#eff6ff',
+                                      color: '#1e40af'
+                                    }}
+                                  />
+                                </>
+                              ) : transaction.distribution ? (
+                                <>
+                                  <Typography variant="body2" fontWeight="600" noWrap title={transaction.distribution.program?.title || 'Unknown Program'}>
+                                    {transaction.distribution.program?.title || 'Unknown Program'}
+                                  </Typography>
+                                  <Typography variant="caption" color="primary.main" noWrap>
+                                    {transaction.distribution.beneficiary?.name || 'Unknown Beneficiary'}
+                                  </Typography>
+                                </>
+                              ) : (
+                                <Typography variant="caption" color="text.secondary">
+                                  N/A
+                                </Typography>
+                              )}
+                            </Box>
+                          );
+                        }
+                        return (
+                          <Typography variant="caption" color="text.secondary">
+                            —
+                          </Typography>
+                        );
+                      })()}
+                    </TableCell>
+
+                    {/* Batch Number */}
+                    <TableCell>
+                      {(() => {
+                        // For distributions, check distribution_summary first
+                        if (transaction.transaction_type === 'distribution' && transaction.distribution_summary) {
+                          const batchNumbers = transaction.distribution_summary.batch_numbers || [];
+                          if (batchNumbers.length > 0) {
+                            return (
+                              <Box>
+                                <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 500 }}>
+                                  {batchNumbers[0]}
+                                </Typography>
+                                {batchNumbers.length > 1 && (
+                                  <Typography variant="caption" color="text.secondary">
+                                    +{batchNumbers.length - 1} more
+                                  </Typography>
+                                )}
+                              </Box>
+                            );
+                          }
+                        }
+                        // Fallback to transaction.batch
+                        if (transaction.batch?.number) {
+                          return (
+                            <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 500 }}>
+                              {transaction.batch.number}
+                            </Typography>
+                          );
+                        }
+                        return (
+                          <Typography variant="caption" color="text.secondary">
+                            —
+                          </Typography>
+                        );
+                      })()}
+                    </TableCell>
 
                     {/* Movement Type */}
                     <TableCell>
@@ -607,15 +862,15 @@ function StockTransactionsTable({ transactions, selectedInventory }) {
 
                     {/* Transaction Type */}
                     <TableCell>
-                      {getTransactionTypeConfig(transaction.transaction_type)}
+                      {getTransactionTypeConfig(txType)}
                     </TableCell>
 
                     {/* Quantity */}
                     <TableCell align="right">
                       <Box>
-                        {getQuantityDisplay(transaction.quantity, actualMovementType, transaction.inventory?.unit)}
+                        {getQuantityDisplay(transaction.quantity, actualMovementType, transaction.inventory?.unit || transaction.inventory?.unit_of_measure)}
                         <Typography variant="caption" color="text.secondary">
-                          {transaction.inventory?.unit || 'unit'}
+                          {transaction.inventory?.unit || transaction.inventory?.unit_of_measure || 'unit'}
                         </Typography>
                       </Box>
                     </TableCell>
@@ -634,37 +889,49 @@ function StockTransactionsTable({ transactions, selectedInventory }) {
                       </Typography>
                     </TableCell>
 
-                    {/* Running Balance */}
+                    {/* Running Balance After Transaction */}
                     <TableCell align="right">
                       <Typography
                         variant="body2"
-                        fontWeight="bold"
+                        fontWeight="600"
                         color={
                           parseFloat(transaction.running_balance || 0) <= 0 ? 'error.main' : 'text.primary'
                         }
                         sx={{ fontFamily: 'monospace' }}
                       >
-                        {formatQuantityValue(transaction.running_balance, transaction.inventory?.unit)} {transaction.inventory?.unit || 'unit'}
+                        {formatQuantityValue(transaction.running_balance || 0, transaction.inventory?.unit || transaction.inventory?.unit_of_measure)} {transaction.inventory?.unit || transaction.inventory?.unit_of_measure || 'unit'}
                       </Typography>
                     </TableCell>
 
-                    {/* Date */}
+                    {/* Date & Time */}
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {formatDate(transaction.transaction_date)}
-                      </Typography>
+                      <Box>
+                        <Typography variant="body2" fontWeight="500">
+                          {formatDate(transaction.transaction_date)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {formatDateTime(transaction.occurred_at || transaction.created_at)}
+                        </Typography>
+                      </Box>
                     </TableCell>
 
                     {/* Status */}
                     <TableCell>
-                      {getStatusLabel(transaction.status)}
+                      {getStatusLabel(transaction.status || transaction.movement_status)}
                     </TableCell>
 
-                    {/* Transacted By - Only name, no username or avatar */}
+                    {/* Transacted By - With role */}
                     <TableCell>
-                      <Typography variant="body2" fontWeight="500" noWrap>
-                        {getUserFullName(transaction.transactor)}
-                      </Typography>
+                      <Box>
+                        <Typography variant="body2" fontWeight="500" noWrap>
+                          {getUserFullName(transaction.transacted_by || transaction.transactor)}
+                        </Typography>
+                        {(transaction.transacted_by?.role || transaction.transactor?.role) && (
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            {(transaction.transacted_by || transaction.transactor)?.role}
+                          </Typography>
+                        )}
+                      </Box>
                     </TableCell>
                   </TableRow>
                   

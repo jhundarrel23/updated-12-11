@@ -47,7 +47,6 @@ const useLoginBeneficiary = () => {
   // Fetch beneficiary details and RSBSA information
   const fetchBeneficiaryDetails = useCallback(async (userId) => {
     try {
-      console.log('🔍 Fetching beneficiary details for user:', userId);
       const result = await beneficiaryDetailsService.getDetailsByUserId(userId);
       
       if (result.success && result.data) {
@@ -63,12 +62,6 @@ const useLoginBeneficiary = () => {
         } else if (beneficiaryDetails.manual_rsbsa_number) {
           localStorage.setItem('rsbsaNumber', beneficiaryDetails.manual_rsbsa_number);
         }
-        
-        console.log('✅ Beneficiary details stored:', {
-          beneficiaryId: beneficiaryDetails.id,
-          rsbsaNumber: beneficiaryDetails.system_generated_rsbsa_number || beneficiaryDetails.manual_rsbsa_number
-        });
-        
         return beneficiaryDetails;
       }
       

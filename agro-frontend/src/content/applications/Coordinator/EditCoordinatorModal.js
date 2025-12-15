@@ -25,10 +25,6 @@ import { CheckCircle, Email, Person, Edit, VpnKey } from '@mui/icons-material';
 
 const EditCoordinatorModal = ({ open, onClose, onSubmit, coordinator, sectorOptions }) => {
   // Debug log to check sectorOptions
-  console.log('🎯 EditModal sectorOptions received:', sectorOptions);
-  console.log('📋 Modal open state:', open);
-  console.log('👤 Coordinator data:', coordinator);
-
   const [form, setForm] = useState({
     fname: '',
     mname: '',

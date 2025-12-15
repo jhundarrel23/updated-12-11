@@ -20,9 +20,9 @@ const useRegisterBeneficiary = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isCheckingEmail, setIsCheckingEmail] = useState(false);
   const [isCheckingUsername, setIsCheckingUsername] = useState(false);
+  const [touchedFields, setTouchedFields] = useState({}); // Track which fields user has interacted with
   const navigate = useNavigate();
 
-  // Refs for debouncing
   const usernameCheckTimeout = useRef(null);
   const emailCheckTimeout = useRef(null);
   const lastCheckedUsername = useRef('');
@@ -36,6 +36,7 @@ const useRegisterBeneficiary = () => {
       [name]: value,
     }));
 
+    // Clear errors only for the current field
     setFormErrors((prev) => ({
       ...prev,
       [name]: '',
@@ -54,7 +55,7 @@ const useRegisterBeneficiary = () => {
         setFormErrors((prev) => ({ ...prev, username: '' }));
         usernameCheckTimeout.current = setTimeout(() => {
           checkAvailability({ username: trimmedValue });
-        }, 500);
+        }, 800); // Increased debounce time
       } else {
         setIsCheckingUsername(false);
       }
@@ -74,14 +75,100 @@ const useRegisterBeneficiary = () => {
         setFormErrors((prev) => ({ ...prev, email: '' }));
         emailCheckTimeout.current = setTimeout(() => {
           checkAvailability({ email: trimmedValue });
-        }, 500);
+        }, 800);
       } else {
         setIsCheckingEmail(false);
       }
     }
   };
 
-  // Single API for both username & email
+  // Track when user leaves a field (blur)
+  const handleBlur = (e) => {
+    const { name } = e.target;
+    setTouchedFields(prev => ({ ...prev, [name]: true }));
+    
+    // Validate only this specific field on blur
+    validateSingleField(name, formData[name]);
+  };
+
+  // Validate a single field
+  const validateSingleField = (fieldName, value) => {
+    const trimmedValue = typeof value === 'string' ? value.trim() : value;
+    let error = '';
+
+    switch (fieldName) {
+      case 'firstName':
+        if (!trimmedValue) {
+          error = 'First name is required';
+        } else if (trimmedValue.length < 2) {
+          error = 'Must be at least 2 characters';
+        } else if (!/^[a-zA-Z\s\-']+$/.test(trimmedValue)) {
+          error = 'Only letters, spaces, hyphens, and apostrophes allowed';
+        }
+        break;
+
+      case 'lastName':
+        if (!trimmedValue) {
+          error = 'Last name is required';
+        } else if (trimmedValue.length < 2) {
+          error = 'Must be at least 2 characters';
+        } else if (!/^[a-zA-Z\s\-']+$/.test(trimmedValue)) {
+          error = 'Only letters, spaces, hyphens, and apostrophes allowed';
+        }
+        break;
+
+      case 'username':
+        if (!trimmedValue) {
+          error = 'Username is required';
+        } else if (trimmedValue.length < 3) {
+          error = 'Must be at least 3 characters';
+        } else if (trimmedValue.length > 50) {
+          error = 'Cannot exceed 50 characters';
+        }
+        break;
+
+      case 'password':
+        if (!value) {
+          error = 'Password is required';
+        } else if (value.length < 8) {
+          error = 'Must be at least 8 characters';
+        } else if (!/(?=.*[a-z])/.test(value)) {
+          error = 'Must contain a lowercase letter';
+        } else if (!/(?=.*[A-Z])/.test(value)) {
+          error = 'Must contain an uppercase letter';
+        } else if (!/(?=.*\d)/.test(value)) {
+          error = 'Must contain a number';
+        } else if (formData.username && value.toLowerCase() === formData.username.toLowerCase()) {
+          error = 'Password cannot match username';
+        }
+        break;
+
+      case 'confirmPassword':
+        if (!value) {
+          error = 'Please confirm your password';
+        } else if (value !== formData.password) {
+          error = 'Passwords do not match';
+        }
+        break;
+
+      case 'email':
+        if (trimmedValue && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedValue)) {
+          error = 'Please enter a valid email';
+        }
+        break;
+
+      default:
+        break;
+    }
+
+    setFormErrors(prev => ({
+      ...prev,
+      [fieldName]: error
+    }));
+
+    return error;
+  };
+
   const checkAvailability = async (params) => {
     try {
       const response = await axiosInstance.get('api/beneficiary/check-availability', {
@@ -96,7 +183,7 @@ const useRegisterBeneficiary = () => {
         if (response.data?.username_available) {
           setFormErrors((prev) => ({ ...prev, username: '' }));
         } else {
-          setFormErrors((prev) => ({ ...prev, username: 'Username is already taken' }));
+          setFormErrors((prev) => ({ ...prev, username: '❌ Username is already taken' }));
         }
         setIsCheckingUsername(false);
       }
@@ -105,18 +192,18 @@ const useRegisterBeneficiary = () => {
         if (response.data?.email_available) {
           setFormErrors((prev) => ({ ...prev, email: '' }));
         } else {
-          setFormErrors((prev) => ({ ...prev, email: 'Email is already registered' }));
+          setFormErrors((prev) => ({ ...prev, email: '❌ Email is already registered' }));
         }
         setIsCheckingEmail(false);
       }
     } catch (err) {
       console.error('Availability check error:', err);
       if (params.username) {
-        setFormErrors((prev) => ({ ...prev, username: 'Unable to check username availability' }));
+        setFormErrors((prev) => ({ ...prev, username: '⚠️ Unable to verify availability' }));
         setIsCheckingUsername(false);
       }
       if (params.email) {
-        setFormErrors((prev) => ({ ...prev, email: 'Unable to check email availability' }));
+        setFormErrors((prev) => ({ ...prev, email: '⚠️ Unable to verify availability' }));
         setIsCheckingEmail(false);
       }
     }
@@ -129,107 +216,47 @@ const useRegisterBeneficiary = () => {
     };
   }, []);
 
-  // 🔥 Live validation for matching username & password
+  // Only validate confirm password in real-time
   useEffect(() => {
-    const username = formData.username.trim();
-    const password = formData.password;
-    const confirmPassword = formData.confirmPassword;
-
-    const newErrors = {};
-
-    if (username && password && password.toLowerCase() === username.toLowerCase()) {
-      newErrors.password = 'Password cannot be the same as your username';
+    if (touchedFields.confirmPassword && formData.confirmPassword) {
+      if (formData.confirmPassword !== formData.password) {
+        setFormErrors(prev => ({
+          ...prev,
+          confirmPassword: 'Passwords do not match'
+        }));
+      } else {
+        setFormErrors(prev => ({
+          ...prev,
+          confirmPassword: ''
+        }));
+      }
     }
-
-    if (confirmPassword && password !== confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
-    }
-
-    setFormErrors((prev) => ({
-      ...prev,
-      ...newErrors,
-      password:
-        newErrors.password ||
-        (prev.password === 'Password cannot be the same as your username' ? '' : prev.password),
-      confirmPassword:
-        newErrors.confirmPassword ||
-        (prev.confirmPassword === 'Passwords do not match' ? '' : prev.confirmPassword),
-    }));
-  }, [formData.username, formData.password, formData.confirmPassword]);
+  }, [formData.password, formData.confirmPassword, touchedFields.confirmPassword]);
 
   const validateForm = () => {
     const errors = {};
-    const firstName = formData.firstName.trim();
-    const lastName = formData.lastName.trim();
-    const username = formData.username.trim();
-    const email = formData.email.trim();
-    const password = formData.password;
-    const confirmPassword = formData.confirmPassword;
-
-    if (!firstName) {
-      errors.firstName = 'First name is required';
-    } else if (firstName.length < 2) {
-      errors.firstName = 'First name must be at least 2 characters long';
-    } else if (!/^[a-zA-Z\s\-']+$/.test(firstName)) {
-      errors.firstName = 'First name can only contain letters, spaces, hyphens, and apostrophes';
-    }
-
-    if (!lastName) {
-      errors.lastName = 'Last name is required';
-    } else if (lastName.length < 2) {
-      errors.lastName = 'Last name must be at least 2 characters long';
-    } else if (!/^[a-zA-Z\s\-']+$/.test(lastName)) {
-      errors.lastName = 'Last name can only contain letters, spaces, hyphens, and apostrophes';
-    }
-
-    if (formData.middleName.trim() && !/^[a-zA-Z\s\-']+$/.test(formData.middleName.trim())) {
-      errors.middleName = 'Middle name can only contain letters, spaces, hyphens, and apostrophes';
-    }
-
-    if (formData.extensionName.trim() && !/^[a-zA-Z\s\-'.]+$/.test(formData.extensionName.trim())) {
-      errors.extensionName =
-        'Extension name can only contain letters, spaces, hyphens, periods, and apostrophes';
-    }
-
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = 'Please enter a valid email address';
-    }
-
-    if (!username) {
-      errors.username = 'Username is required';
-    } else if (username.length < 3) {
-      errors.username = 'Username must be at least 3 characters long';
-    } else if (username.length > 50) {
-      errors.username = 'Username cannot exceed 50 characters';
-    } else if (
-      !/^[a-zA-Z0-9_]+$/.test(username) &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username)
-    ) {
-      errors.username = 'Username must be letters/numbers or a valid email format';
-    }
-
-    if (!password) {
-      errors.password = 'Password is required';
-    } else if (password.length < 8) {
-      errors.password = 'Password must be at least 8 characters long';
-    } else if (password.length > 50) {
-      errors.password = 'Password cannot exceed 50 characters';
-    } else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(password)) {
-      errors.password =
-        'Password must contain at least one uppercase letter, one lowercase letter, and one number';
-    }
-
-    if (!confirmPassword) {
-      errors.confirmPassword = 'Please confirm your password';
-    } else if (password !== confirmPassword) {
-      errors.confirmPassword = 'Passwords do not match';
-    }
-
-    Object.keys(formErrors).forEach((key) => {
-      if (formErrors[key] && !errors[key]) {
-        errors[key] = formErrors[key];
-      }
+    
+    // Validate all required fields
+    const fieldsToValidate = ['firstName', 'lastName', 'username', 'password', 'confirmPassword'];
+    
+    fieldsToValidate.forEach(field => {
+      const error = validateSingleField(field, formData[field]);
+      if (error) errors[field] = error;
     });
+
+    // Email validation (if provided)
+    if (formData.email.trim()) {
+      const emailError = validateSingleField('email', formData.email);
+      if (emailError) errors.email = emailError;
+    }
+
+    // Preserve existing errors from availability checks
+    if (formErrors.username && formErrors.username.includes('taken')) {
+      errors.username = formErrors.username;
+    }
+    if (formErrors.email && formErrors.email.includes('registered')) {
+      errors.email = formErrors.email;
+    }
 
     return errors;
   };
@@ -239,16 +266,39 @@ const useRegisterBeneficiary = () => {
     setSuccess('');
     setIsLoading(true);
 
+    // Mark all fields as touched
+    setTouchedFields({
+      firstName: true,
+      lastName: true,
+      username: true,
+      password: true,
+      confirmPassword: true,
+      email: true
+    });
+
     const errors = validateForm();
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
-      setError('Please fix the highlighted fields to continue');
+      
+      // Create a user-friendly error summary
+      const errorFields = Object.keys(errors);
+      const errorSummary = errorFields.length === 1 
+        ? `Please fix the error in ${errorFields[0]}`
+        : `Please fix ${errorFields.length} errors before submitting`;
+      
+      setError(errorSummary);
       setIsLoading(false);
+      
+      // Scroll to first error
+      const firstErrorField = document.querySelector('.input-error, [aria-invalid="true"]');
+      if (firstErrorField) {
+        firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
 
     if (isCheckingUsername || isCheckingEmail) {
-      setError('Please wait while we verify your information');
+      setError('⏳ Please wait while we verify your information...');
       setIsLoading(false);
       return;
     }
@@ -270,7 +320,7 @@ const useRegisterBeneficiary = () => {
       );
 
       if (response.data?.success) {
-        setSuccess('Registration successful! You can now sign in to your account.');
+        setSuccess('✅ Registration successful! Redirecting to login...');
         setFormData({
           firstName: '',
           middleName: '',
@@ -282,12 +332,13 @@ const useRegisterBeneficiary = () => {
           confirmPassword: '',
         });
         setFormErrors({});
-        setTimeout(() => navigate('/beneficiary-login'), 3000);
+        setTimeout(() => navigate('/beneficiary-login'), 2000);
       } else {
-        setError(response.data?.message || 'Registration failed. Please try again.');
+        setError(response.data?.message || '❌ Registration failed. Please try again.');
       }
     } catch (err) {
-      console.error('Registration error:', err);
+      console.error('❌ Registration error:', err);
+      
       if (err.response?.status === 422) {
         const backendErrors = {};
         const dataErrors = err.response.data?.errors || {};
@@ -311,13 +362,13 @@ const useRegisterBeneficiary = () => {
         });
 
         setFormErrors(backendErrors);
-        setError('Please fix the highlighted fields and try again');
+        setError(`❌ ${Object.keys(backendErrors).length} validation error(s) from server`);
       } else if (err.code === 'ECONNABORTED') {
-        setError('Request timed out. Please check your connection and try again.');
+        setError('⏱️ Request timed out. Please check your connection and try again.');
       } else if (err.response?.status >= 500) {
-        setError('Server error. Please try again later.');
+        setError('🔧 Server error. Please try again later.');
       } else {
-        setError('Unable to connect to the server. Please check your internet connection.');
+        setError('📡 Unable to connect. Please check your internet connection.');
       }
     } finally {
       setIsLoading(false);
@@ -327,6 +378,7 @@ const useRegisterBeneficiary = () => {
   return {
     formData,
     handleChange,
+    handleBlur, // NEW: Add this to your inputs
     handleRegister,
     formErrors,
     error,
@@ -334,6 +386,7 @@ const useRegisterBeneficiary = () => {
     isLoading,
     isCheckingUsername,
     isCheckingEmail,
+    touchedFields, // NEW: Use this to conditionally show errors
   };
 };
 

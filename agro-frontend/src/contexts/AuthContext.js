@@ -89,19 +89,9 @@ export const AuthProvider = ({ children }) => {
 
   // ✅ FIXED Login function
   const login = useCallback((userData, authToken, rememberMe = false) => {
-    console.log('🔍 AuthContext login() called:', {
-      rememberMe,
-      rememberMeType: typeof rememberMe,
-      hasToken: !!authToken,
-      hasUserData: !!userData,
-      userRole: userData?.role
-    });
-
     const newSessionId = generateSessionId();
     const storage = rememberMe ? localStorage : sessionStorage;
     const otherStorage = rememberMe ? sessionStorage : localStorage;
-    
-    console.log('🔍 Using storage:', rememberMe ? 'localStorage' : 'sessionStorage');
     
     // Clear the OTHER storage (the one we're NOT using)
     otherStorage.removeItem('token');
@@ -115,23 +105,9 @@ export const AuthProvider = ({ children }) => {
     storage.setItem('user', JSON.stringify(userData));
     storage.setItem('sessionId', newSessionId);
 
-    // ✅ FIXED: Safe token preview
-    const storedToken = storage.getItem('token');
-    
-    console.log('🔍 Storage verification after setItem:', {
-      storage_type: rememberMe ? 'localStorage' : 'sessionStorage',
-      token_exists: !!storedToken,
-      user_exists: !!storage.getItem('user'),
-      sessionId_exists: !!storage.getItem('sessionId'),
-      token_preview: storedToken ? `${storedToken.substring(0, 20)}...` : 'N/A'
-    });
-
     // Set axios default headers
     if (window.axiosInstance) {
       window.axiosInstance.defaults.headers.common['Authorization'] = `Bearer ${authToken}`;
-      console.log('🔍 Axios header set');
-    } else {
-      console.warn('⚠️ window.axiosInstance not available');
     }
 
     // Update state
@@ -139,13 +115,10 @@ export const AuthProvider = ({ children }) => {
     setToken(authToken);
     setSessionId(newSessionId);
 
-    console.log('🔍 State updated, checking password reset requirement');
-
     // Check for password reset requirement
     const needsPasswordReset = userData.must_reset_password || userData.force_password_reset;
     
     if (userData.role === 'coordinator' && needsPasswordReset) {
-      console.log('🔍 Password reset required, redirecting to force reset page');
       navigate('/coordinator/force-reset-password', { replace: true });
       return;
     }
@@ -153,17 +126,12 @@ export const AuthProvider = ({ children }) => {
     // Redirect to appropriate dashboard
     const dashboardRoute = ROLE_DASHBOARDS[userData.role];
     if (dashboardRoute) {
-      console.log('🔍 Redirecting to dashboard:', dashboardRoute);
       navigate(dashboardRoute, { replace: true });
-    } else {
-      console.warn('⚠️ No dashboard route found for role:', userData.role);
     }
   }, [navigate]);
 
   // Logout function
   const logout = useCallback(() => {
-    console.log('🔍 Logout called');
-    
     // Get user role before clearing data
     const currentUser = user;
     const userRole = currentUser?.role;
@@ -187,7 +155,6 @@ export const AuthProvider = ({ children }) => {
       }
     })();
     
-    console.log('🔍 Redirecting to login:', loginRoute);
     navigate(loginRoute, { replace: true });
   }, [navigate, clearAuthData, user]);
 
@@ -195,15 +162,6 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const initializeAuth = () => {
       const storedAuth = getStoredAuth();
-      
-      console.log('🔍 AuthContext - Initializing auth:', {
-        hasToken: !!storedAuth.token,
-        hasUser: !!storedAuth.user,
-        userRole: storedAuth.user?.role,
-        sessionId: storedAuth.sessionId,
-        fromLocalStorage: !!localStorage.getItem('token'),
-        fromSessionStorage: !!sessionStorage.getItem('token')
-      });
       
       if (storedAuth.token && storedAuth.user) {
         setUser(storedAuth.user);
@@ -213,7 +171,6 @@ export const AuthProvider = ({ children }) => {
         // Set axios headers
         if (window.axiosInstance) {
           window.axiosInstance.defaults.headers.common['Authorization'] = `Bearer ${storedAuth.token}`;
-          console.log('🔍 Axios header restored from storage');
         }
       }
       

@@ -36,29 +36,59 @@ class BeneficiaryLivelihoodController extends Controller
                 ->first();
 
             if ($existing) {
-                // Check if user has any active (non-cancelled) enrollments
-                $hasActiveEnrollment = \App\Models\RsbsaEnrollment::where('user_id', function($query) use ($request) {
-                    $query->select('user_id')
-                          ->from('beneficiary_details')
-                          ->where('id', $request->beneficiary_id);
-                })
-                ->where('application_status', '!=', 'cancelled')
-                ->exists();
+                // Get the beneficiary's user_id
+                $beneficiary = \App\Models\BeneficiaryDetail::find($request->beneficiary_id);
+                if (!$beneficiary) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Beneficiary not found'
+                    ], 404);
+                }
 
-                // If user has active enrollment, block the relationship
+                // Check if user has any approved or pending enrollments (not rejected or cancelled)
+                $hasActiveEnrollment = \App\Models\RsbsaEnrollment::where('user_id', $beneficiary->user_id)
+                    ->whereIn('application_status', ['pending', 'approved'])
+                    ->exists();
+
+                // If user has active (pending/approved) enrollment, allow reuse for reapplications
+                // This handles the case where a beneficiary reapplies after rejection
                 if ($hasActiveEnrollment) {
+                    // Check if there's a pending enrollment (reapplication scenario)
+                    $pendingEnrollment = \App\Models\RsbsaEnrollment::where('user_id', $beneficiary->user_id)
+                        ->where('application_status', 'pending')
+                        ->latest('id')
+                        ->first();
+                    
+                    // If there's a pending enrollment, allow reuse of existing livelihood
+                    // This means the beneficiary is reapplying and should reuse their livelihood data
+                    if ($pendingEnrollment) {
+                        Log::info('Allowing livelihood reuse for reapplication', [
+                            'beneficiary_id' => $request->beneficiary_id,
+                            'livelihood_category_id' => $request->livelihood_category_id,
+                            'pending_enrollment_id' => $pendingEnrollment->id
+                        ]);
+                        
+                        return response()->json([
+                            'success' => true,
+                            'data' => $existing->load(['beneficiaryDetail', 'livelihoodCategory']),
+                            'message' => 'Using existing livelihood relationship for reapplication',
+                            'warning' => 'This livelihood is being reused for your new application'
+                        ], 200);
+                    }
+                    
+                    // If only approved enrollment exists, block to prevent duplicates
                     return response()->json([
                         'success' => false,
                         'message' => 'Beneficiary livelihood relationship already exists for active enrollment'
                     ], 409);
                 }
 
-                // For cancelled applications, return the existing record instead of creating new one
+                // For cancelled/rejected applications, return the existing record instead of creating new one
                 return response()->json([
                     'success' => true,
                     'data' => $existing->load(['beneficiaryDetail', 'livelihoodCategory']),
-                    'message' => 'Using existing livelihood relationship from cancelled application',
-                    'warning' => 'This livelihood was previously associated with a cancelled enrollment'
+                    'message' => 'Using existing livelihood relationship from previous application',
+                    'warning' => 'This livelihood was previously associated with a cancelled/rejected enrollment'
                 ], 200);
             }
 

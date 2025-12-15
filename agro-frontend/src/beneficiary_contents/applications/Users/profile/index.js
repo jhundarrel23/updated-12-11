@@ -95,16 +95,10 @@ function ManagementUserProfile() {
         setRefreshing(true);
         setError(null);
       }
-
-      console.log(`Fetching enrollment status for user ID: ${userId}`);
-      
       // Updated endpoint to match route list
       const response = await axiosInstance.get(
         `/api/rsbsa/beneficiaries/${userId}/enrollment-status`
       );
-
-      console.log('Enrollment status response:', response.data);
-
       if (response.data?.success) {
         const status = response.data.data?.application_status || 'not_enrolled';
         setEnrollmentStatus(status);
@@ -112,7 +106,6 @@ function ManagementUserProfile() {
         
         if (isRefresh) {
           // Show success feedback for manual refresh
-          console.log('Status refreshed successfully:', status);
         }
       } else {
         setEnrollmentStatus('not_enrolled');

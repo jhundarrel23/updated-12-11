@@ -1,5 +1,5 @@
 /* eslint-disable no-unused-vars */
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import {
   Table,
@@ -14,9 +14,6 @@ import {
   Tooltip,
   Chip,
   Button,
-  Card,
-  CardContent,
-  Stack,
   Avatar,
   TextField,
   InputAdornment,
@@ -27,12 +24,12 @@ import {
   IconButton,
   Collapse,
   Grid,
+  TablePagination,
 } from '@mui/material';
 import {
   Eye,
   User,
   MapPin,
-  Calendar,
   CheckCircle,
   Clock,
   X,
@@ -44,6 +41,7 @@ import {
   ChevronDown,
   ChevronUp,
   XCircle,
+  Package,
 } from 'lucide-react';
 
 function ProgramTable({ programs, onViewProgram }) {
@@ -52,6 +50,14 @@ function ProgramTable({ programs, onViewProgram }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [barangayFilter, setBarangayFilter] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(10); // Default: 10 rows per page
+
+  // Ensure we always work with an array to avoid runtime errors when data is still loading
+  const safePrograms = useMemo(
+    () => (Array.isArray(programs) ? programs : []),
+    [programs]
+  );
 
   // Professional color palette
   const colors = {
@@ -82,32 +88,66 @@ function ProgramTable({ programs, onViewProgram }) {
     return `rgba(${r}, ${g}, ${b}, ${opacity})`;
   };
 
-  // Get unique barangays for filter
-  const uniqueBarangays = [...new Set(
-    programs.map(p => p.barangay || p.creator?.sector?.sector_name).filter(Boolean)
-  )].sort();
+  // ✅ Get unique barangays for filter
+  const uniqueBarangays = useMemo(() => (
+    [...new Set(
+      safePrograms.map(p => p.barangay).filter(Boolean)
+    )].sort()
+  ), [safePrograms]);
 
-  // Filter programs
-  const filteredPrograms = programs.filter(program => {
-    const matchesSearch = 
-      program.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      program.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      `${program.creator?.fname} ${program.creator?.lname}`.toLowerCase().includes(searchQuery.toLowerCase());
+  // ✅ Filter programs
+  const filteredPrograms = useMemo(() => {
+    return safePrograms.filter(program => {
+      const coordinatorName = program.creator
+        ? `${program.creator.fname || ''} ${program.creator.lname || ''}`.trim().toLowerCase()
+        : '';
+      const coordinatorSector = program.creator?.sector?.sector_name?.toLowerCase() || '';
+      
+      const matchesSearch = 
+        program.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        program.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (coordinatorName && coordinatorName.includes(searchQuery.toLowerCase())) ||
+        (coordinatorSector && coordinatorSector.includes(searchQuery.toLowerCase()));
 
-    const matchesApproval = approvalFilter === 'all' || program.approval_status === approvalFilter;
-    const matchesStatus = statusFilter === 'all' || program.status === statusFilter;
+      const matchesApproval = approvalFilter === 'all' || program.approval_status === approvalFilter;
+      const matchesStatus = statusFilter === 'all' || program.status === statusFilter;
+      const matchesBarangay = barangayFilter === 'all' || program.barangay === barangayFilter;
+
+      return matchesSearch && matchesApproval && matchesStatus && matchesBarangay;
+    });
+  }, [safePrograms, searchQuery, approvalFilter, statusFilter, barangayFilter]);
+
+  // ✅ Paginate the filtered programs - only show rowsPerPage items at a time
+  const paginatedPrograms = useMemo(() => {
+    if (!filteredPrograms || filteredPrograms.length === 0) return [];
     
-    const programBarangay = program.barangay || program.creator?.sector?.sector_name;
-    const matchesBarangay = barangayFilter === 'all' || programBarangay === barangayFilter;
+    const startIndex = page * rowsPerPage;
+    const endIndex = startIndex + rowsPerPage;
+    
+    return filteredPrograms.slice(startIndex, endIndex);
+  }, [filteredPrograms, page, rowsPerPage]);
+  
+  // Calculate total pages for display
+  const totalPages = useMemo(() => {
+    if (!filteredPrograms || filteredPrograms.length === 0) return 0;
+    return Math.ceil(filteredPrograms.length / rowsPerPage);
+  }, [filteredPrograms, rowsPerPage]);
 
-    return matchesSearch && matchesApproval && matchesStatus && matchesBarangay;
-  });
+  const handleChangePage = (event, newPage) => {
+    setPage(newPage);
+  };
+
+  const handleChangeRowsPerPage = (event) => {
+    setRowsPerPage(parseInt(event.target.value, 10));
+    setPage(0); // Reset to first page when changing rows per page
+  };
 
   const handleClearFilters = () => {
     setSearchQuery('');
     setApprovalFilter('all');
     setStatusFilter('all');
     setBarangayFilter('all');
+    setPage(0); // Reset to first page when clearing filters
   };
 
   const activeFiltersCount = 
@@ -116,9 +156,9 @@ function ProgramTable({ programs, onViewProgram }) {
     (statusFilter !== 'all' ? 1 : 0) +
     (barangayFilter !== 'all' ? 1 : 0);
 
-  if (!programs || programs.length === 0) {
+  if (safePrograms.length === 0) {
     return (
-      <Card 
+      <Paper 
         elevation={0} 
         sx={{ 
           p: 6, 
@@ -148,7 +188,7 @@ function ProgramTable({ programs, onViewProgram }) {
         <Typography variant="body2" color="text.secondary">
           There are no subsidy programs to display at the moment.
         </Typography>
-      </Card>
+      </Paper>
     );
   }
 
@@ -162,7 +202,7 @@ function ProgramTable({ programs, onViewProgram }) {
       },
       ongoing: { 
         label: 'Ongoing',
-        icon: <CheckCircle size={14} />, 
+        icon: <Package size={14} />, 
         color: colors.info,
         bgcolor: alpha(colors.info, 0.1),
       },
@@ -267,8 +307,8 @@ function ProgramTable({ programs, onViewProgram }) {
   return (
     <Box>
       {/* Filter Section */}
-      <Card elevation={0} sx={{ mb: 2, border: `1px solid ${colors.border}`, borderRadius: 2 }}>
-        <CardContent sx={{ p: 2 }}>
+      <Paper elevation={0} sx={{ mb: 2, border: `1px solid ${colors.border}`, borderRadius: 2 }}>
+        <Box sx={{ p: 2 }}>
           <Box display="flex" alignItems="center" justifyContent="space-between" mb={showFilters ? 2 : 0}>
             <Box display="flex" alignItems="center" gap={1}>
               <Filter size={20} color={colors.primary} />
@@ -321,9 +361,12 @@ function ProgramTable({ programs, onViewProgram }) {
                 <TextField
                   fullWidth
                   size="small"
-                  placeholder="Search by title, description, or coordinator..."
+                placeholder="Search by title, description, coordinator, or sector..."
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(0); // Reset to first page when searching
+                  }}
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
@@ -345,7 +388,10 @@ function ProgramTable({ programs, onViewProgram }) {
                   <InputLabel>Barangay</InputLabel>
                   <Select
                     value={barangayFilter}
-                    onChange={(e) => setBarangayFilter(e.target.value)}
+                    onChange={(e) => {
+                      setBarangayFilter(e.target.value);
+                      setPage(0); // Reset to first page when filtering
+                    }}
                     label="Barangay"
                     sx={{ bgcolor: colors.background.white }}
                   >
@@ -365,7 +411,10 @@ function ProgramTable({ programs, onViewProgram }) {
                   <InputLabel>Approval</InputLabel>
                   <Select
                     value={approvalFilter}
-                    onChange={(e) => setApprovalFilter(e.target.value)}
+                    onChange={(e) => {
+                      setApprovalFilter(e.target.value);
+                      setPage(0); // Reset to first page when filtering
+                    }}
                     label="Approval"
                     sx={{ bgcolor: colors.background.white }}
                   >
@@ -383,7 +432,10 @@ function ProgramTable({ programs, onViewProgram }) {
                   <InputLabel>Status</InputLabel>
                   <Select
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(0); // Reset to first page when filtering
+                    }}
                     label="Status"
                     sx={{ bgcolor: colors.background.white }}
                   >
@@ -399,17 +451,25 @@ function ProgramTable({ programs, onViewProgram }) {
 
             {/* Results Count */}
             <Box mt={2} pt={2} borderTop={`1px solid ${colors.border}`}>
-              <Typography variant="body2" color="text.secondary">
-                Showing <strong>{filteredPrograms.length}</strong> of <strong>{programs.length}</strong> programs
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Typography variant="body2" color="text.secondary">
+                  Showing <strong>{paginatedPrograms.length > 0 ? page * rowsPerPage + 1 : 0}</strong> - <strong>{Math.min((page + 1) * rowsPerPage, filteredPrograms.length)}</strong> of <strong>{filteredPrograms.length}</strong> programs
+                  {searchQuery || approvalFilter !== 'all' || statusFilter !== 'all' || barangayFilter !== 'all' ? ` (filtered from ${safePrograms.length} total)` : ''}
+                </Typography>
+                {totalPages > 1 && (
+                  <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                    Page {page + 1} of {totalPages}
+                  </Typography>
+                )}
+              </Box>
             </Box>
           </Collapse>
-        </CardContent>
-      </Card>
+        </Box>
+      </Paper>
 
       {/* Table */}
       {filteredPrograms.length === 0 ? (
-        <Card 
+        <Paper 
           elevation={0} 
           sx={{ 
             p: 6, 
@@ -447,7 +507,7 @@ function ProgramTable({ programs, onViewProgram }) {
           >
             Clear All Filters
           </Button>
-        </Card>
+        </Paper>
       ) : (
         <TableContainer 
           component={Paper} 
@@ -487,6 +547,17 @@ function ProgramTable({ programs, onViewProgram }) {
                   minWidth: 180,
                 }}>
                   Coordinator
+                </TableCell>
+                <TableCell sx={{ 
+                  fontWeight: 700, 
+                  fontSize: '0.75rem', 
+                  py: 2, 
+                  color: colors.text.secondary, 
+                  textTransform: 'uppercase', 
+                  letterSpacing: '0.5px',
+                  minWidth: 180,
+                }}>
+                  Sector
                 </TableCell>
                 <TableCell sx={{ 
                   fontWeight: 700, 
@@ -539,9 +610,9 @@ function ProgramTable({ programs, onViewProgram }) {
                   color: colors.text.secondary, 
                   textTransform: 'uppercase', 
                   letterSpacing: '0.5px',
-                  minWidth: 120,
+                  minWidth: 100,
                 }}>
-                  Created
+                  Beneficiaries
                 </TableCell>
                 <TableCell align="center" sx={{ 
                   fontWeight: 700, 
@@ -557,7 +628,7 @@ function ProgramTable({ programs, onViewProgram }) {
               </TableRow>
             </TableHead>
             <TableBody>
-              {filteredPrograms.map((program) => (
+              {paginatedPrograms.map((program) => (
                 <TableRow 
                   key={program.id}
                   sx={{ 
@@ -571,6 +642,9 @@ function ProgramTable({ programs, onViewProgram }) {
                   <TableCell sx={{ py: 2.5 }}>
                     <Typography variant="body2" fontWeight={600} sx={{ color: colors.text.primary }}>
                       {program.title}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      ID: {program.id}
                     </Typography>
                   </TableCell>
                   
@@ -592,9 +666,8 @@ function ProgramTable({ programs, onViewProgram }) {
                           <Typography variant="body2" fontWeight={600} sx={{ color: colors.text.primary }}>
                             {program.creator.fname} {program.creator.lname}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <MapPin size={11} />
-                            {program.creator.sector?.sector_name || 'No Sector'}
+                          <Typography variant="caption" color="text.secondary">
+                            {program.creator.role}
                           </Typography>
                         </Box>
                       </Box>
@@ -602,12 +675,25 @@ function ProgramTable({ programs, onViewProgram }) {
                       <Typography variant="body2" color="text.secondary">—</Typography>
                     )}
                   </TableCell>
+                
+                <TableCell sx={{ py: 2.5 }}>
+                  {program.creator?.sector?.sector_name ? (
+                    <Box display="flex" alignItems="center" gap={1}>
+                      <MapPin size={16} color={colors.neutral} />
+                      <Typography variant="body2" fontWeight={600} sx={{ color: colors.text.primary }}>
+                        {program.creator.sector.sector_name}
+                      </Typography>
+                    </Box>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">—</Typography>
+                  )}
+                </TableCell>
 
                   <TableCell sx={{ py: 2.5 }}>
                     <Box display="flex" alignItems="center" gap={1}>
                       <Building2 size={16} color={colors.primary} />
                       <Typography variant="body2" fontWeight={500} sx={{ color: colors.text.primary }}>
-                        {program.barangay || program.creator?.sector?.sector_name || 'N/A'}
+                        {program.barangay || 'N/A'}
                       </Typography>
                     </Box>
                   </TableCell>
@@ -632,9 +718,14 @@ function ProgramTable({ programs, onViewProgram }) {
                   </TableCell>
 
                   <TableCell sx={{ py: 2.5 }}>
-                    <Typography variant="body2" color="text.secondary" fontWeight={500}>
-                      {formatDate(program.created_at)}
-                    </Typography>
+                    <Box display="flex" alignItems="center" gap={0.5}>
+                      <Typography variant="body2" fontWeight={600} sx={{ color: colors.text.primary }}>
+                        {program.total_beneficiaries || 0}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        people
+                      </Typography>
+                    </Box>
                   </TableCell>
 
                   <TableCell align="center" sx={{ py: 2.5 }}>
@@ -666,6 +757,28 @@ function ProgramTable({ programs, onViewProgram }) {
               ))}
             </TableBody>
           </Table>
+          
+          {/* Pagination */}
+          {filteredPrograms.length > 0 && (
+            <Box sx={{ 
+              borderTop: `1px solid ${colors.border}`,
+              bgcolor: colors.background.light,
+            }}>
+              <TablePagination
+                component="div"
+                count={filteredPrograms.length}
+                page={page}
+                onPageChange={handleChangePage}
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={handleChangeRowsPerPage}
+                rowsPerPageOptions={[5, 10, 25, 50, 100]}
+                labelRowsPerPage="Rows per page:"
+                labelDisplayedRows={({ from, to, count }) => `${from}-${to} of ${count !== -1 ? count : `more than ${to}`}`}
+                showFirstButton
+                showLastButton
+              />
+            </Box>
+          )}
         </TableContainer>
       )}
     </Box>
@@ -673,8 +786,12 @@ function ProgramTable({ programs, onViewProgram }) {
 }
 
 ProgramTable.propTypes = {
-  programs: PropTypes.array.isRequired,
+  programs: PropTypes.array,
   onViewProgram: PropTypes.func.isRequired,
+};
+
+ProgramTable.defaultProps = {
+  programs: [],
 };
 
 export default ProgramTable;

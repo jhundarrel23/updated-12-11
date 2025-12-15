@@ -41,17 +41,11 @@ const usePersonalDetails = (userId) => {
     try {
       setLoading(true);
       setError(null);
-
-      console.log(`Fetching personal details for user ID: ${userId}`);
-
       // Fetch beneficiary details by user ID
       // Using the correct endpoint from your API routes
       const response = await axiosInstance.get(
         `/api/rsbsa/beneficiary-details/user/${effectiveUserId}`
       );
-
-      console.log('Personal details response:', response.data);
-
       if (response.data?.success && response.data?.data) {
         const beneficiaryData = response.data.data;
         
@@ -145,7 +139,6 @@ const usePersonalDetails = (userId) => {
         // 1) Prefer previously cached mapped data
         const cachedData = localStorage.getItem(`personal_details_${effectiveUserId}`);
         if (cachedData) {
-          console.log('Using cached personal details');
           setFormData(JSON.parse(cachedData));
           return;
         }

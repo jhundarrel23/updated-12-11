@@ -131,9 +131,6 @@ const EditItemModal = ({ open, onClose, onSubmit, item }) => {
 
       // Make API call to update item
       const response = await axiosInstance.put(`/api/inventory/items/${item.id}`, submitData);
-      
-      console.log('✅ Item Updated:', response.data);
-      
       // Call parent callback with updated item
       onSubmit(response.data);
       onClose();

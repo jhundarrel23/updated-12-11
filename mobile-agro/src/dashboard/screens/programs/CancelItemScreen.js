@@ -19,7 +19,8 @@ import {
   Divider,
   Chip,
   ActivityIndicator,
-  RadioButton
+  RadioButton,
+  TouchableRipple
 } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -45,46 +46,72 @@ const CancelItemScreen = ({
   // ✅ PERMANENT CANCELLATION REASONS
   const cancellationReasons = [
     {
-      value: 'Beneficiary permanently refuses item',
+      value: 'beneficiary_permanent_refusal',
+      label: 'Beneficiary permanently refuses item',
+      description: 'Document a signed refusal if possible for auditing.',
       icon: 'account-cancel',
       color: '#dc2626'
     },
     {
-      value: 'Beneficiary deceased',
+      value: 'beneficiary_deceased',
+      label: 'Beneficiary deceased',
+      description: 'Attach barangay certification or supporting document.',
       icon: 'account-alert',
       color: '#991b1b'
     },
     {
-      value: 'Beneficiary relocated permanently',
+      value: 'beneficiary_relocated',
+      label: 'Beneficiary relocated permanently',
+      description: 'Already residing outside assigned barangay/municipality.',
       icon: 'map-marker-remove',
       color: '#b91c1c'
     },
     {
-      value: 'Beneficiary ineligible',
+      value: 'beneficiary_ineligible',
+      label: 'Beneficiary ineligible',
+      description: 'Failed validation (e.g., no RSBSA, age requirement).',
       icon: 'account-off',
       color: '#e11d48'
     },
     {
-      value: 'Duplicate entry/error',
+      value: 'duplicate_entry',
+      label: 'Duplicate entry/error',
+      description: 'Duplicate allocation detected in system.',
       icon: 'file-remove',
       color: '#be123c'
     },
     {
-      value: 'Maximum delivery attempts exceeded',
+      value: 'attempts_exceeded',
+      label: 'Maximum delivery attempts exceeded',
+      description: 'Multiple failed attempts despite coordination.',
       icon: 'clock-alert',
       color: '#9f1239'
     },
     {
-      value: 'Administrative decision',
+      value: 'administrative_decision',
+      label: 'Administrative decision',
+      description: 'Directive from MAO / DA to pull out allocation.',
       icon: 'shield-alert',
       color: '#881337'
     },
     {
-      value: 'Other permanent reason',
+      value: 'other_permanent_reason',
+      label: 'Other permanent reason',
+      description: 'Describe in detail for audit trail.',
       icon: 'pencil',
       color: '#64748b'
     }
   ];
+
+  const selectedReasonMeta = cancellationReasons.find(reason => reason.value === selectedReason);
+  const isOtherReason = selectedReason === 'other_permanent_reason';
+
+  const handleSelectReason = (value) => {
+    setSelectedReason(value);
+    if (value !== 'other_permanent_reason') {
+      setCustomReason('');
+    }
+  };
 
   const handleTakePhoto = async () => {
     if (!cameraRef.current) {
@@ -111,14 +138,14 @@ const CancelItemScreen = ({
       return;
     }
 
-    if (selectedReason === 'Other permanent reason' && !customReason.trim()) {
+    if (isOtherReason && !customReason.trim()) {
       Alert.alert('Required', 'Please provide a specific reason');
       return;
     }
 
-    const finalReason = selectedReason === 'Other permanent reason' 
-      ? customReason.trim() 
-      : selectedReason;
+    const finalReason = isOtherReason
+      ? customReason.trim()
+      : (selectedReasonMeta?.label || selectedReason);
 
     Alert.alert(
       '🚫 PERMANENT CANCELLATION',
@@ -317,32 +344,65 @@ const CancelItemScreen = ({
               Select why this distribution must be permanently cancelled
             </Text>
 
-            <RadioButton.Group 
-              onValueChange={value => setSelectedReason(value)} 
-              value={selectedReason}
-            >
-              {cancellationReasons.map((reason, index) => (
-                <View key={index} style={styles.radioItem}>
-                  <View style={styles.radioRow}>
-                    <MaterialCommunityIcons 
-                      name={reason.icon} 
-                      size={20} 
-                      color={reason.color} 
-                      style={{ marginRight: 8 }}
-                    />
-                    <RadioButton.Item
-                      label={reason.value}
-                      value={reason.value}
-                      position="leading"
-                      labelStyle={{ textAlign: 'left', flex: 1 }}
-                      style={{ paddingHorizontal: 0, flex: 1 }}
-                    />
-                  </View>
-                </View>
-              ))}
-            </RadioButton.Group>
+            <View style={{ gap: 8 }}>
+              {cancellationReasons.map((reason) => {
+                const isSelected = selectedReason === reason.value;
+                return (
+                  <TouchableRipple
+                    key={reason.value}
+                    onPress={() => handleSelectReason(reason.value)}
+                    style={{ borderRadius: 12 }}
+                  >
+                    <View style={[
+                      styles.reasonRow,
+                      isSelected && styles.reasonRowSelected
+                    ]}>
+                      <View style={[
+                        styles.reasonIconWrapper,
+                        { backgroundColor: `${reason.color}15` }
+                      ]}>
+                        <MaterialCommunityIcons 
+                          name={reason.icon} 
+                          size={20} 
+                          color={reason.color}
+                        />
+                      </View>
 
-            {selectedReason === 'Other permanent reason' && (
+                      <View style={styles.reasonTextWrapper}>
+                        <Text 
+                          variant="bodyLarge" 
+                          style={{ 
+                            fontWeight: '600', 
+                            color: isSelected ? theme.colors.primary : theme.colors.onSurface 
+                          }}
+                        >
+                          {reason.label}
+                        </Text>
+                        {reason.description && (
+                          <Text 
+                            variant="bodySmall" 
+                            style={{ 
+                              color: theme.colors.onSurfaceVariant, 
+                              marginTop: 2 
+                            }}
+                          >
+                            {reason.description}
+                          </Text>
+                        )}
+                      </View>
+
+                      <RadioButton
+                        value={reason.value}
+                        status={isSelected ? 'checked' : 'unchecked'}
+                        onPress={() => handleSelectReason(reason.value)}
+                      />
+                    </View>
+                  </TouchableRipple>
+                );
+              })}
+            </View>
+
+            {isOtherReason && (
               <View style={{ marginTop: 16 }}>
                 <TextInput
                   mode="outlined"
@@ -537,12 +597,30 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 4,
   },
-  radioItem: {
-    marginBottom: 4,
-  },
-  radioRow: {
+  reasonRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(148,163,184,0.4)',
+    backgroundColor: 'rgba(255,255,255,0.4)',
+  },
+  reasonRowSelected: {
+    borderColor: '#6366f1',
+    backgroundColor: 'rgba(99,102,241,0.08)',
+  },
+  reasonIconWrapper: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  reasonTextWrapper: {
+    flex: 1,
+    marginRight: 8,
   },
   photoContainer: {
     marginTop: 12,

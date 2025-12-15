@@ -19,9 +19,15 @@ import {
   ArrowRight,
   X,
   Info,
-  MapPin
+  MapPin,
+  User,
+  MessageCircle,
+  Image as ImageIcon,
+  ZoomIn,
+  History
 } from 'lucide-react';
 import useSubsidy from './useSubsidy';
+import axiosInstance from '../../../api/axiosInstance';
 
 function SubsidyPrograms() {
   const {
@@ -46,6 +52,12 @@ function SubsidyPrograms() {
   const [selectedProgram, setSelectedProgram] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [showTimeline, setShowTimeline] = useState(false);
+  const [timelineData, setTimelineData] = useState(null);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineError, setTimelineError] = useState(null);
+  const [selectedImage, setSelectedImage] = useState(null);
 
   const handleProgramClick = async (program) => {
     setLoadingDetails(true);
@@ -64,6 +76,71 @@ function SubsidyPrograms() {
   const closeDetails = () => {
     setShowDetails(false);
     setSelectedProgram(null);
+  };
+
+  const handleViewTimeline = async (item) => {
+    if (!item || !item.id) return;
+    setSelectedItem(item);
+    setShowTimeline(true);
+    setTimelineLoading(true);
+    setTimelineError(null);
+    try {
+      const response = await axiosInstance.get(`/api/subsidy-programs/my-items/${item.id}/distribution-trail`);
+      if (response.data && response.data.success) {
+        setTimelineData(response.data);
+      } else {
+        setTimelineError('Failed to load timeline data');
+      }
+    } catch (err) {
+      console.error('Error fetching timeline:', err);
+      setTimelineError(err.response?.data?.message || 'Failed to load distribution timeline');
+    } finally {
+      setTimelineLoading(false);
+    }
+  };
+
+  const closeTimeline = () => {
+    setShowTimeline(false);
+    setSelectedItem(null);
+    setTimelineData(null);
+    setTimelineError(null);
+    setSelectedImage(null);
+  };
+
+  // Helper: Format movement status
+  const formatMovementStatus = (status) => {
+    if (!status) return 'Event';
+    return status.replace(/_/g, ' ').toUpperCase();
+  };
+
+  // Helper: Format remarks
+  const formatRemarks = (remarks) => {
+    if (!remarks) return null;
+    return remarks.charAt(0).toUpperCase() + remarks.slice(1);
+  };
+
+  // Helper: Get status color
+  const getStatusColor = (status) => {
+    const statusLower = (status || '').toLowerCase();
+    if (statusLower.includes('allocated')) return '#3b82f6';
+    if (statusLower.includes('delivered') || statusLower.includes('distributed')) return '#22c55e';
+    if (statusLower.includes('out_for_delivery')) return '#f59e0b';
+    if (statusLower.includes('unclaimed')) return '#ef4444';
+    if (statusLower.includes('returned')) return '#8b5cf6';
+    return '#6b7280';
+  };
+
+  const formatTimelineDate = (dateString) => {
+    if (!dateString) return 'N/A';
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    });
   };
 
   const getStatusBadge = (status) => {
@@ -851,6 +928,34 @@ function SubsidyPrograms() {
                                 }}>
                                   {itemStatus.label}
                                 </span>
+                                <button
+                                  onClick={() => handleViewTimeline(item)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    padding: '6px 12px',
+                                    borderRadius: '8px',
+                                    border: '1px solid #E5E7EB',
+                                    backgroundColor: 'white',
+                                    color: '#2563EB',
+                                    fontSize: '12px',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.2s'
+                                  }}
+                                  onMouseOver={(e) => {
+                                    e.target.style.backgroundColor = '#EFF6FF';
+                                    e.target.style.borderColor = '#2563EB';
+                                  }}
+                                  onMouseOut={(e) => {
+                                    e.target.style.backgroundColor = 'white';
+                                    e.target.style.borderColor = '#E5E7EB';
+                                  }}
+                                >
+                                  <History size={14} />
+                                  View Timeline
+                                </button>
                               </div>
                             </div>
                             {item.status === 'distributed' && (
@@ -937,6 +1042,312 @@ function SubsidyPrograms() {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Timeline Modal */}
+        {showTimeline && (
+          <div style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1001,
+            padding: '20px'
+          }} onClick={closeTimeline}>
+            <div style={{
+              backgroundColor: 'white',
+              borderRadius: '20px',
+              maxWidth: '900px',
+              width: '100%',
+              maxHeight: '90vh',
+              overflow: 'auto',
+              position: 'relative',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.3)'
+            }} onClick={(e) => e.stopPropagation()}>
+              {/* Modal Header */}
+              <div style={{
+                position: 'sticky',
+                top: 0,
+                backgroundColor: 'white',
+                borderBottom: '2px solid #E5E7EB',
+                padding: '28px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                zIndex: 10,
+                borderRadius: '20px 20px 0 0'
+              }}>
+                <div>
+                  <h2 style={{ fontSize: '26px', fontWeight: 'bold', color: '#111827', margin: '0 0 6px 0' }}>
+                    Distribution Timeline
+                  </h2>
+                  <p style={{ color: '#6B7280', fontSize: '15px', margin: 0 }}>
+                    {selectedItem?.item_name || 'Item distribution history'}
+                  </p>
+                </div>
+                <button
+                  onClick={closeTimeline}
+                  style={{
+                    background: '#F3F4F6',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'background-color 0.2s'
+                  }}
+                  onMouseOver={(e) => e.target.style.backgroundColor = '#E5E7EB'}
+                  onMouseOut={(e) => e.target.style.backgroundColor = '#F3F4F6'}
+                >
+                  <X size={26} color="#6B7280" />
+                </button>
+              </div>
+
+              {/* Timeline Content */}
+              <div style={{ padding: '28px' }}>
+                {timelineLoading ? (
+                  <div style={{ padding: '64px', textAlign: 'center' }}>
+                    <RefreshCw size={40} color="#2563EB" style={{ animation: 'spin 1s linear infinite' }} />
+                    <p style={{ marginTop: '20px', color: '#6B7280', fontSize: '16px' }}>Loading timeline...</p>
+                  </div>
+                ) : timelineError ? (
+                  <div style={{
+                    padding: '20px',
+                    backgroundColor: '#FEF2F2',
+                    border: '2px solid #FECACA',
+                    borderRadius: '12px',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '16px'
+                  }}>
+                    <AlertCircle size={24} color="#DC2626" style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <div style={{ flex: 1 }}>
+                      <p style={{ color: '#DC2626', margin: '0 0 8px 0', fontWeight: '600', fontSize: '16px' }}>Error</p>
+                      <p style={{ color: '#B91C1C', margin: 0, fontSize: '14px', lineHeight: '1.5' }}>{timelineError}</p>
+                    </div>
+                  </div>
+                ) : timelineData && timelineData.timeline && timelineData.timeline.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    {timelineData.timeline.map((event, idx) => {
+                      const statusColor = getStatusColor(event.movement_status);
+                      return (
+                        <div
+                          key={event.id || idx}
+                          style={{
+                            border: '2px solid #E5E7EB',
+                            borderLeft: `4px solid ${statusColor}`,
+                            borderRadius: '14px',
+                            padding: '20px',
+                            backgroundColor: 'white',
+                            transition: 'all 0.2s'
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                            <h4 style={{ fontSize: '18px', fontWeight: '700', color: statusColor, margin: 0 }}>
+                              {formatMovementStatus(event.movement_status)}
+                            </h4>
+                            <p style={{ fontSize: '13px', color: '#6B7280', margin: 0, fontWeight: '600' }}>
+                              {formatTimelineDate(event.occurred_at)}
+                            </p>
+                          </div>
+                          
+                          <div style={{ height: '1px', backgroundColor: '#E5E7EB', margin: '12px 0' }} />
+                          
+                          {event.current_location && (
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: '10px' }}>
+                              <MapPin size={18} color="#ef4444" style={{ marginTop: '2px', flexShrink: 0 }} />
+                              <p style={{ fontSize: '14px', color: '#111827', margin: 0, fontWeight: '500' }}>
+                                Location: {event.current_location}
+                              </p>
+                            </div>
+                          )}
+                          
+                          {event.transacted_by && (
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: '10px' }}>
+                              <User size={18} color="#3b82f6" style={{ marginTop: '2px', flexShrink: 0 }} />
+                              <p style={{ fontSize: '14px', color: '#111827', margin: 0, fontWeight: '500' }}>
+                                By: {event.transacted_by}
+                              </p>
+                            </div>
+                          )}
+                          
+                          {event.remarks && (
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginBottom: '10px' }}>
+                              <MessageCircle size={18} color="#8b5cf6" style={{ marginTop: '2px', flexShrink: 0 }} />
+                              <p style={{ fontSize: '14px', color: '#6B7280', margin: 0, fontStyle: 'italic', flex: 1 }}>
+                                {formatRemarks(event.remarks)}
+                              </p>
+                            </div>
+                          )}
+                          
+                          {event.photo_url && (
+                            <div style={{ marginTop: '16px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                                <ImageIcon size={18} color="#8b5cf6" />
+                                <p style={{ fontSize: '13px', fontWeight: '700', color: '#6B7280', margin: 0 }}>
+                                  Photo Proof
+                                </p>
+                              </div>
+                              <button
+                                onClick={() => setSelectedImage(event.photo_url)}
+                                style={{
+                                  padding: 0,
+                                  border: '2px solid #E5E7EB',
+                                  borderRadius: '12px',
+                                  cursor: 'pointer',
+                                  background: 'none',
+                                  width: '100%',
+                                  maxWidth: '400px',
+                                  overflow: 'hidden',
+                                  transition: 'all 0.2s'
+                                }}
+                                onMouseOver={(e) => {
+                                  e.target.style.borderColor = '#3b82f6';
+                                  e.target.style.boxShadow = '0 4px 12px rgba(59, 130, 246, 0.3)';
+                                  const img = e.target.querySelector('img');
+                                  if (img) {
+                                    img.style.transform = 'scale(1.02)';
+                                  }
+                                }}
+                                onMouseOut={(e) => {
+                                  e.target.style.borderColor = '#E5E7EB';
+                                  e.target.style.boxShadow = 'none';
+                                  const img = e.target.querySelector('img');
+                                  if (img) {
+                                    img.style.transform = 'scale(1)';
+                                  }
+                                }}
+                              >
+                                <img
+                                  src={event.photo_url}
+                                  alt="Distribution proof"
+                                  style={{
+                                    width: '100%',
+                                    height: '200px',
+                                    objectFit: 'cover',
+                                    display: 'block',
+                                    pointerEvents: 'none'
+                                  }}
+                                />
+                              </button>
+                              <button
+                                onClick={() => setSelectedImage(event.photo_url)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  marginTop: '8px',
+                                  padding: '6px 12px',
+                                  borderRadius: '8px',
+                                  border: '1px solid #E5E7EB',
+                                  backgroundColor: 'white',
+                                  color: '#2563EB',
+                                  fontSize: '12px',
+                                  fontWeight: '600',
+                                  cursor: 'pointer',
+                                  transition: 'all 0.2s'
+                                }}
+                                onMouseOver={(e) => {
+                                  e.target.style.backgroundColor = '#EFF6FF';
+                                  e.target.style.borderColor = '#2563EB';
+                                }}
+                                onMouseOut={(e) => {
+                                  e.target.style.backgroundColor = 'white';
+                                  e.target.style.borderColor = '#E5E7EB';
+                                }}
+                              >
+                                <ZoomIn size={14} />
+                                View Full Size
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div style={{
+                    padding: '40px',
+                    textAlign: 'center',
+                    backgroundColor: '#F9FAFB',
+                    borderRadius: '12px'
+                  }}>
+                    <History size={48} color="#9CA3AF" style={{ margin: '0 auto 16px' }} />
+                    <p style={{ fontSize: '16px', color: '#6B7280', margin: 0 }}>
+                      No timeline events found for this item.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Image Modal */}
+        {selectedImage && (
+          <div style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1002,
+            padding: '20px'
+          }} onClick={() => setSelectedImage(null)}>
+            <div style={{
+              position: 'relative',
+              maxWidth: '90vw',
+              maxHeight: '90vh',
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              padding: '16px',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.3)'
+            }} onClick={(e) => e.stopPropagation()}>
+              <button
+                onClick={() => setSelectedImage(null)}
+                style={{
+                  position: 'absolute',
+                  right: '8px',
+                  top: '8px',
+                  background: 'rgba(0, 0, 0, 0.5)',
+                  border: 'none',
+                  borderRadius: '50%',
+                  width: '36px',
+                  height: '36px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  transition: 'background-color 0.2s'
+                }}
+                onMouseOver={(e) => e.target.style.backgroundColor = 'rgba(0, 0, 0, 0.7)'}
+                onMouseOut={(e) => e.target.style.backgroundColor = 'rgba(0, 0, 0, 0.5)'}
+              >
+                <X size={20} color="white" />
+              </button>
+              <img
+                src={selectedImage}
+                alt="Full size proof"
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '85vh',
+                  objectFit: 'contain',
+                  borderRadius: '8px'
+                }}
+              />
             </div>
           </div>
         )}

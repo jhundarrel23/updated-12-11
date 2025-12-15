@@ -172,18 +172,12 @@ const UpdateBeneficiaryModal = ({ open, onClose, onSubmit, beneficiary }) => {
         userPayload.password = form.password;
         userPayload.password_confirmation = form.password_confirmation;
       }
-
-      console.log('Updating user with payload:', userPayload);
-
       // Update user account using the new API endpoint
       const userResponse = await axiosInstance.put(`/api/admin/users/${beneficiary.id}`, userPayload);
       
       if (!userResponse.data.success) {
         throw new Error(userResponse.data.message || 'Failed to update user');
       }
-
-      console.log('User update successful:', userResponse.data);
-
       // Update beneficiary details if any beneficiary info exists and user has beneficiary details
       const beneficiaryDetail = beneficiary.beneficiary_detail || beneficiary.beneficiaryDetail;
       const hasBeneficiaryFields = form.barangay || form.municipality || form.contact_number || 
@@ -199,9 +193,6 @@ const UpdateBeneficiaryModal = ({ open, onClose, onSubmit, beneficiary }) => {
           sex: form.sex,
           civil_status: form.civil_status
         };
-        
-        console.log('Updating beneficiary details with payload:', beneficiaryPayload);
-        
         const beneficiaryResponse = await axiosInstance.put(
           `/api/admin/users/${beneficiary.id}/beneficiary`, 
           beneficiaryPayload
@@ -211,7 +202,7 @@ const UpdateBeneficiaryModal = ({ open, onClose, onSubmit, beneficiary }) => {
           console.warn('Beneficiary details update failed:', beneficiaryResponse.data.message);
           // Don't throw error here as user account was updated successfully
         } else {
-          console.log('Beneficiary details update successful:', beneficiaryResponse.data);
+          console.info('Beneficiary details updated successfully for user:', beneficiary.id);
         }
       }
 

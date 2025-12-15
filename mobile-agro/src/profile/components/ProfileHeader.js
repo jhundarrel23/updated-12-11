@@ -2,6 +2,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Avatar, useTheme } from 'react-native-paper';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { COLORS } from '../../constants/colors';
 import { SPACING, RADIUS } from '../../constants/layout';
 import { TYPOGRAPHY } from '../../constants/typography';
@@ -32,11 +33,11 @@ const ProfileHeader = ({ profileData, onEditPress }) => {
   const getRoleDisplay = (role) => {
     switch (role) {
       case 'coordinator':
-        return 'Distribution Coordinator';
+        return 'Coordinator';
       case 'admin':
-        return 'System Administrator';
+        return 'Administrator';
       case 'beneficiary':
-        return 'Program Beneficiary';
+        return 'Beneficiary';
       default:
         return 'User';
     }
@@ -64,7 +65,7 @@ const ProfileHeader = ({ profileData, onEditPress }) => {
             {getRoleDisplay(profileData?.role)}
           </Text>
           <View style={styles.profileLocation}>
-            <Text style={styles.locationIcon}>📍</Text>
+            <Icon name="map-marker" size={14} color={COLORS.textSecondary} />
             <Text style={styles.locationText}>
               {profileData?.location || 
                profileData?.sector?.sector_name || 
@@ -74,7 +75,7 @@ const ProfileHeader = ({ profileData, onEditPress }) => {
           </View>
           {profileData?.email && (
             <View style={styles.profileEmail}>
-              <Text style={styles.emailIcon}>✉️</Text>
+              <Icon name="email" size={14} color={COLORS.textSecondary} />
               <Text style={styles.emailText}>{profileData.email}</Text>
             </View>
           )}
@@ -129,10 +130,7 @@ const styles = StyleSheet.create({
   profileLocation: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  locationIcon: {
-    marginRight: 4,
-    fontSize: 12,
+    gap: 4,
   },
   locationText: {
     ...TYPOGRAPHY.small,
@@ -142,10 +140,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: SPACING.xs,
-  },
-  emailIcon: {
-    marginRight: 4,
-    fontSize: 12,
+    gap: 4,
   },
   emailText: {
     ...TYPOGRAPHY.small,

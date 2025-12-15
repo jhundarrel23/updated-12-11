@@ -35,13 +35,6 @@ const useLoginCoordinator = () => {
     const { emailOrUsername, password, rememberMe } = loginData;
 
     // 🔍 DEBUG: Check if rememberMe is received
-    console.log('🔍 handleLogin - Received data:', {
-      emailOrUsername,
-      hasPassword: !!password,
-      rememberMe,
-      rememberMeType: typeof rememberMe
-    });
-
     if (!emailOrUsername || !password) {
       setError('Please fill in all fields.');
       setIsLoading(false);
@@ -63,13 +56,6 @@ const useLoginCoordinator = () => {
       }
 
       const { token, data: user, must_reset_password } = response.data;
-
-      console.log('🔍 Server response:', {
-        hasToken: !!token,
-        hasUser: !!user,
-        userRole: user?.role
-      });
-
       if (token && user) {
         const needsPasswordReset = must_reset_password || user.force_password_reset || false;
         
@@ -87,10 +73,10 @@ const useLoginCoordinator = () => {
         });
 
         // 🔍 DEBUG: Check before calling login
-        console.log('🔍 Before login() call:', {
+        console.log('Coordinator login success call:', {
           token: token.substring(0, 20) + '...',
           rememberMe,
-          userRole: userToStore.role
+          userRole: userToStore.role,
         });
 
         // Use centralized login function - PASS rememberMe
@@ -98,11 +84,11 @@ const useLoginCoordinator = () => {
 
         // 🔍 DEBUG: Check storage immediately after login
         setTimeout(() => {
-          console.log('🔍 Storage check after login:', {
+          console.log('Storage status after coordinator login:', {
             localStorage_token: localStorage.getItem('token') ? 'EXISTS' : 'MISSING',
             sessionStorage_token: sessionStorage.getItem('token') ? 'EXISTS' : 'MISSING',
             localStorage_user: localStorage.getItem('user') ? 'EXISTS' : 'MISSING',
-            sessionStorage_user: sessionStorage.getItem('user') ? 'EXISTS' : 'MISSING'
+            sessionStorage_user: sessionStorage.getItem('user') ? 'EXISTS' : 'MISSING',
           });
         }, 100);
 

@@ -1,7 +1,7 @@
 // src/dashboard/screens/beneficiaries/index.js
 import React from 'react';
 import { View, ScrollView, RefreshControl, StyleSheet } from 'react-native';
-import { useTheme, Text, Surface, IconButton } from 'react-native-paper';
+import { useTheme, Text, Surface, IconButton, FAB } from 'react-native-paper';
 import { useBeneficiaries } from './hooks/useBeneficiaries';
 import { useSearch } from './hooks/useSearch';
 import Header from './components/Header';
@@ -37,6 +37,10 @@ const BeneficiariesScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) =>
       beneficiaryId: beneficiary.assignment_id,
       beneficiaryName: beneficiary.name 
     });
+  };
+
+  const handleAddBeneficiary = () => {
+    onNavigate('add-beneficiary');
   };
 
   const renderContent = () => {
@@ -81,6 +85,7 @@ const BeneficiariesScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) =>
 
       <ScrollView
         style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -166,6 +171,18 @@ const BeneficiariesScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) =>
           {renderContent()}
         </View>
       </ScrollView>
+
+      {/* Floating Action Button */}
+      <FAB
+        icon="plus"
+        label="Add Beneficiary"
+        style={[
+          styles.fab,
+          { backgroundColor: theme.colors.primary }
+        ]}
+        onPress={handleAddBeneficiary}
+        color={theme.colors.onPrimary}
+      />
     </View>
   );
 };
@@ -176,6 +193,9 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 100, // Space for FAB and navigation
   },
   headerSection: {
     flexDirection: 'row',
@@ -209,6 +229,12 @@ const styles = StyleSheet.create({
   },
   contentSection: {
     paddingTop: 8,
+  },
+  fab: {
+    position: 'absolute',
+    margin: 16,
+    right: 0,
+    bottom: 20, // Raised above phone navigation bar
   },
 });
 

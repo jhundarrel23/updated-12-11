@@ -762,4 +762,88 @@ class CoordinatorController extends Controller
             ], 500);
         }
     }
+
+
+    /**
+ * Change password for authenticated user (in-app password change)
+ */
+public function changePassword(Request $request)
+{
+    // Validate the request
+    $validator = Validator::make($request->all(), [
+        'current_password' => 'required|string',
+        'new_password' => 'required|string|min:8|confirmed',
+    ], [
+        'current_password.required' => 'Current password is required.',
+        'new_password.required' => 'New password is required.',
+        'new_password.min' => 'New password must be at least 8 characters.',
+        'new_password.confirmed' => 'New password confirmation does not match.'
+    ]);
+
+    if ($validator->fails()) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Validation failed',
+            'errors' => $validator->errors()
+        ], 422);
+    }
+
+    try {
+        $user = $request->user();
+
+
+        if (!Hash::check($request->current_password, $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Current password is incorrect.'
+            ], 400);
+        }
+
+        if (Hash::check($request->new_password, $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'New password cannot be the same as your current password.'
+            ], 400);
+        }
+
+
+        $user->password = Hash::make($request->new_password);
+        
+  
+        if ($user->force_password_reset) {
+            $user->force_password_reset = false;
+        }
+        
+        $user->save();
+
+       
+        $userData = $user->fresh()->toArray();
+        $userData['force_password_reset'] = false;
+
+        // Log the password change
+        Log::info('Password changed successfully', [
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'role' => $user->role
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password changed successfully. You can continue using the app with your new password.',
+            'data' => $userData
+        ], 200);
+
+    } catch (\Exception $e) {
+        Log::error('Password change error: ' . $e->getMessage(), [
+            'user_id' => $request->user()?->id,
+            'exception' => $e
+        ]);
+        
+        return response()->json([
+            'success' => false,
+            'message' => 'Failed to change password. Please try again.',
+            'error' => config('app.debug') ? $e->getMessage() : 'Internal server error'
+        ], 500);
+    }
+}
 }

@@ -18,15 +18,10 @@
       try {
         setLoading(true);
         setError(null);
-        console.log('🔄 Fetching RSBSA enrollments...');
-
         const { data } = await axiosInstance.get('/api/rsbsa/enrollments');
         const enrollmentData = data?.data || data || [];
-
-        console.log('📋 Fetched enrollments:', enrollmentData);
         setEnrollments(enrollmentData);
       } catch (err) {
-        console.error('❌ Failed to fetch RSBSA enrollments:', err);
         const errorMessage = err.response?.data?.message || 'Unable to load interview data.';
         setError(errorMessage);
       } finally {
@@ -37,20 +32,14 @@
     // ✅ Complete interview function
     const handleCompleteInterview = useCallback(
       async (enrollmentId) => {
-        console.log('🎯 Starting interview completion for ID:', enrollmentId);
-        
         if (!enrollmentId) {
-          console.error('❌ No enrollment ID provided');
           return { success: false, message: 'No enrollment ID provided' };
         }
 
         try {
-          console.log('🚀 Making API call to complete interview...');
           const response = await axiosInstance.post(
             `/api/rsbsa/enrollments/${enrollmentId}/interview/complete`
           );
-
-          console.log('✅ API response:', response.data);
 
           // Update local state to reflect the completion
           setEnrollments((prev) =>
@@ -75,16 +64,11 @@
           }
 
           const successMessage = response.data?.message || 'Interview verified successfully!';
-          console.log('🎉 Interview completion successful:', successMessage);
-
           return {
             success: true,
             message: successMessage,
           };
         } catch (error) {
-          console.error('💥 Complete interview error:', error);
-          console.error('📍 Error response:', error.response?.data);
-          
           const errorMessage = error.response?.data?.message || 
                               error.response?.data?.error || 
                               'Failed to complete interview. Please try again.';
@@ -99,85 +83,70 @@
     );
 
     // ✅ Reject application function
-   // ✅ Reject application function
-const handleRejectApplication = useCallback(
-  async (enrollmentId) => {
-    console.log('🚫 Starting application rejection for ID:', enrollmentId);
+    const handleRejectApplication = useCallback(
+      async (enrollmentId) => {
+        if (!enrollmentId) {
+          return { success: false, message: 'No enrollment ID provided' };
+        }
 
-    if (!enrollmentId) {
-      console.error('❌ No enrollment ID provided');
-      return { success: false, message: 'No enrollment ID provided' };
-    }
+        try {
+          const response = await axiosInstance.post(
+            `/api/rsbsa/enrollments/${enrollmentId}/reject`
+          );
 
-    try {
-      console.log('🚀 Making API call to reject application...');
-      const response = await axiosInstance.post(
-        `/api/rsbsa/enrollments/${enrollmentId}/reject`
-      );
+          // Update local state to reflect the rejection
+          setEnrollments((prev) =>
+            prev.map((enrollment) =>
+              enrollment.id === enrollmentId
+                ? {
+                    ...enrollment,
+                    application_status: 'rejected',
+                    rejected_at: new Date().toISOString(),
+                  }
+                : enrollment
+            )
+          );
 
-      console.log('✅ API response:', response.data);
+          // Update selected interview if it's currently displayed
+          if (selectedInterview && selectedInterview.id === enrollmentId) {
+            setSelectedInterview((prev) => ({
+              ...prev,
+              application_status: 'rejected',
+              rejected_at: new Date().toISOString(),
+            }));
+          }
 
-      // Update local state to reflect the rejection
-      setEnrollments((prev) =>
-        prev.map((enrollment) =>
-          enrollment.id === enrollmentId
-            ? {
-                ...enrollment,
-                application_status: 'rejected',
-                rejected_at: new Date().toISOString(),
-              }
-            : enrollment
-        )
-      );
+          const successMessage = response.data?.message || 'Application rejected successfully';
 
-      // Update selected interview if it's currently displayed
-      if (selectedInterview && selectedInterview.id === enrollmentId) {
-        setSelectedInterview((prev) => ({
-          ...prev,
-          application_status: 'rejected',
-          rejected_at: new Date().toISOString(),
-        }));
-      }
-
-      const successMessage = response.data?.message || 'Application rejected successfully';
-      console.log('🎉 Application rejection successful:', successMessage);
-
-      return {
-        success: true,
-        message: successMessage,
-      };
-    } catch (error) {
-      console.error('💥 Reject application error:', error);
-      console.error('📍 Error response:', error.response?.data);
-      
-      const errorMessage = error.response?.data?.message || 
-                          error.response?.data?.error || 
-                          'Failed to reject application. Please try again.';
-      
-      return { 
-        success: false, 
-        message: errorMessage 
-      };
-    }
-  },
-  [selectedInterview]
-);
-
+          return {
+            success: true,
+            message: successMessage,
+          };
+        } catch (error) {
+          const errorMessage = error.response?.data?.message || 
+                              error.response?.data?.error || 
+                              'Failed to reject application. Please try again.';
+          
+          return { 
+            success: false, 
+            message: errorMessage 
+          };
+        }
+      },
+      [selectedInterview]
+    );
 
     const handleViewInterview = useCallback((interview) => {
-      console.log('👁️ Opening interview details for:', interview);
       setSelectedInterview(interview);
       setIsModalOpen(true);
     }, []);
 
     const handleCloseModal = useCallback(() => {
-      console.log('🚪 Closing interview details modal');
       setIsModalOpen(false);
       setSelectedInterview(null);
     }, []);
 
     const handleRefreshAfterModal = useCallback(() => {
-      console.log('🔄 Refreshing data after modal operation');
       fetchEnrollments();
     }, [fetchEnrollments]);
 
@@ -189,7 +158,6 @@ const handleRejectApplication = useCallback(
 
     useEffect(() => {
       const handleEnrollmentUpdated = (event) => {
-        console.log('📡 Received enrollmentUpdated event:', event);
         fetchEnrollments();
       };
 

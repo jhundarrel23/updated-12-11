@@ -166,41 +166,46 @@ const ProgramHeaderCard = ({ program, statusConfig, totalBeneficiaries, totalIte
   </Card>
 );
 
-const ProgressCard = ({ totalItems, distributedItems, outForDeliveryItems, pendingItems, progressPercentage, theme }) => (
-  <Card style={[styles.card, { backgroundColor: theme.colors.surface }]} elevation={0}>
-    <Card.Content>
-      {/* Section Header */}
-      <View style={styles.sectionHeader}>
-        <View style={[styles.sectionIcon, { backgroundColor: `${theme.colors.primary}15` }]}>
-          <Icon name="chart-box-outline" size={22} color={theme.colors.primary} />
-        </View>
-        <Text variant="titleLarge" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
-          Distribution Progress
-        </Text>
-      </View>
-
-      {/* Progress Bar Section */}
-      <View style={styles.progressContainer}>
-        <View style={styles.progressInfo}>
-          <Text style={[styles.progressLabel, { color: theme.colors.onSurfaceVariant }]}>
-            Overall Completion
-          </Text>
-          <Text style={[styles.progressPercentage, { color: theme.colors.primary }]}>
-            {progressPercentage.toFixed(0)}%
+const ProgressCard = ({ totalItems, distributedItems, outForDeliveryItems, pendingItems, progressPercentage, theme }) => {
+  // Ensure progress is a valid number between 0 and 1 for ProgressBar
+  const safeProgress = Math.max(0, Math.min(1, (Number(progressPercentage) || 0) / 100));
+  const safePercentage = Math.max(0, Math.min(100, Number(progressPercentage) || 0));
+  
+  return (
+    <Card style={[styles.card, { backgroundColor: theme.colors.surface }]} elevation={0}>
+      <Card.Content>
+        {/* Section Header */}
+        <View style={styles.sectionHeader}>
+          <View style={[styles.sectionIcon, { backgroundColor: `${theme.colors.primary}15` }]}>
+            <Icon name="chart-box-outline" size={22} color={theme.colors.primary} />
+          </View>
+          <Text variant="titleLarge" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
+            Distribution Progress
           </Text>
         </View>
-        <ProgressBar
-          progress={progressPercentage / 100}
-          color={theme.colors.primary}
-          style={styles.progressBar}
-        />
-        <Text style={[styles.progressCount, { color: theme.colors.onSurfaceVariant }]}>
-          {distributedItems} of {totalItems} items distributed
-        </Text>
-      </View>
 
-      {/* Metrics Grid */}
-      <View style={styles.metricsGrid}>
+        {/* Progress Bar Section */}
+        <View style={styles.progressContainer}>
+          <View style={styles.progressInfo}>
+            <Text style={[styles.progressLabel, { color: theme.colors.onSurfaceVariant }]}>
+              Overall Completion
+            </Text>
+            <Text style={[styles.progressPercentage, { color: theme.colors.primary }]}>
+              {safePercentage.toFixed(0)}%
+            </Text>
+          </View>
+          <ProgressBar
+            progress={safeProgress}
+            color={theme.colors.primary}
+            style={styles.progressBar}
+          />
+          <Text style={[styles.progressCount, { color: theme.colors.onSurfaceVariant }]}>
+            {distributedItems} of {totalItems} items distributed
+          </Text>
+        </View>
+
+        {/* Metrics Grid */}
+        <View style={styles.metricsGrid}>
         <View style={styles.metricCard}>
           <View style={[styles.metricIcon, { backgroundColor: '#10b98115' }]}>
             <Icon name="check-circle" size={20} color="#10b981" />
@@ -224,10 +229,11 @@ const ProgressCard = ({ totalItems, distributedItems, outForDeliveryItems, pendi
           <Text style={[styles.metricValue, { color: '#64748b' }]}>{pendingItems}</Text>
           <Text style={[styles.metricLabel, { color: theme.colors.onSurfaceVariant }]}>Pending</Text>
         </View>
-      </View>
-    </Card.Content>
-  </Card>
-);
+        </View>
+      </Card.Content>
+    </Card>
+  );
+};
 
 const DeliveryManagementCard = ({ 
   canStartDelivery, 
@@ -452,16 +458,33 @@ const ProgramDetailsScreen = ({ programId, program, onNavigate, onNavigateBack }
 
   // ===== Calculations =====
   const displayProgram = fullProgram || program;
-  const progressPercentage = displayProgram?.progress_percentage || 0;
   const totalBeneficiaries = displayProgram?.beneficiaries?.length || 0;
   const totalItems = displayProgram?.beneficiaries?.reduce((sum, b) => sum + (b.items?.length || 0), 0) || 0;
   const distributedItems = displayProgram?.beneficiaries?.reduce((sum, b) => 
     sum + (b.items?.filter(i => i.status === 'distributed').length || 0), 0
   ) || 0;
   
-  const pendingItems = deliveryStatus?.stats?.pending || 0;
-  const outForDeliveryItems = deliveryStatus?.stats?.out_for_delivery || 0;
-  const unclaimedItems = deliveryStatus?.stats?.unclaimed || 0;
+  // Calculate progress percentage from actual distributed items
+  const calculatedProgress = totalItems > 0 ? (distributedItems / totalItems) * 100 : 0;
+  // Ensure progressPercentage is a valid number between 0 and 100
+  const rawProgress = displayProgram?.progress_percentage ?? calculatedProgress;
+  const progressPercentage = Math.max(0, Math.min(100, Number(rawProgress) || 0));
+  
+  // Calculate items by status from program data if deliveryStatus is not available
+  const calculatedPendingItems = displayProgram?.beneficiaries?.reduce((sum, b) => 
+    sum + (b.items?.filter(i => i.status === 'pending').length || 0), 0
+  ) || 0;
+  const calculatedOutForDeliveryItems = displayProgram?.beneficiaries?.reduce((sum, b) => 
+    sum + (b.items?.filter(i => i.status === 'out_for_delivery').length || 0), 0
+  ) || 0;
+  const calculatedUnclaimedItems = displayProgram?.beneficiaries?.reduce((sum, b) => 
+    sum + (b.items?.filter(i => i.status === 'unclaimed').length || 0), 0
+  ) || 0;
+  
+  // Use deliveryStatus stats if available, otherwise fall back to calculated values
+  const pendingItems = deliveryStatus?.stats?.pending ?? calculatedPendingItems;
+  const outForDeliveryItems = deliveryStatus?.stats?.out_for_delivery ?? calculatedOutForDeliveryItems;
+  const unclaimedItems = deliveryStatus?.stats?.unclaimed ?? calculatedUnclaimedItems;
 
   const canStartDelivery = deliveryStatus?.can_start_delivery && 
     displayProgram?.approval_status === 'approved' && 

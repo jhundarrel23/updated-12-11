@@ -40,12 +40,8 @@ function CoordinatorList() {
     try {
       const response = await axiosInstance.get('/api/coordinators');
       
-      console.log('Full API Response:', response.data); // Debug log
-      console.log('Coordinators Data:', response.data.data); // Debug log
-      
       if (response.data.data && Array.isArray(response.data.data)) {
         setCoordinators(response.data.data);
-        console.log('Sample coordinator object:', response.data.data[0]); // Debug log
       } else {
         console.error('Invalid data structure:', response.data);
         setError('Invalid data structure received from server');
@@ -79,24 +75,19 @@ function CoordinatorList() {
 
   const fetchSectorOptions = async () => {
     try {
-      console.log('🔄 Fetching sectors...'); // Debug log
       const response = await axiosInstance.get('/api/sectors'); // Adjust endpoint as needed
-      
-      console.log('📊 Sectors API Response:', response.data); // Debug log
       
       if (response.data.data && Array.isArray(response.data.data)) {
         const options = response.data.data.map(sector => ({
           value: sector.id,
           label: sector.name || sector.sector_name || sector.title
         }));
-        console.log('✅ Formatted sector options:', options); // Debug log
         setSectorOptions(options);
       } else if (Array.isArray(response.data)) {
         const options = response.data.map(sector => ({
           value: sector.id,
           label: sector.name || sector.sector_name || sector.title
         }));
-        console.log('✅ Formatted sector options (direct array):', options);
         setSectorOptions(options);
       } else {
         console.error('❌ Invalid sectors data structure:', response.data);
@@ -118,7 +109,6 @@ function CoordinatorList() {
   };
 
   const handleEdit = (coordinator) => {
-    console.log('Edit coordinator:', coordinator);
     setSelectedCoordinator(coordinator);
     setEditModalOpen(true);
   };
@@ -129,8 +119,6 @@ function CoordinatorList() {
   };
 
   const handleEditSubmit = (updatedCoordinator) => {
-    console.log('Coordinator updated:', updatedCoordinator);
-    
     // Add notification for coordinator update (only for new registrations, not updates)
     const isNewRegistration = updatedCoordinator.data?.is_new_registration || false;
     if (isNewRegistration) {
@@ -157,8 +145,6 @@ function CoordinatorList() {
   };
 
   const handleDelete = async (coordinator) => {
-    console.log('Delete coordinator:', coordinator);
-    
     const confirmDelete = window.confirm(
       `Are you sure you want to deactivate ${coordinator.full_name || coordinator.fname}?`
     );
@@ -190,8 +176,6 @@ function CoordinatorList() {
   };
 
   const handleTransferSuccess = (result) => {
-    console.log('Transfer completed:', result);
-    
     setSnackbar({
       open: true,
       message: `Successfully transferred ${result.data?.transferred_count || 0} beneficiaries`,

@@ -1,7 +1,6 @@
 import { Typography, Avatar, Grid, useTheme } from '@mui/material';
 
 function PageHeader() {
-  console.log('PageHeader: Rendering coordinator page header');
   
   // ✅ Look for user in sessionStorage first, then localStorage
   const storedUser =

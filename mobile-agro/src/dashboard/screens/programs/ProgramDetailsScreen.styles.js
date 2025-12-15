@@ -416,4 +416,6 @@ export const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 12,
   },
+
+  
 });

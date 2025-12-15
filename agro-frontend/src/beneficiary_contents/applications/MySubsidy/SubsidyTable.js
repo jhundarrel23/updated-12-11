@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format, isAfter, isBefore } from 'date-fns';
 import PropTypes from 'prop-types';
+import axiosInstance from '../../../api/axiosInstance';
 import {
 	Box,
 	Card,
@@ -36,6 +37,8 @@ import {
 	Alert,
 	Snackbar,
 	Divider,
+	CircularProgress,
+	Modal,
 } from '@mui/material';
 
 import SearchIcon from '@mui/icons-material/Search';
@@ -53,20 +56,60 @@ import CloseIcon from '@mui/icons-material/Close';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import HistoryIcon from '@mui/icons-material/History';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
+import ImageIcon from '@mui/icons-material/Image';
+import ZoomInIcon from '@mui/icons-material/ZoomIn';
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 
-// Helper: compute actual status from dates + backend status
+// Helper: check if distribution has started (at least one item is distributed or out for delivery)
+const hasDistributionStarted = (program) => {
+	const items = Array.isArray(program.items) ? program.items : [];
+	return items.some(item => 
+		item.status === 'distributed' || 
+		item.status === 'out_for_delivery' ||
+		item.distributed_at !== null
+	);
+};
+
+// Helper: compute actual status from dates + backend status + distribution status
 const getActualStatus = (program) => {
 	const now = new Date();
 	const startDate = program.startDate ? new Date(program.startDate) : null;
 	const endDate = program.endDate ? new Date(program.endDate) : null;
+	const distributionStarted = hasDistributionStarted(program);
 
+	// Cancelled status always takes precedence
 	if (program.status === 'cancelled') return 'cancelled';
-	if (program.status === 'completed') return 'completed';
+	
+	// For completed status from backend, verify distribution actually started
+	if (program.status === 'completed') {
+		// Only return completed if distribution has actually started
+		// Otherwise, treat it as pending/ongoing based on dates
+		if (distributionStarted) {
+			return 'completed';
+		}
+		// If backend says completed but no distribution started, recalculate based on dates
+	}
 
+	// Check dates to determine status
 	if (startDate && endDate) {
 		if (isBefore(now, startDate)) return 'pending';
-		if (isAfter(now, endDate)) return 'completed';
-		if (!isBefore(now, startDate) && !isAfter(now, endDate)) return 'ongoing';
+		
+		// Only mark as completed if:
+		// 1. End date has passed AND
+		// 2. Distribution has actually started
+		if (isAfter(now, endDate)) {
+			return distributionStarted ? 'completed' : 'ongoing';
+		}
+		
+		// Between start and end dates
+		if (!isBefore(now, startDate) && !isAfter(now, endDate)) {
+			return 'ongoing';
+		}
+	}
+
+	// If no dates, use backend status but verify distribution for completed
+	if (program.status === 'completed' && !distributionStarted) {
+		return 'pending'; // Treat as pending if no distribution started
 	}
 
 	return program.status || 'pending';
@@ -120,7 +163,7 @@ const StatusChip = ({ status }) => {
 	);
 };
 
-const ItemsTable = ({ items }) => {
+const ItemsTable = ({ items, onViewTimeline }) => {
 	if (!items || items.length === 0) {
 		return (
 			<Box sx={{ p: 3, textAlign: 'center', color: 'text.secondary' }}>
@@ -141,16 +184,34 @@ const ItemsTable = ({ items }) => {
 						<TableCell align="center" sx={{ fontWeight: 700, color: '#374151' }}>Qty</TableCell>
 						<TableCell align="center" sx={{ fontWeight: 700, color: '#374151' }}>Unit</TableCell>
 						<TableCell align="right" sx={{ fontWeight: 700, color: '#374151' }}>Value</TableCell>
+						<TableCell align="center" sx={{ fontWeight: 700, color: '#374151' }}>Actions</TableCell>
 					</TableRow>
 				</TableHead>
 				<TableBody>
 					{items.map((item, index) => (
-						<TableRow key={index} sx={{ '&:hover': { bgcolor: '#f8fafc' } }}>
+						<TableRow key={item.id || index} sx={{ '&:hover': { bgcolor: '#f8fafc' } }}>
 							<TableCell sx={{ fontWeight: 600, color: '#111827' }}>{item.item_name}</TableCell>
 							<TableCell align="center" sx={{ color: '#475569' }}>{item.quantity}</TableCell>
 							<TableCell align="center" sx={{ color: '#475569' }}>{item.unit}</TableCell>
 							<TableCell align="right" sx={{ fontWeight: 700, color: '#0f172a' }}>
 								{item.total_value != null ? formatMoney(item.total_value) : '-'}
+							</TableCell>
+							<TableCell align="center">
+								{onViewTimeline && (
+									<Button
+										size="small"
+										variant="outlined"
+										onClick={() => onViewTimeline(item)}
+										sx={{ 
+											textTransform: 'none',
+											fontSize: '0.75rem',
+											py: 0.5,
+											px: 1.5
+										}}
+									>
+										View Timeline
+									</Button>
+								)}
 							</TableCell>
 						</TableRow>
 					))}
@@ -160,18 +221,83 @@ const ItemsTable = ({ items }) => {
 	);
 };
 
-const BeneficiaryModal = ({ open, onClose, program }) => {
+// Helper: Format movement status for display
+const formatMovementStatus = (status) => {
+	if (!status) return 'Event';
+	return status.replace(/_/g, ' ').toUpperCase();
+};
+
+// Helper: Format remarks with better readability
+const formatRemarks = (remarks) => {
+	if (!remarks) return null;
+	// Capitalize first letter and ensure proper formatting
+	return remarks.charAt(0).toUpperCase() + remarks.slice(1);
+};
+
+// Helper: Get status color for timeline events
+const getStatusColor = (status) => {
+	const statusLower = (status || '').toLowerCase();
+	if (statusLower.includes('allocated')) return '#3b82f6';
+	if (statusLower.includes('delivered') || statusLower.includes('distributed')) return '#22c55e';
+	if (statusLower.includes('out_for_delivery')) return '#f59e0b';
+	if (statusLower.includes('unclaimed')) return '#ef4444';
+	if (statusLower.includes('returned')) return '#8b5cf6';
+	return '#6b7280';
+};
+
+const BeneficiaryModal = ({ open, onClose, program, onBackToItems }) => {
+	const [timelineData, setTimelineData] = useState(null);
+	const [timelineLoading, setTimelineLoading] = useState(false);
+	const [timelineError, setTimelineError] = useState(null);
+	const [selectedImage, setSelectedImage] = useState(null);
+
+	// Extract selectedItem outside of conditional logic
+	const selectedItem = program?.selectedItem;
+	const items = Array.isArray(program?.items) ? program.items : [];
+	const unclaimedItems = items.filter(i => i.status === 'unclaimed');
+
+	// Fetch timeline when selectedItem is present - MOVED BEFORE ANY RETURNS
+	useEffect(() => {
+		const fetchTimeline = async (itemId) => {
+			try {
+				setTimelineLoading(true);
+				setTimelineError(null);
+				const response = await axiosInstance.get(`/api/subsidy-programs/my-items/${itemId}/distribution-trail`);
+				if (response.data && response.data.success) {
+					setTimelineData(response.data);
+				} else {
+					setTimelineError('Failed to load timeline data');
+				}
+			} catch (err) {
+				console.error('Error fetching timeline:', err);
+				setTimelineError(err.response?.data?.message || 'Failed to load distribution timeline');
+			} finally {
+				setTimelineLoading(false);
+			}
+		};
+
+		if (open && selectedItem && selectedItem.id) {
+			fetchTimeline(selectedItem.id);
+		} else {
+			setTimelineData(null);
+			setTimelineError(null);
+		}
+	}, [open, selectedItem]);
+
+	// NOW we can have conditional returns after all hooks
 	if (!program) return null;
 
 	const money = (v) => `₱${(Number(v) || 0).toLocaleString()}`;
 
-	const items = Array.isArray(program.items) ? program.items : [];
-	const unclaimedItems = items.filter(i => i.status === 'unclaimed');
-	const distributedItems = items.filter(i => i.status === 'distributed');
-	const pendingItems = items.filter(i => i.status !== 'distributed' && i.status !== 'unclaimed');
+	const handleClose = () => {
+		setTimelineData(null);
+		setTimelineError(null);
+		setSelectedImage(null);
+		onClose();
+	};
 
 	return (
-		<Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+		<Dialog open={open} onClose={handleClose} maxWidth={selectedItem ? "lg" : "md"} fullWidth>
 			<DialogTitle sx={{ pb: 2, borderBottom: '1px solid #e2e8f0' }}>
 				<Stack direction="row" spacing={2} alignItems="center">
 					<Avatar sx={{ bgcolor: '#3b82f6', width: 48, height: 48 }}>
@@ -179,102 +305,317 @@ const BeneficiaryModal = ({ open, onClose, program }) => {
 					</Avatar>
 					<Box>
 						<Typography variant="h5" fontWeight={800} color="#0f172a">
-							Program Benefit Details
+							{selectedItem ? 'Item Distribution Timeline' : 'Program Benefit Details'}
 						</Typography>
 						<Typography variant="body2" color="#64748b">
-							{program.programTitle || program.title}
+							{selectedItem ? selectedItem.item_name : (program.programTitle || program.title)}
 						</Typography>
 					</Box>
 				</Stack>
 			</DialogTitle>
 
 			<DialogContent sx={{ pt: 3 }}>
-				<Alert
-					severity="info"
-					sx={{
-						mb: 3,
-						bgcolor: '#e0f2fe',
-						color: '#075985',
-						border: '1px solid #bae6fd',
-						'& .MuiAlert-icon': { color: '#0284c7' }
-					}}
-				>
-					<Typography variant="body2" fontWeight={600}>
-						You will receive {program.totalItems || 0} items with a total value of {money(program.totalValue)}.
-					</Typography>
-				</Alert>
-
-				{program.barangay && (
-					<Paper sx={{ p: 2, mb: 3, bgcolor: '#fef3c7', borderRadius: 2, border: '1px solid #fde68a' }}>
-						<Stack direction="row" spacing={1} alignItems="center">
-							<LocationOnIcon sx={{ color: '#92400e', fontSize: 20 }} />
-							<Box>
-								<Typography variant="caption" fontWeight={700} color="#92400e">
-									TARGET BARANGAY
-								</Typography>
-								<Typography variant="body2" fontWeight={700} color="#78350f">
-									{program.barangay}
-								</Typography>
-							</Box>
-						</Stack>
-					</Paper>
-				)}
-
-				{program.description && (
-					<Box sx={{ mb: 3 }}>
-						<Typography variant="subtitle1" fontWeight={700} gutterBottom sx={{ color: '#0f172a' }}>
-							Description
-						</Typography>
-						<Paper sx={{ p: 3, bgcolor: '#f8fafc', borderRadius: 2 }}>
-							<Typography variant="body2" sx={{ lineHeight: 1.7, color: '#334155' }}>
-								{program.description}
+				{!selectedItem && (
+					<>
+						<Alert
+							severity="info"
+							sx={{
+								mb: 3,
+								bgcolor: '#e0f2fe',
+								color: '#075985',
+								border: '1px solid #bae6fd',
+								'& .MuiAlert-icon': { color: '#0284c7' }
+							}}
+						>
+							<Typography variant="body2" fontWeight={600}>
+								You will receive {program.totalItems || 0} items with a total value of {money(program.totalValue)}.
 							</Typography>
-						</Paper>
-					</Box>
+						</Alert>
+
+						{program.barangay && (
+							<Paper sx={{ p: 2, mb: 3, bgcolor: '#fef3c7', borderRadius: 2, border: '1px solid #fde68a' }}>
+								<Stack direction="row" spacing={1} alignItems="center">
+									<LocationOnIcon sx={{ color: '#92400e', fontSize: 20 }} />
+									<Box>
+										<Typography variant="caption" fontWeight={700} color="#92400e">
+											TARGET BARANGAY
+										</Typography>
+										<Typography variant="body2" fontWeight={700} color="#78350f">
+											{program.barangay}
+										</Typography>
+									</Box>
+								</Stack>
+							</Paper>
+						)}
+
+						{program.description && (
+							<Box sx={{ mb: 3 }}>
+								<Typography variant="subtitle1" fontWeight={700} gutterBottom sx={{ color: '#0f172a' }}>
+									Description
+								</Typography>
+								<Paper sx={{ p: 3, bgcolor: '#f8fafc', borderRadius: 2 }}>
+									<Typography variant="body2" sx={{ lineHeight: 1.7, color: '#334155' }}>
+										{program.description}
+									</Typography>
+								</Paper>
+							</Box>
+						)}
+
+						<Grid container spacing={2} sx={{ mb: 3 }}>
+							<Grid item xs={12} sm={6}>
+								<Paper sx={{ p: 2, bgcolor: '#fffbeb', borderRadius: 2, border: '1px solid #fde68a' }}>
+									<Stack direction="row" spacing={1} alignItems="center">
+										<CalendarTodayIcon sx={{ color: '#b45309', fontSize: 18 }} />
+										<Box>
+											<Typography variant="caption" fontWeight={700} color="#b45309">
+												START
+											</Typography>
+											<Typography variant="body2" fontWeight={700} color="#92400e">
+												{program.startDate ? format(new Date(program.startDate), 'MMM dd, yyyy') : 'TBD'}
+											</Typography>
+										</Box>
+									</Stack>
+								</Paper>
+							</Grid>
+							<Grid item xs={12} sm={6}>
+								<Paper sx={{ p: 2, bgcolor: '#fee2e2', borderRadius: 2, border: '1px solid #fca5a5' }}>
+									<Stack direction="row" spacing={1} alignItems="center">
+										<CalendarTodayIcon sx={{ color: '#991b1b', fontSize: 18 }} />
+										<Box>
+											<Typography variant="caption" fontWeight={700} color="#991b1b">
+												END
+											</Typography>
+											<Typography variant="body2" fontWeight={700} color="#7f1d1d">
+												{program.endDate ? format(new Date(program.endDate), 'MMM dd, yyyy') : 'TBD'}
+											</Typography>
+										</Box>
+									</Stack>
+								</Paper>
+							</Grid>
+						</Grid>
+					</>
 				)}
 
-				<Grid container spacing={2} sx={{ mb: 3 }}>
-					<Grid item xs={12} sm={6}>
-						<Paper sx={{ p: 2, bgcolor: '#fffbeb', borderRadius: 2, border: '1px solid #fde68a' }}>
-							<Stack direction="row" spacing={1} alignItems="center">
-								<CalendarTodayIcon sx={{ color: '#b45309', fontSize: 18 }} />
-								<Box>
-									<Typography variant="caption" fontWeight={700} color="#b45309">
-										START
-									</Typography>
-									<Typography variant="body2" fontWeight={700} color="#92400e">
-										{program.startDate ? format(new Date(program.startDate), 'MMM dd, yyyy') : 'TBD'}
-									</Typography>
-								</Box>
-							</Stack>
-						</Paper>
-					</Grid>
-					<Grid item xs={12} sm={6}>
-						<Paper sx={{ p: 2, bgcolor: '#fee2e2', borderRadius: 2, border: '1px solid #fca5a5' }}>
-							<Stack direction="row" spacing={1} alignItems="center">
-								<CalendarTodayIcon sx={{ color: '#991b1b', fontSize: 18 }} />
-								<Box>
-									<Typography variant="caption" fontWeight={700} color="#991b1b">
-										END
-									</Typography>
-									<Typography variant="body2" fontWeight={700} color="#7f1d1d">
-										{program.endDate ? format(new Date(program.endDate), 'MMM dd, yyyy') : 'TBD'}
-									</Typography>
-								</Box>
-							</Stack>
-						</Paper>
-					</Grid>
-				</Grid>
-
-				{items.length > 0 && (
+				{selectedItem ? (
 					<Box>
-						<Typography variant="subtitle1" fontWeight={700} gutterBottom sx={{ color: '#0f172a' }}>
-							Your Items
+						<Button
+							onClick={() => {
+								setTimelineData(null);
+								setTimelineError(null);
+								if (onBackToItems) {
+									const { selectedItem: _, ...programWithoutItem } = program;
+									onBackToItems(programWithoutItem);
+								}
+							}}
+							variant="outlined"
+							size="small"
+							sx={{ mb: 2 }}
+						>
+							← Back to Items
+						</Button>
+						<Typography variant="h6" fontWeight={800} gutterBottom sx={{ color: '#0f172a', mb: 2 }}>
+							Distribution Timeline: {selectedItem.item_name}
 						</Typography>
-						<Paper variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
-							<ItemsTable items={items} />
-						</Paper>
-
+						
+						{timelineLoading && (
+							<Box sx={{ textAlign: 'center', py: 4 }}>
+								<CircularProgress />
+								<Typography variant="body2" sx={{ mt: 2 }}>Loading timeline...</Typography>
+							</Box>
+						)}
+						
+						{timelineError && (
+							<Alert severity="error" sx={{ mb: 2 }}>
+								{timelineError}
+							</Alert>
+						)}
+						
+						{timelineData && timelineData.timeline && (
+							<Box>
+								{timelineData.timeline.length > 0 ? (
+									<Stack spacing={2}>
+										{timelineData.timeline.map((event, idx) => {
+											const statusColor = getStatusColor(event.movement_status);
+											return (
+												<Paper 
+													key={event.id || idx} 
+													sx={{ 
+														p: 2.5, 
+														borderLeft: `4px solid ${statusColor}`,
+														borderRadius: 2,
+														boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+														'&:hover': {
+															boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
+														}
+													}}
+												>
+													<Stack spacing={1.5}>
+														{/* Status and Date Header */}
+														<Stack direction="row" justifyContent="space-between" alignItems="center">
+															<Typography variant="body1" fontWeight={800} sx={{ color: statusColor }}>
+																{formatMovementStatus(event.movement_status)}
+															</Typography>
+															<Typography variant="caption" color="text.secondary" fontWeight={600}>
+																{event.occurred_at ? format(new Date(event.occurred_at), 'MMM dd, yyyy h:mm a') : 'N/A'}
+															</Typography>
+														</Stack>
+														
+														<Divider sx={{ my: 0.5 }} />
+														
+														{/* Location */}
+														{event.current_location && (
+															<Stack direction="row" spacing={1} alignItems="flex-start">
+																<LocationOnIcon sx={{ fontSize: 18, color: '#ef4444', mt: 0.25 }} />
+																<Typography variant="body2" color="text.primary" fontWeight={500}>
+																	Location: {event.current_location}
+																</Typography>
+															</Stack>
+														)}
+														
+														{/* Transacted By */}
+														{event.transacted_by && (
+															<Stack direction="row" spacing={1} alignItems="flex-start">
+																<PersonIcon sx={{ fontSize: 18, color: '#3b82f6', mt: 0.25 }} />
+																<Typography variant="body2" color="text.primary" fontWeight={500}>
+																	By: {event.transacted_by}
+																</Typography>
+															</Stack>
+														)}
+														
+														{/* Remarks */}
+														{event.remarks && (
+															<Stack direction="row" spacing={1} alignItems="flex-start">
+																<ChatBubbleOutlineIcon sx={{ fontSize: 18, color: '#8b5cf6', mt: 0.25 }} />
+																<Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', flex: 1 }}>
+																	{formatRemarks(event.remarks)}
+																</Typography>
+															</Stack>
+														)}
+														
+														{/* Photo */}
+														{event.photo_url && (
+															<Box sx={{ mt: 1 }}>
+																<Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+																	<ImageIcon sx={{ fontSize: 18, color: '#8b5cf6' }} />
+																	<Typography variant="caption" fontWeight={700} color="text.secondary">
+																		Photo Proof
+																	</Typography>
+																</Stack>
+																<Box
+																	component="img"
+																	src={event.photo_url}
+																	alt="Distribution proof"
+																	onClick={() => setSelectedImage(event.photo_url)}
+																	sx={{
+																		width: '100%',
+																		maxWidth: '400px',
+																		height: '200px',
+																		objectFit: 'cover',
+																		borderRadius: 2,
+																		cursor: 'pointer',
+																		border: '2px solid #e5e7eb',
+																		transition: 'all 0.2s ease',
+																		'&:hover': {
+																			transform: 'scale(1.02)',
+																			borderColor: '#3b82f6',
+																			boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)',
+																		}
+																	}}
+																/>
+																<Button
+																	size="small"
+																	startIcon={<ZoomInIcon />}
+																	onClick={() => setSelectedImage(event.photo_url)}
+																	sx={{ 
+																		mt: 1,
+																		textTransform: 'none',
+																		fontSize: '0.75rem'
+																	}}
+																>
+																	View Full Size
+																</Button>
+															</Box>
+														)}
+													</Stack>
+												</Paper>
+											);
+										})}
+									</Stack>
+								) : (
+									<Alert severity="info">
+										No timeline events found for this item.
+									</Alert>
+								)}
+							</Box>
+						)}
+						
+						{/* Image Modal */}
+						<Modal
+							open={!!selectedImage}
+							onClose={() => setSelectedImage(null)}
+							sx={{
+								display: 'flex',
+								alignItems: 'center',
+								justifyContent: 'center',
+								backdropFilter: 'blur(4px)',
+							}}
+						>
+							<Box
+								sx={{
+									position: 'relative',
+									maxWidth: '90vw',
+									maxHeight: '90vh',
+									bgcolor: 'background.paper',
+									borderRadius: 2,
+									boxShadow: 24,
+									p: 2,
+								}}
+							>
+								<IconButton
+									onClick={() => setSelectedImage(null)}
+									sx={{
+										position: 'absolute',
+										right: 8,
+										top: 8,
+										bgcolor: 'rgba(0,0,0,0.5)',
+										color: 'white',
+										'&:hover': { bgcolor: 'rgba(0,0,0,0.7)' }
+									}}
+								>
+									<CloseIcon />
+								</IconButton>
+								<Box
+									component="img"
+									src={selectedImage}
+									alt="Full size proof"
+									sx={{
+										maxWidth: '100%',
+										maxHeight: '85vh',
+										objectFit: 'contain',
+										borderRadius: 1,
+									}}
+								/>
+							</Box>
+						</Modal>
+					</Box>
+				) : (
+					items.length > 0 && (
+						<Box>
+							<Typography variant="subtitle1" fontWeight={700} gutterBottom sx={{ color: '#0f172a' }}>
+								Your Items
+							</Typography>
+							<Paper variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
+								<ItemsTable 
+									items={items} 
+									onViewTimeline={(item) => onBackToItems && onBackToItems({ ...program, selectedItem: item })}
+								/>
+							</Paper>
+						</Box>
+					)
+				)}
+				
+				{!selectedItem && items.length > 0 && (
+					<>
 						{unclaimedItems.length > 0 && (
 							<Box sx={{ mt: 2 }}>
 								<Typography variant="subtitle1" fontWeight={800} gutterBottom sx={{ color: '#991b1b' }}>
@@ -304,13 +645,13 @@ const BeneficiaryModal = ({ open, onClose, program }) => {
 								</Paper>
 							</Box>
 						)}
-					</Box>
+					</>
 				)}
 			</DialogContent>
 
 			<DialogActions sx={{ px: 3, pb: 3, pt: 2, borderTop: '1px solid #e2e8f0' }}>
 				<Button
-					onClick={onClose}
+					onClick={handleClose}
 					variant="contained"
 					size="large"
 					sx={{
@@ -517,7 +858,10 @@ const ProgramRow = ({ program, onToggleExpand, isExpanded, onShowBeneficiaryInfo
 								Items You'll Receive
 							</Typography>
 							<Paper variant="outlined" sx={{ borderRadius: 2 }}>
-								<ItemsTable items={program.items} />
+								<ItemsTable 
+									items={program.items} 
+									onViewTimeline={(item) => onShowBeneficiaryInfo({ ...program, selectedItem: item })}
+								/>
 							</Paper>
 						</Box>
 					</Collapse>
@@ -568,11 +912,9 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 	const [showWelcomeMessage, setShowWelcomeMessage] = useState(false);
 	const [showInitialNotification, setShowInitialNotification] = useState(false);
 
-	// Only show active (pending/ongoing)
-	const activePrograms = subsidyPrograms.filter(program => {
-		const actual = getActualStatus(program);
-		return actual === 'pending' || actual === 'ongoing';
-	});
+	// Show all programs (pending, ongoing, and completed)
+	// Users should be able to see all their programs including completed ones
+	const activePrograms = subsidyPrograms; // Show all programs, not just active ones
 
 	const statusOptions = [
 		{ value: '', label: 'All Active Programs' },
@@ -613,10 +955,8 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 
 	useEffect(() => {
 		// Debug: Check what data is being passed to SubsidyTable
-		console.log('🎨 SubsidyTable - Received subsidyPrograms:', subsidyPrograms);
 		if (subsidyPrograms.length > 0) {
-			console.log('🎨 First program in SubsidyTable:', subsidyPrograms[0]);
-			console.log('🏘️ Barangay in first program:', subsidyPrograms[0]?.barangay);
+			console.debug('[SubsidyTable] Subsidy programs loaded:', subsidyPrograms.length);
 		}
 		
 		if (activePrograms && activePrograms.length > 0) {
@@ -883,6 +1223,9 @@ const SubsidyTable = ({ subsidyPrograms }) => {
 				open={showBeneficiaryModal}
 				onClose={handleCloseModal}
 				program={selectedProgram}
+				onBackToItems={(programWithoutItem) => {
+					setSelectedProgram(programWithoutItem);
+				}}
 			/>
 		</Box>
 	);

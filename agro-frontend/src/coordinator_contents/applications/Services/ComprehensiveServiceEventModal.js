@@ -690,32 +690,20 @@ const ComprehensiveServiceEventModal = ({ open, onClose, onSubmit }) => {
     if (!validateStep(finalStep)) return;
     
     try {
-      console.log('🔄 [Modal] Starting event creation...');
-      
       const eventStatus = eventType === 'registered' ? 'scheduled' : 'pending';
       
       const eventDataWithStatus = { 
         ...eventData, 
         status: eventStatus
       };
-      
-      console.log('📝 [Modal] Event data to send:', eventDataWithStatus);
-      
       const createdEvent = await createEvent(eventDataWithStatus);
-      
-      console.log('✅ [Modal] Event created, full response:', createdEvent);
-      console.log('🆔 [Modal] Event ID from response:', createdEvent.id);
-      
       if (!createdEvent || !createdEvent.id) {
         throw new Error('❌ Event was created but no ID was returned from server');
       }
       
       const eventId = createdEvent.id;
-      console.log('✅ [Modal] Using Event ID:', eventId);
-      
       try {
         const verifyResponse = await axiosInstance.get(`/api/service-events/${eventId}`);
-        console.log('✅ [Modal] Event verified in database:', verifyResponse.data);
       } catch (verifyErr) {
         if (verifyErr.response?.status === 404) {
           console.error('❌ [Modal] Event verification failed - ID:', eventId);
@@ -751,9 +739,7 @@ const ComprehensiveServiceEventModal = ({ open, onClose, onSubmit }) => {
           
           for (const [inventoryId, stockData] of inventoryMap) {
             try {
-              console.log(`📦 [Modal] Linking stock to event ${eventId}:`, stockData);
               await createStock(eventId, stockData);
-              console.log(`✅ [Modal] Stock ${inventoryId} linked successfully`);
             } catch (invErr) {
               errorCount++;
               console.error(`❌ [Modal] Failed to link stock ${inventoryId}:`, invErr);
@@ -774,15 +760,6 @@ const ComprehensiveServiceEventModal = ({ open, onClose, onSubmit }) => {
             }
             
             try {
-              console.log(`👤 [Modal] Adding beneficiary to event ${eventId}:`, {
-                beneficiary_id: ben.beneficiary_id,
-                species: usesSpecies ? allocation.species : (selectedCatalog?.name || 'Crop'),
-                breed: usesSpecies ? (allocation.breed || '') : '',
-                quantity: allocation.quantity,
-                usesSpecies,
-                selectedSectorId
-              });
-              
               await createBeneficiary(eventId, {
                 beneficiary_id: ben.beneficiary_id, 
                 species: usesSpecies ? allocation.species : (selectedCatalog?.name || 'Crop'),
@@ -792,8 +769,6 @@ const ComprehensiveServiceEventModal = ({ open, onClose, onSubmit }) => {
               });
               
               successCount++;
-              console.log(`✅ [Modal] Beneficiary added successfully`);
-              
             } catch (benErr) {
               errorCount++;
               const displayName = usesSpecies 
@@ -808,23 +783,14 @@ const ComprehensiveServiceEventModal = ({ open, onClose, onSubmit }) => {
           }
         }
       } else {
-        console.log(`🚶 [Modal] Processing walk-in allocations for event ${eventId}`);
-        
         for (const allocation of Object.values(walkinAllocations)) {
           if (allocation.quantity && Number(allocation.quantity) > 0) {
             try {
-              console.log(`📦 [Modal] Linking walk-in stock to event ${eventId}:`, {
-                inventory_id: allocation.inventory_id,
-                quantity_used: allocation.quantity,
-                item_name: allocation.item_name
-              });
-              
               await createStock(eventId, {
                 inventory_id: allocation.inventory_id,
                 quantity_used: Number(allocation.quantity),
                 remarks: allocation.remarks || `Walk-in event allocation for ${allocation.item_name}`
               });
-              console.log(`✅ [Modal] Walk-in stock linked successfully`);
             } catch (invErr) {
               errorCount++;
               console.error(`❌ [Modal] Failed to link walk-in stock:`, invErr);
@@ -833,14 +799,6 @@ const ComprehensiveServiceEventModal = ({ open, onClose, onSubmit }) => {
           }
         }
       }
-      
-      console.log('📊 [Modal] Final stats:', {
-        successCount,
-        errorCount,
-        eventId,
-        eventType
-      });
-      
       if (errorCount > 0) {
         setErrors({ 
           submit: `Event created with warnings: ${successCount} beneficiary records added successfully, ${errorCount} failed. Errors: ${errors.join(', ')}` 

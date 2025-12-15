@@ -1,4 +1,4 @@
-// src/dashboard/DashboardContainer.js - UPDATED WITH CANCEL ITEM ROUTE
+// src/dashboard/DashboardContainer.js - UPDATED WITH ADD BENEFICIARY
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, BackHandler } from 'react-native';
 import { useTheme } from 'react-native-paper';
@@ -11,7 +11,9 @@ import HomeScreen from './screens/home';
 import ProgramsScreen from './screens/programs';
 import BeneficiariesScreen from './screens/beneficiaries';
 import BeneficiaryDetailsScreen from './screens/beneficiaries/BeneficiaryDetailsScreen';
+import AddBeneficiaryScreen from './screens/beneficiaries/AddBeneficiaryScreen'; // ✅ NEW
 import PendingScreen from './screens/pending';
+import EnrollmentDetailsScreen from './screens/pending/EnrollmentDetailsScreen';
 import DistributionScreen from './screens/distribution';
 
 // Program Distribution Flow
@@ -21,12 +23,17 @@ import BeneficiaryDistributionScreen from './screens/programs/BeneficiaryDistrib
 import DistributionCameraScreen from './screens/programs/DistributionCameraScreen';
 import SubsidyItemTimelineScreen from './screens/programs/SubsidyItemTimelineScreen';
 
+// Distribution History Screens
+import DistributionHistoryScreen from './screens/programs/DistributionHistoryScreen';
+import ProgramsHistoryListScreen from './screens/programs/ProgramsHistoryListScreen';
+
 // Item Status Update Screens
 import UnclaimedItemScreen from './screens/programs/UnclaimedItemScreen';
 import DamagedItemScreen from './screens/programs/DamagedItemScreen';
 import FailedDeliveryScreen from './screens/programs/FailedDeliveryScreen';
 import RescheduleDistributionScreen from './screens/programs/RescheduleDistributionScreen';
-import CancelItemScreen from './screens/programs/CancelItemScreen'; // ✅ NEW
+import CancelItemScreen from './screens/programs/CancelItemScreen';
+import ReturnToWarehouseScreen from './screens/programs/ReturnToWarehouseScreen';
 
 // Analytics & History
 import StatisticsScreen from './screens/statistics';
@@ -42,9 +49,7 @@ import SettingsScreen from './screens/settings';
 import HelpScreen from './screens/help';
 
 /**
- * Main Dashboard Container - WITH CANCEL ITEM ROUTE
- * ✅ Preserves route parameters when navigating back
- * ✅ Maintains navigation context throughout the flow
+ * Main Dashboard Container - UPDATED WITH ADD BENEFICIARY
  */
 const DashboardContainer = ({ user, onLogout }) => {
   const theme = useTheme();
@@ -84,7 +89,7 @@ const DashboardContainer = ({ user, onLogout }) => {
       return;
     }
 
-    console.log('📍 Navigating to:', route, 'with params:', params);
+    console.log('🔍 Navigating to:', route, 'with params:', params);
 
     if (route === 'home') {
       setNavigationStack([{ route: 'home', params: {} }]);
@@ -103,7 +108,7 @@ const DashboardContainer = ({ user, onLogout }) => {
       const poppedRoute = newStack.pop();
       
       console.log('⬅️ Going back from:', poppedRoute.route);
-      console.log('📍 Returning to:', newStack[newStack.length - 1].route);
+      console.log('🔍 Returning to:', newStack[newStack.length - 1].route);
       console.log('✅ Preserved params:', newStack[newStack.length - 1].params);
       
       setNavigationStack(newStack);
@@ -123,7 +128,9 @@ const DashboardContainer = ({ user, onLogout }) => {
       // Main Screens
       home: 'Dashboard',
       programs: 'Distribution Programs',
+      'programs-history-list': 'Programs History',
       'program-details': routeParams.programName || 'Program Details',
+      'distribution-history': 'Distribution History',
       'distribution-list': 'Select Beneficiary',
       'beneficiary-distribution': 'Distribution Items',
       'distribution-camera': 'Confirm Distribution',
@@ -134,11 +141,14 @@ const DashboardContainer = ({ user, onLogout }) => {
       'damaged-item': 'Report Damaged Item',
       'failed-delivery': 'Failed Delivery',
       'reschedule-distribution': 'Reschedule Distribution',
-      'cancel-item': 'Cancel Distribution', // ✅ NEW
+      'cancel-item': 'Cancel Distribution',
+      'return-to-warehouse': 'Return to Warehouse',
       
       beneficiaries: 'My Beneficiaries',
       'beneficiary-details': routeParams.beneficiaryName || 'Beneficiary Details',
-      pending: 'Pending Distributions',
+      'add-beneficiary': 'Add Beneficiaries', // ✅ NEW
+      pending: 'Enrollment List',
+      'enrollment-details': 'Enrollment Details',
       distribution: 'Distribution Management',
       
       // Analytics & History
@@ -180,12 +190,31 @@ const DashboardContainer = ({ user, onLogout }) => {
         return <ProgramsScreen {...screenProps} />;
 
       // ============ Program Distribution Flow ============
+      
+      // Programs History List (shows all completed programs)
+      case 'programs-history-list':
+        return (
+          <ProgramsHistoryListScreen
+            {...screenProps}
+          />
+        );
+
       case 'program-details':
         return (
           <ProgramDetailsScreen 
             {...screenProps}
             program={routeParams.program}
             programId={routeParams.programId}
+          />
+        );
+
+      // Distribution History Screen
+      case 'distribution-history':
+        return (
+          <DistributionHistoryScreen
+            {...screenProps}
+            programId={routeParams.programId}
+            programName={routeParams.programName}
           />
         );
 
@@ -271,7 +300,6 @@ const DashboardContainer = ({ user, onLogout }) => {
           />
         );
 
-      // ✅ NEW: Cancel Item Screen
       case 'cancel-item':
         return (
           <CancelItemScreen
@@ -279,6 +307,22 @@ const DashboardContainer = ({ user, onLogout }) => {
             item={routeParams.item}
             beneficiary={routeParams.beneficiary}
             programId={routeParams.programId}
+          />
+        );
+
+      case 'return-to-warehouse':
+        return (
+          <ReturnToWarehouseScreen
+            {...screenProps}
+            item={routeParams.item}
+            beneficiary={routeParams.beneficiary}
+            programId={routeParams.programId}
+            onSuccess={async (result) => {
+              console.log('✅ Warehouse return recorded:', result);
+              // ✅ Trigger refresh by navigating back and then re-navigating to refresh data
+              // The BeneficiaryDistributionScreen will auto-refresh on mount
+              handleNavigateBack();
+            }}
           />
         );
       
@@ -294,10 +338,23 @@ const DashboardContainer = ({ user, onLogout }) => {
           />
         );
       
-      // ============ Other Main Screens ============
+      // ✅ NEW: Add Beneficiary Screen
+      case 'add-beneficiary':
+        return <AddBeneficiaryScreen {...screenProps} />;
+      
+      // ============ Pending/Enrollment Screens ============
       case 'pending':
         return <PendingScreen {...screenProps} />;
       
+      case 'enrollment-details':
+        return (
+          <EnrollmentDetailsScreen
+            {...screenProps}
+            route={{ params: { enrollmentId: routeParams.enrollmentId } }}
+          />
+        );
+      
+      // ============ Other Main Screens ============
       case 'distribution':
         return <DistributionScreen {...screenProps} />;
       
@@ -306,14 +363,14 @@ const DashboardContainer = ({ user, onLogout }) => {
         return <StatisticsScreen {...screenProps} />;
       
       case 'history':
-        return <HistoryScreen {...screenProps} />;
+        return <ProgramsHistoryListScreen {...screenProps} />;
       
       // ============ Management ============
       case 'locations':
         return <LocationsScreen {...screenProps} />;
       
       case 'notifications':
-        return <NotificationsScreen {...screenProps} />;
+        return <NotificationsScreen {...screenProps} isFocused={currentRoute === 'notifications'} />;
       
       // ============ User & Settings ============
       case 'profile':

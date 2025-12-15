@@ -8,6 +8,7 @@ import {
   TouchableOpacity
 } from 'react-native';
 import { useTheme, IconButton, Text, Card, Chip } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import axiosInstance from '../../../api/axiosInstance';
 
 /**
@@ -151,9 +152,12 @@ const HistoryScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) => {
                     <Text style={[styles.programTitle, { color: theme.colors.onSurface }]}>
                       {program.title}
                     </Text>
-                    <Text style={[styles.programBarangay, { color: theme.colors.onSurfaceVariant }]}>
-                      📍 {program.barangay}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <MaterialCommunityIcons name="map-marker" size={14} color={theme.colors.onSurfaceVariant} />
+                      <Text style={[styles.programBarangay, { color: theme.colors.onSurfaceVariant }]}>
+                        {program.barangay}
+                      </Text>
+                    </View>
                     <Text style={[styles.programDate, { color: theme.colors.onSurfaceVariant }]}>
                       {new Date(program.start_date).toLocaleDateString()} - {new Date(program.end_date).toLocaleDateString()}
                     </Text>

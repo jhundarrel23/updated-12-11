@@ -285,7 +285,9 @@ function SidebarMenu() {
                 </Button>
               </ListItem>
 
-                    <ListItem component="div">
+              {/* Services menu commented out for debugging purposes */}
+              {/*
+              <ListItem component="div">
                 <Button
                   disableRipple
                   component={RouterLink}
@@ -296,7 +298,7 @@ function SidebarMenu() {
                   Services
                 </Button>
               </ListItem>
-
+              */}
 
               <ListItem component="div">
                 <Button

@@ -46,8 +46,6 @@ function BeneficiaryManagement() {
           coordinators: stats.total_coordinators || 0,
           completionRate: stats.completion_rate || 0
         });
-        
-        console.log('Updated statistics:', stats);
       } else {
         throw new Error('Invalid response format');
       }
@@ -87,7 +85,6 @@ function BeneficiaryManagement() {
 
   // Handle opening edit modal
   const handleEditBeneficiary = (beneficiary) => {
-    console.log('Opening edit modal for:', beneficiary);
     setSelectedBeneficiary(beneficiary);
     setEditModalOpen(true);
   };
@@ -128,7 +125,6 @@ function BeneficiaryManagement() {
 
   // Manual refresh handler
   const handleRefreshStats = () => {
-    console.log('Manual statistics refresh requested');
     fetchStatistics();
   };
 

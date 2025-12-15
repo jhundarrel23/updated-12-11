@@ -98,7 +98,6 @@ const UserProfileModal = ({ open, onClose, userId }) => {
       
       if (response.data.success) {
         setUser(response.data.data);
-        console.log('User details:', response.data.data);
       } else {
         throw new Error(response.data.message || 'Failed to fetch user details');
       }

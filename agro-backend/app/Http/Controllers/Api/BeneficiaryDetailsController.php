@@ -177,6 +177,25 @@ class BeneficiaryDetailsController extends Controller
     public function getByUserId(string $userId): JsonResponse
     {
         try {
+            $authenticatedUser = Auth::user();
+            
+            // ✅ FIX: Ensure users can only access their own data (unless admin/coordinator)
+            if ($authenticatedUser && $authenticatedUser->id != $userId) {
+                // Allow admin and coordinators to access any user's data
+                if (!in_array($authenticatedUser->role, ['admin', 'coordinator'])) {
+                    Log::warning('Unauthorized access attempt to beneficiary details', [
+                        'authenticated_user_id' => $authenticatedUser->id,
+                        'requested_user_id' => $userId,
+                        'role' => $authenticatedUser->role
+                    ]);
+                    
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Unauthorized: You can only access your own beneficiary details'
+                    ], 403);
+                }
+            }
+            
             $beneficiaryDetail = BeneficiaryDetail::with([
                 'user',
                 'beneficiaryLivelihoods.livelihoodCategory',
@@ -204,7 +223,8 @@ class BeneficiaryDetailsController extends Controller
         } catch (\Exception $e) {
             Log::error('Error fetching beneficiary detail by user ID: ' . $e->getMessage(), [
                 'exception' => $e,
-                'user_id' => $userId
+                'user_id' => $userId,
+                'authenticated_user_id' => Auth::id()
             ]);
 
             return response()->json([

@@ -5,14 +5,6 @@ import { useAuth } from '../../contexts/AuthContext';
 const AuthPageGuard = ({ children }) => {
   const { user, isAuthenticated, isLoading } = useAuth();
 
-  console.log('AuthPageGuard - Debug:', {
-    isLoading,
-    isAuthenticated,
-    user: user?.role,
-    hasToken: !!(localStorage.getItem('token') || sessionStorage.getItem('token')),
-    hasUser: !!(localStorage.getItem('user') || sessionStorage.getItem('user'))
-  });
-
   // Show loading state while auth is being checked
   if (isLoading) {
     return (
@@ -29,8 +21,6 @@ const AuthPageGuard = ({ children }) => {
 
   // If user is already logged in, redirect to their dashboard
   if (isAuthenticated && user?.role) {
-    console.log('AuthPageGuard - User already logged in, redirecting to dashboard');
-    
     const dashboardRoute = (() => {
       switch (user.role) {
         case 'beneficiary':

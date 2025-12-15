@@ -1,4 +1,4 @@
-// src/dashboard/screens/programs/SubsidyItemTimelineScreen.js - UPDATED
+// src/dashboard/screens/programs/SubsidyItemTimelineScreen.js - FIXED
 import React, { useState, useEffect } from 'react';
 import { View, ScrollView, StyleSheet, Image, TouchableOpacity, Modal, Dimensions } from 'react-native';
 import { Text, Card, useTheme, IconButton, Chip, Badge, Divider } from 'react-native-paper';
@@ -119,7 +119,7 @@ const SubsidyItemTimelineScreen = ({
     }
   };
 
-  // ✅ Collect ALL images including timeline event photos
+  // ✅ FIXED: Collect ALL images including timeline event photos
   const getAllImages = () => {
     const images = [];
     
@@ -145,24 +145,26 @@ const SubsidyItemTimelineScreen = ({
       console.log('✅ Added signature:', item.signature_url);
     }
     
-    // 3. ✅ Timeline event photos (all movement photos)
-    timeline?.forEach((event, index) => {
-      if (event.photo_url) {
-        const statusLabel = event.movement_status?.replace(/_/g, ' ').toUpperCase() || 'Event';
-        images.push({
-          uri: event.photo_url,
-          title: `${statusLabel} Photo`,
-          subtitle: formatDate(event.occurred_at),
-          remarks: event.remarks,
-          type: 'timeline',
-          eventIndex: index,
-          status: event.movement_status
-        });
-        console.log(`✅ Added timeline photo #${index + 1}:`, event.photo_url, `(${event.movement_status})`);
-      }
-    });
+    // 3. ✅ FIX: Timeline event photos (all movement photos from inventory_stocks)
+    if (timeline && Array.isArray(timeline)) {
+      timeline.forEach((event, index) => {
+        if (event.photo_url) {
+          const statusLabel = event.movement_status?.replace(/_/g, ' ').toUpperCase() || 'Event';
+          images.push({
+            uri: event.photo_url,
+            title: `${statusLabel} Photo`,
+            subtitle: formatDate(event.occurred_at),
+            remarks: event.remarks,
+            type: 'timeline',
+            eventIndex: index,
+            status: event.movement_status
+          });
+          console.log(`✅ Added timeline photo #${index + 1}:`, event.photo_url, `(${event.movement_status})`);
+        }
+      });
+    }
     
-    console.log(`📸 Total images collected: ${images.length}`);
+    console.log(`📸 Total images collected: ${images.length}`, images.map(i => i.title));
     return images;
   };
 
@@ -219,7 +221,7 @@ const SubsidyItemTimelineScreen = ({
           </Card.Content>
         </Card>
 
-        {/* ✅ PROOF OF DELIVERY SECTION */}
+        {/* ✅ PROOF OF DELIVERY SECTION - Now includes ALL photos */}
         <Card style={[styles.galleryCard, { backgroundColor: theme.colors.surface }]}>
           <Card.Content>
             <View style={styles.galleryHeader}>
@@ -249,7 +251,7 @@ const SubsidyItemTimelineScreen = ({
                 </Text>
               </View>
             ) : (
-              // ✅ Gallery with all images
+              // ✅ Gallery with ALL images (main, signature, AND timeline photos)
               <>
                 <Text variant="bodySmall" style={{ color: '#64748b', marginBottom: 12 }}>
                   Complete visual documentation of this delivery

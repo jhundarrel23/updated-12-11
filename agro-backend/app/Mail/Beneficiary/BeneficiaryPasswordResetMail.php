@@ -28,9 +28,29 @@ class BeneficiaryPasswordResetMail extends Mailable
         $this->token = $token;
         $this->expirationTime = config('auth.passwords.users.expire', 60); // minutes
 
-        // ✅ Use correct frontend reset route
-        $frontendUrl = rtrim(config('app.frontend_url', config('app.url')), '/');
-        $this->resetUrl = $frontendUrl . '/beneficiary-password-reset?' . http_build_query([
+        // Generate reset URL - use frontend_url config which falls back properly
+        $frontendUrl = config('app.frontend_url');
+        
+        // Default production URL if not set in config/env
+        $defaultProductionUrl = 'https://palevioletred-fish-810230.hostingersite.com';
+        
+        // Validate that we're not using localhost in production
+        if (empty($frontendUrl) || $frontendUrl === 'http://localhost' || $frontendUrl === config('app.url')) {
+            // If frontend_url is not set or is localhost, try to get from environment
+            $frontendUrl = env('APP_FRONTEND_URL') ?: env('FRONTEND_URL');
+            
+            // If still not set and in production, use default production URL
+            if (empty($frontendUrl) && app()->environment('production')) {
+                $frontendUrl = $defaultProductionUrl;
+                \Log::info('[BeneficiaryPasswordResetMail] Using default production frontend URL. Please set APP_FRONTEND_URL or FRONTEND_URL in .env for better control.');
+            } elseif ($frontendUrl === 'http://localhost' && app()->environment('production')) {
+                // If somehow still localhost in production, use default
+                $frontendUrl = $defaultProductionUrl;
+                \Log::warning('[BeneficiaryPasswordResetMail] Frontend URL was localhost in production! Using default production URL. Please set APP_FRONTEND_URL or FRONTEND_URL in .env');
+            }
+        }
+        
+        $this->resetUrl = rtrim($frontendUrl, '/') . '/beneficiary-password-reset?' . http_build_query([
             'token' => $token,
             'email' => $beneficiary->email,
         ]);

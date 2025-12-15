@@ -1,4 +1,4 @@
-// src/dashboard/screens/programs/BeneficiaryDistributionScreen.js - WITH REATTEMPT & START DELIVERY
+// src/dashboard/screens/programs/BeneficiaryDistributionScreen.js - FIXED DUPLICATE RETURNS
 import React, { useState, useEffect } from 'react';
 import { View, ScrollView, StyleSheet, Alert, RefreshControl } from 'react-native';
 import { Text, Card, Chip, Button, useTheme, IconButton, ActivityIndicator, ProgressBar, Divider } from 'react-native-paper';
@@ -17,21 +17,22 @@ const BeneficiaryDistributionScreen = ({
   
   const [localBeneficiary, setLocalBeneficiary] = useState(beneficiary);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const [lastRefreshKey, setLastRefreshKey] = useState(0);
   
   const validProgramId = programId || program?.id || beneficiary?.program_id;
   
   const { program: fullProgram, loading, refreshing, handleRefresh, getItemTimeline } = useProgramDetails(validProgramId);
-  const { returnToPending, startDeliveryByItem, submitting } = useDistribution(); // ✅ ADD startDeliveryByItem
+  const { returnToPending, startDeliveryByItem, submitting } = useDistribution();
 
   useEffect(() => {
     if (!validProgramId) {
-      console.error('❌ No valid programId found');
+      console.error('No valid programId found');
       setIsInitialLoad(false);
       return;
     }
 
     const autoRefresh = async () => {
-      console.log('🔄 Auto-refreshing beneficiary data...', { programId: validProgramId });
+      console.log('Auto-refreshing beneficiary data...', { programId: validProgramId });
       await handleRefresh();
       setIsInitialLoad(false);
     };
@@ -39,15 +40,37 @@ const BeneficiaryDistributionScreen = ({
     autoRefresh();
   }, [validProgramId]);
 
+  // ✅ Force refresh when program data changes (e.g., after returning item)
+  useEffect(() => {
+    if (fullProgram && !isInitialLoad && !refreshing && !loading) {
+      // Check if we need to refresh based on item statuses
+      const items = fullProgram.beneficiaries?.find(b => b.id === beneficiary?.id)?.items || [];
+      const hasUnclaimedItems = items.some(item => item.status === 'unclaimed');
+      const hasReturnedItems = items.some(item => item.status === 'returned');
+      
+      // If we have items but they don't match expected state, refresh
+      if (items.length > 0) {
+        console.log('📊 Current items status:', items.map(i => ({ id: i.id, status: i.status })));
+      }
+    }
+  }, [fullProgram, beneficiary?.id, isInitialLoad, refreshing, loading]);
+
   useEffect(() => {
     if (fullProgram && beneficiary?.id) {
       const updatedBeneficiary = fullProgram.beneficiaries?.find(b => b.id === beneficiary.id);
       if (updatedBeneficiary) {
         setLocalBeneficiary(updatedBeneficiary);
-        console.log('✅ Beneficiary data updated:', updatedBeneficiary);
+        console.log('Beneficiary data updated:', updatedBeneficiary);
+        
+        // ✅ Check if any items were returned and refresh if needed
+        const hasReturnedItems = updatedBeneficiary.items?.some(item => item.status === 'returned');
+        if (hasReturnedItems && !refreshing && !loading) {
+          console.log('🔄 Detected returned items, ensuring data is fresh...');
+          // Data is already fresh from the hook, but this ensures UI updates
+        }
       }
     }
-  }, [fullProgram, beneficiary?.id]);
+  }, [fullProgram, beneficiary?.id, refreshing, loading]);
 
   if (!validProgramId) {
     return (
@@ -140,7 +163,7 @@ const BeneficiaryDistributionScreen = ({
   };
 
   const handleDistributeItem = (item) => {
-    console.log('📦 Distributing item:', item);
+    console.log('Distributing item:', item);
 
     if (!item || !item.id) {
       Alert.alert('Error', 'Invalid item data');
@@ -165,7 +188,7 @@ const BeneficiaryDistributionScreen = ({
       console.log('📜 Fetching timeline for item:', item.id);
       const result = await getItemTimeline(item.id);
       
-      console.log('📊 Timeline result:', result);
+      console.log('✅ Timeline result:', result);
       
       if (result.success) {
         const completeItem = {
@@ -174,15 +197,19 @@ const BeneficiaryDistributionScreen = ({
           signature_url: result.data?.item?.signature_url || item.signature_url,
           photo_proof: result.data?.item?.photo_proof || item.photo_proof,
           signature: result.data?.item?.signature || item.signature,
+          attempt_count: result.data?.item?.attempt_count || item.attempt_count,
+          last_attempt_at: result.data?.item?.last_attempt_at || item.last_attempt_at,
+          remarks: result.data?.item?.remarks || item.remarks,
         };
 
-        console.log('✅ Navigating to timeline with complete item:', completeItem);
+        console.log('📦 Complete item for timeline:', completeItem);
+        console.log('📋 Timeline events:', result.data?.timeline?.length || 0);
 
         onNavigate('item-timeline', {
           programId: validProgramId,
           beneficiary: beneficiaryDetails,
           item: completeItem,
-          timeline: result.data?.item?.timeline || []
+          timeline: result.data?.timeline || []
         });
       } else {
         Alert.alert('Error', result.error || 'Failed to load timeline');
@@ -225,15 +252,66 @@ const BeneficiaryDistributionScreen = ({
     });
   };
 
-  // ✅ UPDATED: REATTEMPT DELIVERY WITH START DELIVERY BY ITEM
+  // ✅ UPDATED: Return to Warehouse Handler with status check
+  const handleReturnToWarehouse = (item) => {
+    console.log('🏢 Return to Warehouse clicked for item:', item.id);
+    console.log('📊 Current item status:', item.status);
+
+    if (!item || !item.id) {
+      Alert.alert('Error', 'Invalid item data');
+      return;
+    }
+
+    // ✅ Prevent if already returned
+    if (item.status === 'returned') {
+      Alert.alert(
+        'Already Returned',
+        'This item has already been returned to the warehouse.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    // ✅ Prevent if currently submitting
+    if (submitting) {
+      console.log('⚠️ Submission already in progress, ignoring click');
+      return;
+    }
+
+    // ✅ Only allow from unclaimed status
+    if (item.status !== 'unclaimed') {
+      Alert.alert(
+        'Invalid Status',
+        `Only unclaimed items can be returned to warehouse.\n\nCurrent status: ${item.status.replace(/_/g, ' ').toUpperCase()}`,
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    console.log('✅ All checks passed, navigating to return screen');
+    onNavigate('return-to-warehouse', {
+      item: item,
+      beneficiary: beneficiaryDetails,
+      programId: validProgramId
+    });
+  };
+
   const handleReattemptDelivery = async (item) => {
     if (!item || !item.id) {
       Alert.alert('Error', 'Invalid item data');
       return;
     }
 
+    // ✅ Prevent if submitting
+    if (submitting) {
+      console.log('⚠️ Already submitting, preventing reattempt');
+      return;
+    }
+
+    // ✅ Note: Reattempt is allowed even for returned items (can reattempt after returning to warehouse)
+
     Alert.alert(
-      '🔄 Reattempt Delivery',
+      'Reattempt Delivery',
       `Ready to try delivering "${item.item_name}" again?\n\n` +
       `This will:\n` +
       `• Change status from "Unclaimed" to "Pending"\n` +
@@ -245,43 +323,36 @@ const BeneficiaryDistributionScreen = ({
         {
           text: 'Reattempt',
           onPress: async () => {
-            console.log('🔄 Reattempting delivery for item:', item.id);
+            console.log('Reattempting delivery for item:', item.id);
             
-            // Step 1: Return to pending
             const pendingResult = await returnToPending(
               item.id, 
               `Coordinator initiated redelivery attempt after previous unclaimed status`
             );
 
             if (pendingResult.success) {
-              // Step 2: Refresh data
               await handleRefresh();
               
-              // Step 3: Get updated item data
               const updatedBeneficiary = fullProgram?.beneficiaries?.find(b => b.id === beneficiaryDetails.id);
               const updatedItem = updatedBeneficiary?.items?.find(i => i.id === item.id);
               
-              // Step 4: Show success with options
               Alert.alert(
-                '✅ Ready for Redelivery',
+                'Ready for Redelivery',
                 `"${item.item_name}" has been reset to pending status.\n\n` +
                 `Stock remains allocated. Choose your next action:`,
                 [
                   {
                     text: 'Deliver Now',
                     onPress: async () => {
-                      console.log('🚚 Starting delivery for item:', updatedItem?.id || item.id);
+                      console.log('Starting delivery for item:', updatedItem?.id || item.id);
                       
-                      // ✅ CALL startDeliveryByItem to mark as out_for_delivery
                       const deliveryResult = await startDeliveryByItem(updatedItem?.id || item.id);
                       
                       if (deliveryResult.success) {
-                        // Refresh again to show updated status
                         await handleRefresh();
                         
-                        // Navigate to distribution camera
                         Alert.alert(
-                          '🚚 Out for Delivery',
+                          'Out for Delivery',
                           `Item is now marked as "Out for Delivery".\n\nProceed to capture delivery proof?`,
                           [
                             {
@@ -296,7 +367,7 @@ const BeneficiaryDistributionScreen = ({
                         );
                       } else {
                         Alert.alert(
-                          '❌ Failed to Start Delivery',
+                          'Failed to Start Delivery',
                           deliveryResult.error || 'Could not mark item as out for delivery. Please try again.'
                         );
                       }
@@ -310,7 +381,7 @@ const BeneficiaryDistributionScreen = ({
               );
             } else {
               Alert.alert(
-                '❌ Reattempt Failed',
+                'Reattempt Failed',
                 pendingResult.error || 'Could not reset item for redelivery. Please try again.'
               );
             }
@@ -320,8 +391,19 @@ const BeneficiaryDistributionScreen = ({
     );
   };
 
-  // ✅ PERMANENT CANCELLATION
   const handlePermanentCancel = (item) => {
+    if (!item || !item.id) {
+      Alert.alert('Error', 'Invalid item data');
+      return;
+    }
+
+    // ✅ Prevent if submitting
+    if (submitting) {
+      return;
+    }
+
+    // ✅ Note: Cancel is allowed even for returned items (can cancel after returning to warehouse)
+
     onNavigate('cancel-item', {
       item: item,
       beneficiary: beneficiaryDetails,
@@ -447,10 +529,19 @@ const BeneficiaryDistributionScreen = ({
 
           {items.length > 0 ? (
             items.map((item) => {
-              const isPending = item.status === 'pending' || item.status === 'out_for_delivery';
-              const isDistributed = item.status === 'distributed';
-              const isUnclaimed = item.status === 'unclaimed';
+              const itemStatus = item.status?.toLowerCase() || '';
+              const isPending = itemStatus === 'pending' || itemStatus === 'out_for_delivery';
+              const isDistributed = itemStatus === 'distributed';
+              const isUnclaimed = itemStatus === 'unclaimed';
+              const isReturned = itemStatus === 'returned';
               const statusColor = getStatusColor(item.status);
+              
+              // ✅ Debug logging for status checks
+              console.log(`📦 Item ${item.id}: status="${item.status}" (normalized: "${itemStatus}")`, {
+                isUnclaimed,
+                isReturned,
+                shouldShowReturnButton: isUnclaimed && !isReturned && itemStatus !== 'returned'
+              });
 
               return (
                 <Card 
@@ -488,13 +579,13 @@ const BeneficiaryDistributionScreen = ({
                       </View>
                     </View>
 
-                    {/* ✅ PENDING/OUT_FOR_DELIVERY: Normal distribution flow */}
                     {isPending && (
                       <View style={styles.actionsContainer}>
                         <Button
                           mode="contained"
                           icon="camera"
                           onPress={() => handleDistributeItem(item)}
+                          disabled={submitting}
                           style={styles.primaryButton}
                           contentStyle={{ paddingVertical: 10 }}
                           labelStyle={{ fontSize: 15, fontWeight: '600' }}
@@ -507,6 +598,7 @@ const BeneficiaryDistributionScreen = ({
                             mode="outlined"
                             icon="close-circle"
                             onPress={() => handleMarkUnclaimed(item)}
+                            disabled={submitting}
                             style={styles.gridButton}
                             contentStyle={{ paddingVertical: 8 }}
                             labelStyle={{ fontSize: 12 }}
@@ -518,6 +610,7 @@ const BeneficiaryDistributionScreen = ({
                             mode="outlined"
                             icon="package-variant-closed-remove"
                             onPress={() => handleReportDamage(item)}
+                            disabled={submitting}
                             style={styles.gridButton}
                             contentStyle={{ paddingVertical: 8 }}
                             labelStyle={{ fontSize: 12 }}
@@ -525,27 +618,31 @@ const BeneficiaryDistributionScreen = ({
                             Damaged
                           </Button>
                           
-                          <Button
+                          {/* Temporarily hidden - Failed button */}
+                          {/* <Button
                             mode="outlined"
                             icon="alert-circle"
                             onPress={() => handleFailedDelivery(item)}
+                            disabled={submitting}
                             style={styles.gridButton}
                             contentStyle={{ paddingVertical: 8 }}
                             labelStyle={{ fontSize: 12 }}
                           >
                             Failed
-                          </Button>
+                          </Button> */}
                           
-                          <Button
+                          {/* Temporarily hidden - Reschedule button */}
+                          {/* <Button
                             mode="outlined"
                             icon="calendar-clock"
                             onPress={() => handleReschedule(item)}
+                            disabled={submitting}
                             style={styles.gridButton}
                             contentStyle={{ paddingVertical: 8 }}
                             labelStyle={{ fontSize: 12 }}
                           >
                             Reschedule
-                          </Button>
+                          </Button> */}
                         </View>
 
                         <Button
@@ -561,91 +658,139 @@ const BeneficiaryDistributionScreen = ({
                       </View>
                     )}
 
-                    {/* ✅ UNCLAIMED ITEMS - SPECIAL ACTIONS */}
-                    {isUnclaimed && (
+                    {/* ✅ Show unclaimed section for unclaimed items OR returned items (returned items can still be reattempted/cancelled) */}
+                    {(() => {
+                      const itemStatus = item.status?.toLowerCase() || '';
+                      // Show for unclaimed items, or for returned items (they can still be reattempted/cancelled)
+                      const shouldShowUnclaimed = itemStatus === 'unclaimed' || itemStatus === 'returned';
+                      
+                      if (!shouldShowUnclaimed) {
+                        console.log(`🚫 Hiding unclaimed section for item ${item.id}: status="${item.status}"`);
+                        return null;
+                      }
+                      
+                      return (
                       <View style={styles.unclaimedContainer}>
-                        {/* Info Banner */}
-                        <View style={[styles.unclaimedBanner, { backgroundColor: '#fef2f2' }]}>
-                          <MaterialCommunityIcons name="information" size={20} color="#dc2626" />
-                          <View style={{ flex: 1, marginLeft: 12 }}>
-                            <Text variant="labelSmall" style={{ color: '#991b1b', fontWeight: '600' }}>
-                              DELIVERY UNSUCCESSFUL
-                            </Text>
-                            <Text variant="bodySmall" style={{ color: '#dc2626', marginTop: 2 }}>
-                              {item.remarks || 'Beneficiary was unavailable during delivery attempt'}
-                            </Text>
-                            {item.attempt_count > 0 && (
-                              <Text variant="bodySmall" style={{ color: '#dc2626', marginTop: 4 }}>
-                                📊 Attempt #{item.attempt_count} • {new Date(item.last_attempt_at).toLocaleDateString()}
+                        {/* Show different banner for returned vs unclaimed */}
+                        {isReturned ? (
+                          <View style={[styles.unclaimedBanner, { backgroundColor: '#fff7ed', borderColor: '#fed7aa' }]}>
+                            <MaterialCommunityIcons name="warehouse" size={20} color="#ea580c" />
+                            <View style={{ flex: 1, marginLeft: 12 }}>
+                              <Text variant="labelSmall" style={{ color: '#9a3412', fontWeight: '600' }}>
+                                RETURNED TO WAREHOUSE
                               </Text>
-                            )}
+                              <Text variant="bodySmall" style={{ color: '#ea580c', marginTop: 2 }}>
+                                {item.remarks || 'Item has been physically returned to MAO warehouse'}
+                              </Text>
+                            </View>
                           </View>
-                        </View>
+                        ) : (
+                          <View style={[styles.unclaimedBanner, { backgroundColor: '#fef2f2' }]}>
+                            <MaterialCommunityIcons name="information" size={20} color="#dc2626" />
+                            <View style={{ flex: 1, marginLeft: 12 }}>
+                              <Text variant="labelSmall" style={{ color: '#991b1b', fontWeight: '600' }}>
+                                DELIVERY UNSUCCESSFUL
+                              </Text>
+                              <Text variant="bodySmall" style={{ color: '#dc2626', marginTop: 2 }}>
+                                {item.remarks || 'Beneficiary was unavailable during delivery attempt'}
+                              </Text>
+                              {item.attempt_count > 0 && (
+                                <Text variant="bodySmall" style={{ color: '#dc2626', marginTop: 4 }}>
+                                  Attempt #{item.attempt_count} • {new Date(item.last_attempt_at).toLocaleDateString()}
+                                </Text>
+                              )}
+                            </View>
+                          </View>
+                        )}
 
                         <Divider style={{ marginVertical: 12 }} />
 
-                        {/* Action Buttons */}
                         <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant, marginBottom: 12, fontWeight: '600' }}>
                           CHOOSE NEXT STEP:
                         </Text>
 
-                        {/* Primary Action: Reattempt */}
-                        <Button
-                          mode="contained"
-                          icon="refresh"
-                          onPress={() => handleReattemptDelivery(item)}
-                          disabled={submitting}
-                          loading={submitting}
-                          style={[styles.primaryButton, { backgroundColor: '#f59e0b' }]}
-                          contentStyle={{ paddingVertical: 10 }}
-                          labelStyle={{ fontSize: 15, fontWeight: '600' }}
-                        >
-                          {submitting ? 'Processing...' : '🔄 Reattempt Delivery'}
-                        </Button>
+                        <View style={styles.unclaimedActionsGrid}>
+                          {/* ✅ Reattempt button - available even for returned items (can reattempt after return) */}
+                          <Button
+                            mode="contained"
+                            icon="refresh"
+                            onPress={() => handleReattemptDelivery(item)}
+                            disabled={submitting}
+                            loading={submitting}
+                            style={[styles.unclaimedGridButton, { backgroundColor: submitting ? '#9ca3af' : '#f59e0b' }]}
+                            contentStyle={{ paddingVertical: 10 }}
+                            labelStyle={{ fontSize: 13, fontWeight: '600' }}
+                          >
+                            Reattempt
+                          </Button>
 
-                        <Text variant="bodySmall" style={{ color: '#78716c', marginTop: 8, textAlign: 'center' }}>
-                          ✅ Stock is still allocated - ready for immediate redelivery
-                        </Text>
+                          {/* ✅ Only show Return button if item is NOT already returned */}
+                          {(() => {
+                            const itemStatus = item.status?.toLowerCase() || '';
+                            const canShowReturn = itemStatus === 'unclaimed' && itemStatus !== 'returned' && !isReturned;
+                            
+                            if (!canShowReturn) {
+                              console.log(`🚫 Hiding Return button for item ${item.id}: status="${item.status}"`);
+                              return null;
+                            }
+                            
+                            console.log(`✅ Showing Return button for item ${item.id}: status="${item.status}"`);
+                            return (
+                              <Button
+                                mode="contained"
+                                icon="warehouse"
+                                onPress={() => handleReturnToWarehouse(item)}
+                                disabled={submitting || isReturned || itemStatus === 'returned'}
+                                loading={submitting}
+                                style={[styles.unclaimedGridButton, { backgroundColor: submitting ? '#9ca3af' : '#0891b2' }]}
+                                contentStyle={{ paddingVertical: 10 }}
+                                labelStyle={{ fontSize: 13, fontWeight: '600' }}
+                              >
+                                Return
+                              </Button>
+                            );
+                          })()}
 
-                        {/* Secondary Actions */}
-                        <View style={styles.secondaryGrid}>
+                          {/* ✅ Cancel button - available even for returned items (can cancel after return) */}
                           <Button
                             mode="outlined"
                             icon="cancel"
                             onPress={() => handlePermanentCancel(item)}
-                            style={[styles.gridButton, { borderColor: '#ef4444' }]}
+                            disabled={submitting}
+                            style={[styles.unclaimedGridButton, { borderColor: '#ef4444' }]}
                             textColor="#ef4444"
-                            contentStyle={{ paddingVertical: 8 }}
-                            labelStyle={{ fontSize: 12 }}
+                            contentStyle={{ paddingVertical: 10 }}
+                            labelStyle={{ fontSize: 13, fontWeight: '600' }}
                           >
-                            Permanent Cancel
-                          </Button>
-                          
-                          <Button
-                            mode="outlined"
-                            icon="history"
-                            onPress={() => handleViewTimeline(item)}
-                            style={styles.gridButton}
-                            contentStyle={{ paddingVertical: 8 }}
-                            labelStyle={{ fontSize: 12 }}
-                          >
-                            View History
+                            Cancel
                           </Button>
                         </View>
 
-                        {/* Helper Text */}
+                        <Button
+                          mode="text"
+                          icon="history"
+                          onPress={() => handleViewTimeline(item)}
+                          compact
+                          style={{ marginTop: 8 }}
+                          labelStyle={{ fontSize: 13 }}
+                        >
+                          View Full History
+                        </Button>
+
                         <View style={[styles.helperBox, { backgroundColor: '#f0fdfa' }]}>
                           <MaterialCommunityIcons name="lightbulb-on" size={16} color="#0f766e" />
                           <Text variant="bodySmall" style={{ color: '#0f766e', flex: 1, marginLeft: 8 }}>
-                            <Text style={{ fontWeight: '600' }}>💡 Tip: </Text>
-                            "Reattempt" will mark as out for delivery and open camera for immediate delivery. 
-                            "Permanent Cancel" returns stock to warehouse.
+                            <Text style={{ fontWeight: '600' }}>Quick Guide: </Text>
+                            "Reattempt" for immediate redelivery. "Return" to physically return to MAO warehouse. 
+                            "Cancel" to cancel allocation and restore inventory.
                           </Text>
                         </View>
                       </View>
-                    )}
+                      );
+                    })()}
+
+                    {/* ✅ Removed separate returned section - returned items now show in unclaimed section with Reattempt/Cancel options */}
                       
-                    {/* ✅ DISTRIBUTED: Show completion info */}
                     {isDistributed && item.distributed_at && (
                       <View style={styles.distributedContainer}>
                         <View style={styles.distributedInfo}>
@@ -681,8 +826,7 @@ const BeneficiaryDistributionScreen = ({
                       </View>
                     )}
 
-                    {/* ✅ OTHER STATUSES: Generic info */}
-                    {!isPending && !isDistributed && !isUnclaimed && (
+                    {!isPending && !isDistributed && !isUnclaimed && !isReturned && (
                       <View style={styles.statusInfoContainer}>
                         <View style={styles.statusInfo}>
                           <MaterialCommunityIcons 
@@ -738,21 +882,48 @@ const BeneficiaryDistributionScreen = ({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 8, elevation: 2 },
+  header: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    paddingHorizontal: 8, 
+    paddingVertical: 8, 
+    elevation: 2 
+  },
   headerContent: { flex: 1, marginLeft: 8 },
   headerTitle: { fontSize: 20, fontWeight: 'bold' },
   headerSubtitle: { fontSize: 12, marginTop: 2 },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  centerContainer: { 
+    flex: 1, 
+    justifyContent: 'center', 
+    alignItems: 'center', 
+    padding: 24 
+  },
   errorText: { fontSize: 18, fontWeight: '600', marginTop: 16 },
   scrollView: { flex: 1 },
   infoCard: { margin: 16, borderRadius: 16, elevation: 3 },
-  beneficiaryHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 16, marginBottom: 20 },
-  avatarCircle: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#3b82f615', justifyContent: 'center', alignItems: 'center' },
+  beneficiaryHeader: { 
+    flexDirection: 'row', 
+    alignItems: 'flex-start', 
+    gap: 16, 
+    marginBottom: 20 
+  },
+  avatarCircle: { 
+    width: 60, 
+    height: 60, 
+    borderRadius: 30, 
+    backgroundColor: '#3b82f615', 
+    justifyContent: 'center', 
+    alignItems: 'center' 
+  },
   beneficiaryInfo: { flex: 1 },
   beneficiaryName: { fontWeight: 'bold', marginBottom: 8 },
   infoRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
   progressSection: { marginTop: 8 },
-  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  progressHeader: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    marginBottom: 8 
+  },
   progressBar: { height: 10, borderRadius: 5, marginBottom: 16 },
   statsRow: { flexDirection: 'row', justifyContent: 'space-around' },
   statItem: { alignItems: 'center' },
@@ -761,17 +932,32 @@ const styles = StyleSheet.create({
   itemsSection: { padding: 16 },
   sectionTitle: { fontWeight: 'bold', marginBottom: 16 },
   itemCard: { marginBottom: 16, borderRadius: 16, elevation: 3 },
-  itemHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16 },
-  itemIconContainer: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#3b82f610', justifyContent: 'center', alignItems: 'center', marginRight: 16 },
+  itemHeader: { 
+    flexDirection: 'row', 
+    alignItems: 'flex-start', 
+    marginBottom: 16 
+  },
+  itemIconContainer: { 
+    width: 56, 
+    height: 56, 
+    borderRadius: 28, 
+    backgroundColor: '#3b82f610', 
+    justifyContent: 'center', 
+    alignItems: 'center', 
+    marginRight: 16 
+  },
   itemMainInfo: { flex: 1 },
   itemName: { fontWeight: '700', fontSize: 16 },
   actionsContainer: { gap: 12 },
   primaryButton: { borderRadius: 12, elevation: 0 },
   secondaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  gridButton: { flex: 1, minWidth: '47%', borderRadius: 10, borderColor: '#e5e7eb' },
+  gridButton: { 
+    flex: 1, 
+    minWidth: '47%', 
+    borderRadius: 10, 
+    borderColor: '#e5e7eb' 
+  },
   timelineButton: { marginTop: 4 },
-  
-  // Unclaimed item styles
   unclaimedContainer: { marginTop: 8 },
   unclaimedBanner: { 
     flexDirection: 'row', 
@@ -780,6 +966,24 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#fee2e2'
+  },
+  unclaimedActionsGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 4
+  },
+  unclaimedGridButton: {
+    flex: 1,
+    borderRadius: 10
+  },
+  returnedContainer: { marginTop: 8 },
+  returnedBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fed7aa'
   },
   helperBox: {
     flexDirection: 'row',
@@ -790,11 +994,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ccfbf1'
   },
-  
   distributedContainer: { marginTop: 8 },
-  distributedInfo: { flexDirection: 'row', alignItems: 'flex-start', padding: 12, backgroundColor: '#f0fdf4', borderRadius: 12 },
+  distributedInfo: { 
+    flexDirection: 'row', 
+    alignItems: 'flex-start', 
+    padding: 12, 
+    backgroundColor: '#f0fdf4', 
+    borderRadius: 12 
+  },
   statusInfoContainer: { marginTop: 8 },
-  statusInfo: { flexDirection: 'row', alignItems: 'center', padding: 12, backgroundColor: '#f8fafc', borderRadius: 12 },
+  statusInfo: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    padding: 12, 
+    backgroundColor: '#f8fafc', 
+    borderRadius: 12 
+  },
   emptyState: { alignItems: 'center', padding: 48 },
   emptyText: { marginTop: 16, fontSize: 16 },
 });

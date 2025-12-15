@@ -1,15 +1,35 @@
 /* eslint-disable no-unused-vars */
 import PropTypes from 'prop-types';
-import { Grid, TextField, FormControl, InputLabel, Select, MenuItem, Typography, Box } from '@mui/material';
+import { Grid, TextField, FormControl, Select, MenuItem, Typography, Box } from '@mui/material';
+
 
 function ItemInformation({ formData, setFormData }) {
   const categoryOptions = [
-    { value: 'aid', label: 'Aid Items' },
-    { value: 'monetary', label: 'Monetary Assistance' },
-    { value: 'service', label: 'Service/Support' }
+    { value: 'seeds', label: 'Seeds' },
+    { value: 'fertilizer', label: 'Fertilizer' },
+    { value: 'pesticide', label: 'Pesticide/Herbicide' },
+    { value: 'equipment', label: 'Equipment' },
+    { value: 'machinery', label: 'Machinery' },
+    { value: 'tools', label: 'Tools' },
+    { value: 'feeds', label: 'Animal Feeds' },
+    { value: 'vaccines', label: 'Veterinary Vaccines/Medicine' },
+    { value: 'others', label: 'Others' }
   ];
 
-  const unitOptions = [
+  // Define which units are appropriate for each category
+  const categoryUnitMapping = {
+    seeds: ['kg', 'g', 'bag', 'sack', 'piece'],
+    fertilizer: ['kg', 'g', 'bag', 'sack', 'liter', 'ml'],
+    pesticide: ['liter', 'ml', 'bottle', 'kg', 'g'],
+    equipment: ['piece', 'set'],
+    machinery: ['piece', 'set'],
+    tools: ['piece', 'set'],
+    feeds: ['kg', 'g', 'bag', 'sack'],
+    vaccines: ['piece', 'bottle', 'ml', 'liter'],
+    others: ['bag', 'sack', 'piece', 'kg', 'g', 'liter', 'ml', 'bottle', 'set'] // All units available
+  };
+
+  const allUnitOptions = [
     { value: 'bag', label: 'Bag' },
     { value: 'sack', label: 'Sack' },
     { value: 'piece', label: 'Piece' },
@@ -17,19 +37,23 @@ function ItemInformation({ formData, setFormData }) {
     { value: 'g', label: 'Gram (g)' },
     { value: 'liter', label: 'Liter (L)' },
     { value: 'ml', label: 'Milliliter (mL)' },
-    { value: 'can', label: 'Can' },
     { value: 'bottle', label: 'Bottle' },
-    { value: 'set', label: 'Set' },
-    { value: 'roll', label: 'Roll' },
-    { value: 'php', label: 'PHP' }
+    { value: 'set', label: 'Set' }
   ];
+
+  // Filter units based on selected category
+  const getAvailableUnits = () => {
+    if (!formData.category || formData.category === 'others') {
+      return allUnitOptions;
+    }
+    const allowedUnits = categoryUnitMapping[formData.category] || [];
+    return allUnitOptions.filter(unit => allowedUnits.includes(unit.value));
+  };
+
+  const unitOptions = getAvailableUnits();
 
   return (
     <Box>
-      {/* Title - Exact match to sample */}
-      <Typography variant="body2" fontWeight="600" sx={{ mb: 2, fontSize: '0.875rem', color: '#111827' }}>
-        Item Information
-      </Typography>
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6}>
           <Typography variant="body2" sx={{ mb: 0.5, fontSize: '0.875rem', fontWeight: 500, color: '#374151' }}>
@@ -40,7 +64,7 @@ function ItemInformation({ formData, setFormData }) {
             required
             value={formData.code || ''}
             onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-            placeholder="e.g., MED-001"
+            placeholder="e.g., AGRI-001"
             sx={{
               '& .MuiOutlinedInput-root': {
                 borderRadius: 2,
@@ -68,7 +92,7 @@ function ItemInformation({ formData, setFormData }) {
             required
             value={formData.name || ''}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            placeholder="e.g., Paracetamol 500mg"
+            placeholder="e.g., Hybrid Rice Seeds"
             sx={{
               '& .MuiOutlinedInput-root': {
                 borderRadius: 2,
@@ -94,7 +118,13 @@ function ItemInformation({ formData, setFormData }) {
           <FormControl fullWidth>
             <Select
               value={formData.category || ''}
-              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+              onChange={(e) => {
+                const newCategory = e.target.value;
+                const allowedUnits = categoryUnitMapping[newCategory] || [];
+                // Clear unit if it's not valid for the new category
+                const newUnit = allowedUnits.includes(formData.unit) ? formData.unit : '';
+                setFormData({ ...formData, category: newCategory, unit: newUnit, categoryOther: '' });
+              }}
               sx={{
                 borderRadius: 2,
                 border: '1px solid',
@@ -156,4 +186,3 @@ ItemInformation.propTypes = {
 };
 
 export default ItemInformation;
-

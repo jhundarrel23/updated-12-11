@@ -42,23 +42,26 @@ function CreateProgramWizard({ open, onClose, onCreated }) {
   const { beneficiaryOptions, beneficiariesLoading, beneficiariesError, fetchBeneficiaries } = useBeneficiaries();
   const [selectedBeneficiaryIds, setSelectedBeneficiaryIds] = useState(new Set());
 
-  // Inventory
+  // Inventory - ✅ Get refresh function from hook
   const { 
     inventoryOptions, 
     inventoryLoading, 
     inventoryError,
     batchesByInventory,
-    fetchInventoryBatches
+    refreshInventory,  // ✅ Add this
+    refreshInventoryItem  // ✅ Add this
   } = useInventory();
+  
   const [selectedItemIds, setSelectedItemIds] = useState(new Set());
   const [batchAllocations, setBatchAllocations] = useState({});
   const [expandedBeneficiary, setExpandedBeneficiary] = useState(null);
 
-  // Fetch beneficiaries on dialog open
+  // ✅ CRITICAL FIX: Refresh data when dialog opens
   useEffect(() => {
     if (open) {
-      fetchBeneficiaries('');
-      // Reset state when dialog opens
+      console.log('[CreateWizard] Dialog opened - Refreshing data...');
+      
+      // Reset state
       setActiveStep(0);
       setError('');
       setSelectedBeneficiaryIds(new Set());
@@ -71,8 +74,22 @@ function CreateProgramWizard({ open, onClose, onCreated }) {
         end_date: null,
         barangay: ''
       });
+      
+      // ✅ Fetch fresh data from backend
+      fetchBeneficiaries('');
+      refreshInventory();  // ✅ Refresh inventory to get updated stock levels
+      
+      console.log('[CreateWizard] ✅ Data refresh initiated');
     }
-  }, [open, fetchBeneficiaries]);
+  }, [open, fetchBeneficiaries, refreshInventory]);
+
+  // ✅ NEW: Refresh inventory when moving to allocation step
+  useEffect(() => {
+    if (open && activeStep === 2) {
+      console.log('[CreateWizard] 📦 Entering allocation step - Refreshing inventory...');
+      refreshInventory();
+    }
+  }, [open, activeStep, refreshInventory]);
 
   // Auto-initialize batch allocations
   useEffect(() => {
@@ -81,10 +98,6 @@ function CreateProgramWizard({ open, onClose, onCreated }) {
 
     bids.forEach((bid) => {
       iids.forEach((iid) => {
-        const inv = inventoryOptions.find((x) => x.id === iid);
-        if (inv) {
-          ensureBatchesLoaded(inv.id);
-        }
         setBatchAllocations((prev) => {
           const existing = prev[bid]?.[iid];
           if (existing && existing.length > 0) return prev;
@@ -107,7 +120,7 @@ function CreateProgramWizard({ open, onClose, onCreated }) {
       });
       return next;
     });
-  }, [selectedBeneficiaryIds, selectedItemIds, inventoryOptions]);
+  }, [selectedBeneficiaryIds, selectedItemIds]);
 
   const toggleBeneficiary = (id) => {
     setSelectedBeneficiaryIds((prev) => {
@@ -132,15 +145,10 @@ function CreateProgramWizard({ open, onClose, onCreated }) {
     return rows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
   };
 
-  const ensureBatchesLoaded = async (inventoryId) => {
-    if (batchesByInventory[inventoryId]) return;
-    await fetchInventoryBatches(inventoryId);
-  };
-
   const addBatchRow = async (beneficiaryId, itemId) => {
-    const inv = inventoryOptions.find((x) => x.id === itemId);
-    if (inv) await ensureBatchesLoaded(inv.id);
-
+    // ✅ Refresh item data before adding row (ensures latest stock levels)
+    await refreshInventoryItem(itemId);
+    
     setBatchAllocations((prev) => {
       const current = prev[beneficiaryId]?.[itemId] || [];
       const next = { ...prev };
@@ -245,97 +253,109 @@ function CreateProgramWizard({ open, onClose, onCreated }) {
   };
 
   const handleSubmit = async () => {
-  setSubmitting(true);
-  setError('');
-  
-  try {
-    // ✅ BUILD PAYLOAD WITH BATCH ALLOCATIONS
-    const beneficiariesPayload = Array.from(selectedBeneficiaryIds).map((bid) => {
-      const items = Array.from(selectedItemIds).map((iid) => {
-        const inv = inventoryOptions.find((x) => x.id === iid);
-        const batchRows = batchAllocations?.[bid]?.[iid] || [];
-        
-        // ✅ Filter valid batch allocations
-        const validBatches = batchRows
-          .filter(row => row.batchId && Number(row.quantity) > 0)
-          .map(row => ({
-            batch_id: Number(row.batchId),
-            quantity: Number(row.quantity)
-          }));
-        
-        // ✅ Skip items with no valid allocations
-        if (!inv || validBatches.length === 0) return null;
-        
-        // ✅ Calculate total quantity from batch allocations
-        const totalQty = validBatches.reduce((sum, b) => sum + b.quantity, 0);
+    setSubmitting(true);
+    setError('');
+    
+    try {
+      // Build payload
+      const beneficiariesPayload = Array.from(selectedBeneficiaryIds).map((bid) => {
+        const items = Array.from(selectedItemIds).map((iid) => {
+          const inv = inventoryOptions.find((x) => x.id === iid);
+          const batchRows = batchAllocations?.[bid]?.[iid] || [];
+          
+          // Get batch details from inventory batches
+          const batchesWithDetails = batchRows
+            .filter(row => row.batchId && Number(row.quantity) > 0)
+            .map(row => {
+              const batch = inv?.batches?.find(b => b.id === Number(row.batchId));
+              return {
+                batch_id: Number(row.batchId),
+                quantity: Number(row.quantity),
+                unit_cost: batch?.unit_cost || 0
+              };
+            });
+          
+          if (!inv || batchesWithDetails.length === 0) return null;
+          
+          const totalQty = batchesWithDetails.reduce((sum, b) => sum + b.quantity, 0);
+          
+          // Calculate total_value from actual batch allocations (quantity * unit_cost for each batch)
+          const totalValue = batchesWithDetails.reduce((sum, b) => sum + (b.quantity * b.unit_cost), 0);
+          
+          // Calculate weighted average unit_value
+          const unitValue = totalQty > 0 ? totalValue / totalQty : 0;
+          
+          return {
+            item_name: inv.item_name,
+            quantity: Number(totalQty),
+            unit: inv.unit || inv.unit_of_measure || '',
+            assistance_type: inv.assistance_category || 'aid',
+            inventory_id: inv.id,
+            unit_value: Number(unitValue.toFixed(2)),
+            total_value: Number(totalValue.toFixed(2)),
+            batch_allocations: batchesWithDetails.map(b => ({
+              batch_id: b.batch_id,
+              quantity: b.quantity
+            }))
+          };
+        }).filter(Boolean);
         
         return {
-          item_name: inv.item_name,
-          quantity: Number(totalQty),
-          unit: inv.unit || inv.unit_of_measure || '',
-          assistance_type: inv.assistance_category || 'aid',
-          inventory_id: inv.id,
-          unit_value: inv.unit_cost || 0,
-          total_value: totalQty * (inv.unit_cost || 0),
-          // ✅ INCLUDE BATCH ALLOCATIONS IN PAYLOAD
-          batch_allocations: validBatches
+          beneficiary_id: bid,
+          items
         };
-      }).filter(Boolean);
-      
-      return {
-        beneficiary_id: bid,
-        items
+      }).filter((b) => b.items && b.items.length > 0);
+
+      if (beneficiariesPayload.length === 0) {
+        setError('No valid allocations found. Please allocate items to beneficiaries.');
+        setSubmitting(false);
+        return;
+      }
+
+      const payload = {
+        title: programInfo.title,
+        description: programInfo.description || null,
+        start_date: toISO(programInfo.start_date),
+        end_date: toISO(programInfo.end_date),
+        barangay: programInfo.barangay || null,
+        beneficiaries: beneficiariesPayload
       };
-    }).filter((b) => b.items && b.items.length > 0);
 
-    // ✅ Validate we have allocations
-    if (beneficiariesPayload.length === 0) {
-      setError('No valid allocations found. Please allocate items to beneficiaries.');
+      console.log('[CreateProgram] Creating program:', payload);
+      
+      const res = await axiosInstance.post('/api/subsidy-programs', payload);
+      const createdProgram = res.data?.program || res.data?.data || res.data;
+
+      console.log('[CreateProgram] ✅ Program created successfully:', createdProgram);
+      
+      // ✅ CRITICAL: Refresh inventory after successful creation
+      console.log('[CreateProgram] 🔄 Refreshing inventory for next use...');
+      await refreshInventory();
+      
+      onCreated?.(createdProgram);
+      onClose?.();
+      
+    } catch (e) {
+      console.error('[CreateProgram] ❌ Error:', e);
+      
+      let errorMessage = 'Failed to create program';
+      
+      if (e.response?.data?.message) {
+        errorMessage = e.response.data.message;
+      } else if (e.response?.data?.errors) {
+        const errors = e.response.data.errors;
+        const firstError = Object.values(errors)[0];
+        errorMessage = Array.isArray(firstError) ? firstError[0] : firstError;
+      } else if (e.message) {
+        errorMessage = e.message;
+      }
+      
+      setError(errorMessage);
+    } finally {
       setSubmitting(false);
-      return;
     }
+  };
 
-    const payload = {
-      title: programInfo.title,
-      description: programInfo.description || null,
-      start_date: toISO(programInfo.start_date),
-      end_date: toISO(programInfo.end_date),
-      barangay: programInfo.barangay || null,
-      beneficiaries: beneficiariesPayload
-    };
-
-    console.log('[CreateProgram] Creating program with batch allocations:', payload);
-    
-    const res = await axiosInstance.post('/api/subsidy-programs', payload);
-    const createdProgram = res.data?.program || res.data?.data || res.data;
-
-    console.log('[CreateProgram] Program created successfully:', createdProgram);
-    
-    onCreated?.(createdProgram);
-    onClose?.();
-    
-  } catch (e) {
-    console.error('[CreateProgram] Error:', e);
-    
-    // ✅ Better error handling
-    let errorMessage = 'Failed to create program';
-    
-    if (e.response?.data?.message) {
-      errorMessage = e.response.data.message;
-    } else if (e.response?.data?.errors) {
-      // Handle Laravel validation errors
-      const errors = e.response.data.errors;
-      const firstError = Object.values(errors)[0];
-      errorMessage = Array.isArray(firstError) ? firstError[0] : firstError;
-    } else if (e.message) {
-      errorMessage = e.message;
-    }
-    
-    setError(errorMessage);
-  } finally {
-    setSubmitting(false);
-  }
-};
   const getStepIcon = (index) => {
     const icons = [
       <Info size={20} key="info" />, 

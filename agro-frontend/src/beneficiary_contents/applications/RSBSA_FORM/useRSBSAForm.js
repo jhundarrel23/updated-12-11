@@ -226,12 +226,8 @@ export const useRSBSAForm = () => {
               : prev.agriYouthActivities
           }));
         }
-        
-        console.log('Existing enrollment loaded successfully');
-        
       } else if (response.data.message === 'No enrollment found for this user') {
         // No existing enrollment found, this is normal for new users
-        console.log('No existing enrollment found for user');
       } else {
         setBackendErrors(prev => ({ 
           ...prev, 
@@ -243,7 +239,7 @@ export const useRSBSAForm = () => {
       
       // Check if it's a 404 (no enrollment found) - this is normal
       if (error.response?.status === 404) {
-        console.log('No existing enrollment found for user (404)');
+        console.info('No existing enrollment found for this user. Continuing with empty form.');
       } else {
         setBackendErrors(prev => ({ 
           ...prev, 

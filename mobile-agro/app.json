@@ -20,10 +20,28 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.jhundarrel23.mobileagro"
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "ff1feb6c-f30c-4544-8bc0-e9907ea507e4"
+      }
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+            // Note: networkSecurityConfig only works in custom builds, not Expo Go
+            // For Expo Go, SSL validation is handled by Android system
+          }
+        }
+      ]
+    ]
   }
 }

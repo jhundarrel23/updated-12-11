@@ -99,6 +99,10 @@ const ExampleUsage = () => {
             </Typography>
             
             <Typography variant="body1" gutterBottom>
+              <strong>Cached RSBSA Number:</strong> {rsbsaNumber || 'Not available'}
+            </Typography>
+            
+            <Typography variant="body1" gutterBottom>
               <strong>RSBSA Number:</strong> {getRSBSANumber()}
             </Typography>
             

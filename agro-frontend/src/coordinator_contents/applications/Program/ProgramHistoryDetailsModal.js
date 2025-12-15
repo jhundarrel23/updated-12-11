@@ -261,17 +261,30 @@ const ProgramHistoryDetailsModal = ({
     try {
       setTimelineLoading((prev) => ({ ...prev, [itemId]: true }));
       
-      const response = await axiosInstance.get(`/api/mobile/items/${itemId}/distribution-trail`);
+      const response = await axiosInstance.get(`/api/inventory/stocks/distribution-flow/${itemId}`);
       
-      setItemTimelines((prev) => ({
-        ...prev,
-        [itemId]: response.data.item
-      }));
+      if (response.data && response.data.success && response.data.data) {
+        // Map backend response to frontend expected structure
+        const data = response.data.data;
+        setItemTimelines((prev) => ({
+          ...prev,
+          [itemId]: {
+            timeline: data.timeline || [],
+            statistics: data.flow_statistics || {},
+            item: data.item,
+            program: data.program,
+            beneficiary: data.beneficiary,
+            batches: data.batches
+          }
+        }));
+      } else {
+        throw new Error('Invalid response format');
+      }
     } catch (err) {
       console.error('Error fetching item timeline:', err);
       setItemTimelines((prev) => ({
         ...prev,
-        [itemId]: { error: 'Failed to load timeline' }
+        [itemId]: { error: err.response?.data?.message || 'Failed to load timeline' }
       }));
     } finally {
       setTimelineLoading((prev) => ({ ...prev, [itemId]: false }));

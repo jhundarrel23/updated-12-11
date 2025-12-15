@@ -43,7 +43,7 @@ const useProfileData = () => {
       // Transform profile data
       const transformedProfile = {
         id: profile.id,
-        name: profile.coordinatorDetail?.full_name || 
+        name: profile.coordinator_detail?.full_name || profile.full_name ||
               `${profile.fname || ''} ${profile.mname || ''} ${profile.lname || ''}`.trim() || 'Unknown User',
         firstName: profile.fname || '',
         lastName: profile.lname || '',
@@ -52,20 +52,20 @@ const useProfileData = () => {
         role: profile.role || 'user',
         status: profile.status || 'active',
         forcePasswordReset: profile.force_password_reset || false,
-        location: profile.beneficiaryDetail?.barangay 
-          ? `${profile.beneficiaryDetail.barangay}, ${profile.beneficiaryDetail.municipality || ''}`
-          : profile.coordinatorDetail?.sector?.sector_name || 
+        location: profile.beneficiary_detail?.barangay 
+          ? `${profile.beneficiary_detail.barangay}, ${profile.beneficiary_detail.municipality || ''}`
+          : profile.coordinator_detail?.sector?.sector_name || 
             (profile.role === 'coordinator' ? 'Sector not assigned' : 'Location not set'),
-        phone: profile.beneficiaryDetail?.contact_number || '',
+        phone: profile.beneficiary_detail?.contact_number || '',
         bio: profile.bio || '',
         avatar: profile.avatar || null,
         createdAt: profile.created_at,
         updatedAt: profile.updated_at,
         // Role-specific data
-        sector: profile.coordinatorDetail?.sector,
-        beneficiaryDetail: profile.beneficiaryDetail,
-        coordinatorDetail: profile.coordinatorDetail,
-        adminDetail: profile.adminDetail,
+        sector: profile.coordinator_detail?.sector,
+        beneficiaryDetail: profile.beneficiary_detail,
+        coordinatorDetail: profile.coordinator_detail,
+        adminDetail: profile.admin_detail,
         ...stats
       };
 

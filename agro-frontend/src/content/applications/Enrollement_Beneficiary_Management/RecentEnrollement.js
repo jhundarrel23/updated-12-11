@@ -42,24 +42,10 @@ function RecentEnrollement({ user }) {
     try {
       setLoading(true);
       setError(null);
-      console.log('🔄 Fetching enrollments...');
-      console.log('📅 Request timestamp:', new Date().toISOString());
 
       const { data } = await axiosInstance.get('/api/rsbsa/enrollments/display');
-      
-      // 🆕 Console log all response data
-      console.log('📥 FETCH ENROLLMENTS - Full Response Data:', {
-        timestamp: new Date().toISOString(),
-        fullResponse: data,
-        dataStructure: typeof data,
-        hasData: !!data?.data,
-        dataArray: data?.data || data,
-        dataLength: (data?.data || data || []).length
-      });
 
       const enrollmentData = data?.data || data || [];
-      console.log('✅ Processed enrollment data:', enrollmentData);
-      
       // Check for new enrollments (first time loading or new ones added)
       const previousCount = enrollments.length;
       const currentCount = enrollmentData.length;
@@ -82,21 +68,11 @@ function RecentEnrollement({ user }) {
       setEnrollments(enrollmentData);
     } catch (err) {
       console.error('❌ Error fetching enrollments:', err);
-      console.log('📅 Error timestamp:', new Date().toISOString());
-      console.log('🔍 Error details:', {
-        message: err.message,
-        response: err.response,
-        status: err.response?.status,
-        statusText: err.response?.statusText,
-        data: err.response?.data
-      });
-      
       const errorMessage =
         err.response?.data?.message || 'Unable to load enrollment data.';
       setError(errorMessage);
     } finally {
       setLoading(false);
-      console.log('🏁 Fetch enrollments completed at:', new Date().toISOString());
     }
   }, []);
 
@@ -115,25 +91,9 @@ function RecentEnrollement({ user }) {
       }
 
       try {
-        console.log('🎯 COMPLETE INTERVIEW - Starting...');
-        console.log('📅 Request timestamp:', new Date().toISOString());
-        console.log('🆔 Enrollment ID:', enrollmentId);
-        console.log('👤 User:', user);
-
         const response = await axiosInstance.post(
           `/api/rsbsa/enrollments/${enrollmentId}/interview/complete`
         );
-
-        // 🆕 Console log all response data
-        console.log('📥 COMPLETE INTERVIEW - Full Response Data:', {
-          timestamp: new Date().toISOString(),
-          enrollmentId,
-          fullResponse: response,
-          responseData: response.data,
-          status: response.status,
-          statusText: response.statusText,
-          headers: response.headers
-        });
 
         // Update local state immediately for better UX
         setEnrollments((prev) =>
@@ -195,16 +155,6 @@ function RecentEnrollement({ user }) {
         };
       } catch (error) {
         console.error('❌ COMPLETE INTERVIEW - Error:', error);
-        console.log('📅 Error timestamp:', new Date().toISOString());
-        console.log('🔍 Complete interview error details:', {
-          enrollmentId,
-          message: error.message,
-          response: error.response,
-          status: error.response?.status,
-          statusText: error.response?.statusText,
-          data: error.response?.data
-        });
-        
         const errorMessage =
           error.response?.data?.message ||
           error.response?.data?.error ||
@@ -232,11 +182,6 @@ function RecentEnrollement({ user }) {
       }
 
       try {
-        console.log('✅ APPROVE ENROLLMENT - Starting...');
-        console.log('📅 Request timestamp:', new Date().toISOString());
-        console.log('🆔 Enrollment ID:', enrollmentId);
-        console.log('👤 User:', user);
-        
         const response = await axiosInstance.post(
           `/api/rsbsa/enrollments/${enrollmentId}/approve`,
           {}, // Empty body for POST request
@@ -247,18 +192,6 @@ function RecentEnrollement({ user }) {
             }
           }
         );
-
-        // 🆕 Console log all response data
-        console.log('📥 APPROVE ENROLLMENT - Full Response Data:', {
-          timestamp: new Date().toISOString(),
-          enrollmentId,
-          fullResponse: response,
-          responseData: response.data,
-          status: response.status,
-          statusText: response.statusText,
-          headers: response.headers,
-          config: response.config
-        });
 
         // Update local state immediately for better UX
         setEnrollments((prev) =>
@@ -323,17 +256,6 @@ function RecentEnrollement({ user }) {
         };
       } catch (error) {
         console.error('❌ APPROVE ENROLLMENT - Error:', error);
-        console.log('📅 Error timestamp:', new Date().toISOString());
-        console.log('🔍 Approve enrollment error details:', {
-          enrollmentId,
-          message: error.message,
-          response: error.response,
-          status: error.response?.status,
-          statusText: error.response?.statusText,
-          data: error.response?.data,
-          config: error.config
-        });
-        
         const errorMessage =
           error.response?.data?.message ||
           error.response?.data?.error ||
@@ -362,12 +284,6 @@ function RecentEnrollement({ user }) {
       }
 
       try {
-        console.log('❌ REJECT ENROLLMENT - Starting...');
-        console.log('📅 Request timestamp:', new Date().toISOString());
-        console.log('🆔 Enrollment ID:', enrollmentId);
-        console.log('📝 Reason:', reason);
-        console.log('👤 User:', user);
-        
         const response = await axiosInstance.post(
           `/api/rsbsa/enrollments/${enrollmentId}/reject`,
           { 
@@ -380,19 +296,6 @@ function RecentEnrollement({ user }) {
             }
           }
         );
-
-        // 🆕 Console log all response data
-        console.log('📥 REJECT ENROLLMENT - Full Response Data:', {
-          timestamp: new Date().toISOString(),
-          enrollmentId,
-          reason,
-          fullResponse: response,
-          responseData: response.data,
-          status: response.status,
-          statusText: response.statusText,
-          headers: response.headers,
-          config: response.config
-        });
 
         // Update local state immediately for better UX
         setEnrollments((prev) =>
@@ -434,18 +337,6 @@ function RecentEnrollement({ user }) {
         };
       } catch (error) {
         console.error('❌ REJECT ENROLLMENT - Error:', error);
-        console.log('📅 Error timestamp:', new Date().toISOString());
-        console.log('🔍 Reject enrollment error details:', {
-          enrollmentId,
-          reason,
-          message: error.message,
-          response: error.response,
-          status: error.response?.status,
-          statusText: error.response?.statusText,
-          data: error.response?.data,
-          config: error.config
-        });
-        
         const errorMessage =
           error.response?.data?.message ||
           error.response?.data?.error ||
@@ -461,36 +352,26 @@ function RecentEnrollement({ user }) {
 
   // ✅ View & modal handlers
   const handleViewInterview = useCallback((interview) => {
-    console.log('👁️ VIEW INTERVIEW - Data:', {
-      timestamp: new Date().toISOString(),
-      interviewData: interview,
-      interviewId: interview?.id,
-      enrollmentId: interview?.enrollment_id || interview?.id
-    });
     setSelectedInterview(interview);
     setIsModalOpen(true);
   }, []);
 
   const handleCloseModal = useCallback(() => {
-    console.log('🔒 MODAL CLOSED at:', new Date().toISOString());
     setIsModalOpen(false);
     setSelectedInterview(null);
   }, []);
 
   const handleRefreshAfterModal = useCallback(() => {
-    console.log('🔄 REFRESH AFTER MODAL at:', new Date().toISOString());
     fetchEnrollments();
   }, [fetchEnrollments]);
 
   // ✅ Load enrollments on mount
   useEffect(() => {
-    console.log('🚀 COMPONENT MOUNTED - Initial fetch at:', new Date().toISOString());
     fetchEnrollments();
   }, [fetchEnrollments]);
 
   useEffect(() => {
     const handleEnrollmentUpdated = () => {
-      console.log('📡 ENROLLMENT UPDATED EVENT - Received at:', new Date().toISOString());
       
       // Add notification for new enrollment
       addNotification({
@@ -508,14 +389,12 @@ function RecentEnrollement({ user }) {
     };
     window.addEventListener('enrollmentUpdated', handleEnrollmentUpdated);
     return () => {
-      console.log('🧹 CLEANUP - Removing event listener at:', new Date().toISOString());
       window.removeEventListener('enrollmentUpdated', handleEnrollmentUpdated);
     };
   }, [fetchEnrollments, addNotification]);
 
   // Loading state
   if (loading) {
-    console.log('⏳ LOADING STATE - Rendered at:', new Date().toISOString());
     return (
       <Box
         display="flex"
@@ -535,7 +414,6 @@ function RecentEnrollement({ user }) {
 
   // Error state
   if (error) {
-    console.log('🚫 ERROR STATE - Rendered at:', new Date().toISOString(), 'Error:', error);
     return (
       <Alert 
         severity="error" 
@@ -560,7 +438,6 @@ function RecentEnrollement({ user }) {
 
   // No user state
   if (!user) {
-    console.log('👤 NO USER STATE - Rendered at:', new Date().toISOString());
     return (
       <Alert severity="warning" sx={{ borderRadius: 2 }}>
         <Typography variant="body1" sx={{ fontWeight: 500 }}>
@@ -572,13 +449,6 @@ function RecentEnrollement({ user }) {
       </Alert>
     );
   }
-
-  console.log('✨ MAIN COMPONENT - Rendered at:', new Date().toISOString(), {
-    enrollmentsCount: enrollments.length,
-    user: user,
-    modalOpen: isModalOpen,
-    selectedInterview: selectedInterview
-  });
 
   return (
     <>

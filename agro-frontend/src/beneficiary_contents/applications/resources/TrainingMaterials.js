@@ -183,6 +183,7 @@ function TrainingMaterials() {
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [selectedLevel, setSelectedLevel] = useState('All Levels');
   const [selectedType, setSelectedType] = useState('All Types');
+  const [notification, setNotification] = useState('');
 
   useEffect(() => {
     // Simulate API call
@@ -244,12 +245,14 @@ function TrainingMaterials() {
 
   const handleDownload = (materialId) => {
     // Simulate download
-    alert(`Downloading material: ${materialId}`);
+    setNotification(`Downloading material: ${materialId}`);
+    setTimeout(() => setNotification(''), 3000);
   };
 
   const handleBookmark = (materialId) => {
     // Simulate bookmark
-    alert(`Bookmarked material: ${materialId}`);
+    setNotification(`Bookmarked material: ${materialId}`);
+    setTimeout(() => setNotification(''), 3000);
   };
 
   const getLevelColor = (level) => {
@@ -292,6 +295,11 @@ function TrainingMaterials() {
           subheader="Access educational resources to improve your farming knowledge and skills"
         />
         <CardContent>
+          {notification && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              {notification}
+            </Alert>
+          )}
           {/* Search and Filters */}
           <Grid container spacing={2} sx={{ mb: 3 }}>
             <Grid item xs={12} md={6}>

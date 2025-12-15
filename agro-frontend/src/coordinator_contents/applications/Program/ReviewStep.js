@@ -40,6 +40,7 @@ function ReviewStep({
   formatDate
 }) {
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
   const printRef = useRef(null);
 
   const selectedBeneficiaries = useMemo(() => {
@@ -64,17 +65,24 @@ function ReviewStep({
     }).format(value);
   };
 
-  // Calculate total value
+  // Calculate total value from batch allocations
   const totalValue = useMemo(() => {
     let total = 0;
     selectedBeneficiaries.forEach(beneficiary => {
       selectedItems.forEach(item => {
-        const qty = getTotalQty(beneficiary.id, item.id);
-        total += qty * (item.unit_cost || 0);
+        const batchRows = batchAllocations?.[beneficiary.id]?.[item.id] || [];
+        // Calculate value from actual batch allocations
+        batchRows.forEach(row => {
+          if (row.batchId && Number(row.quantity) > 0) {
+            const batch = item?.batches?.find(b => b.id === Number(row.batchId));
+            const batchValue = Number(row.quantity) * (batch?.unit_cost || 0);
+            total += batchValue;
+          }
+        });
       });
     });
     return total;
-  }, [selectedBeneficiaries, selectedItems, getTotalQty]);
+  }, [selectedBeneficiaries, selectedItems, batchAllocations]);
 
   // Transform data for ProgramApprovalForm
   const programPreview = useMemo(() => {
@@ -84,13 +92,26 @@ function ReviewStep({
           const qty = getTotalQty(beneficiary.id, item.id);
           if (qty <= 0) return null;
 
+          // Calculate value from actual batch allocations
+          const batchRows = batchAllocations?.[beneficiary.id]?.[item.id] || [];
+          let totalValue = 0;
+          batchRows.forEach(row => {
+            if (row.batchId && Number(row.quantity) > 0) {
+              const batch = item?.batches?.find(b => b.id === Number(row.batchId));
+              totalValue += Number(row.quantity) * (batch?.unit_cost || 0);
+            }
+          });
+
+          // Calculate weighted average unit_value
+          const unitValue = qty > 0 ? totalValue / qty : 0;
+
           return {
             id: item.id,
             item_name: item.item_name,
             quantity: qty,
             unit: item.unit || item.unit_of_measure || '',
-            unit_value: item.unit_cost || 0,
-            total_value: qty * (item.unit_cost || 0)
+            unit_value: Number(unitValue.toFixed(2)),
+            total_value: Number(totalValue.toFixed(2))
           };
         })
         .filter(Boolean);
@@ -127,20 +148,66 @@ function ReviewStep({
         lname: 'User'
       }
     };
-  }, [programInfo, selectedBeneficiaries, selectedItems, getTotalQty]);
+  }, [programInfo, selectedBeneficiaries, selectedItems, getTotalQty, batchAllocations]);
 
   const handlePrint = () => {
     setPrintDialogOpen(true);
   };
 
-  const handlePrintNow = () => {
-    // Use browser's print dialog
-    window.print();
-  };
+  const launchPrintWindow = () => {
+    if (!printRef.current) {
+      alert('Printable form is still preparing. Please try again in a moment.');
+      return;
+    }
 
-  const handleDownloadPDF = () => {
-    // Trigger print which allows "Save as PDF"
-    window.print();
+    const printContent = printRef.current.innerHTML;
+    const newWindow = window.open('', '', 'width=900,height=650');
+
+    if (!newWindow) {
+      alert('Please allow pop-ups to print or save the report.');
+      return;
+    }
+
+    setIsPrinting(true);
+
+    newWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Program Approval Form - ${programInfo?.title || 'Program'}</title>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+          <link rel="preconnect" href="https://fonts.googleapis.com">
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+          <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+          <style>
+            body {
+              margin: 0;
+              padding: 0;
+              font-family: 'Roboto', 'Helvetica', 'Arial', sans-serif;
+              background: #fff;
+            }
+          </style>
+        </head>
+        <body>
+          ${printContent}
+        </body>
+      </html>
+    `);
+    newWindow.document.close();
+    newWindow.focus();
+
+    const finalize = () => {
+      setIsPrinting(false);
+      newWindow.close();
+      newWindow.removeEventListener('afterprint', finalize);
+    };
+
+    newWindow.addEventListener('afterprint', finalize);
+    newWindow.onload = () => {
+      newWindow.print();
+      setTimeout(finalize, 1000);
+    };
   };
 
   return (
@@ -391,6 +458,20 @@ function ReviewStep({
 
             if (totalQty === 0) return null;
 
+            // Calculate total value from batch allocations
+            let itemTotalValue = 0;
+            selectedBeneficiaries.forEach(beneficiary => {
+              const batchRows = batchAllocations?.[beneficiary.id]?.[item.id] || [];
+              batchRows.forEach(row => {
+                if (row.batchId && Number(row.quantity) > 0) {
+                  const batch = item?.batches?.find(b => b.id === Number(row.batchId));
+                  itemTotalValue += Number(row.quantity) * (batch?.unit_cost || 0);
+                }
+              });
+            });
+
+            const avgUnitValue = totalQty > 0 ? itemTotalValue / totalQty : 0;
+
             return (
               <Paper
                 key={item.id}
@@ -409,7 +490,7 @@ function ReviewStep({
                       {item.item_name}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                      Unit Value: {formatCurrency(item.unit_cost || 0)}
+                      Avg. Unit Value: {formatCurrency(avgUnitValue)}
                     </Typography>
                   </Box>
                   <Stack alignItems="flex-end" spacing={0.5}>
@@ -419,7 +500,7 @@ function ReviewStep({
                       sx={{ fontWeight: 700, height: 28 }}
                     />
                     <Typography variant="body2" color="text.secondary" fontWeight={700}>
-                      {formatCurrency(totalQty * (item.unit_cost || 0))}
+                      {formatCurrency(itemTotalValue)}
                     </Typography>
                   </Stack>
                 </Stack>
@@ -537,8 +618,9 @@ function ReviewStep({
           <Button
             variant="contained"
             startIcon={<Printer size={18} />}
-            onClick={handlePrintNow}
+            onClick={launchPrintWindow}
             color="primary"
+            disabled={isPrinting}
             sx={{ 
               borderRadius: 2,
               textTransform: 'none',
@@ -546,7 +628,7 @@ function ReviewStep({
               px: 3
             }}
           >
-            Print / Save as PDF
+            {isPrinting ? 'Preparing...' : 'Print / Save as PDF'}
           </Button>
         </DialogActions>
       </Dialog>

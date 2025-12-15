@@ -16,9 +16,10 @@ function RecentActivity() {
         setLoading(true);
         const response = await axiosInstance.get('/api/inventory/stocks', {
           params: {
-            per_page: 10,
+            per_page: 20,
             sort_by: 'created_at',
-            sort_order: 'desc'
+            sort_order: 'desc',
+            movement_type: 'stock_in,stock_out'
           }
         });
 
@@ -26,8 +27,34 @@ function RecentActivity() {
           ? response.data 
           : response.data?.data || [];
 
+        // Filter out initial stocks and transfers
+        const filtered = data.filter(stock => {
+          // Only include stock_in and stock_out
+          if (!['stock_in', 'stock_out'].includes(stock.movement_type)) {
+            return false;
+          }
+          
+          // Exclude transfers
+          if (stock.transaction_type === 'transfer') {
+            return false;
+          }
+          
+          // Exclude initial stocks (check remarks or transaction_type)
+          const remarks = (stock.remarks || '').toLowerCase();
+          if (
+            stock.transaction_type === 'initial' ||
+            remarks.includes('initial stock') ||
+            remarks.includes('initial setup') ||
+            remarks.includes('seed data')
+          ) {
+            return false;
+          }
+          
+          return true;
+        });
+
         // Transform to activity format - match sample-inventory structure
-        const transformed = data.slice(0, 5).map(stock => {
+        const transformed = filtered.slice(0, 5).map(stock => {
           // Match sample-inventory icon names: arrow-down-circle, arrow-up-circle, truck
           const typeIcons = {
             stock_in: <ArrowDownwardIcon />,
@@ -49,12 +76,19 @@ function RecentActivity() {
 
           const badgeStyle = statusBadgeClasses[stock.status] || statusBadgeClasses.pending;
 
+          const itemName = stock.inventory?.name || stock.inventory?.item_name || 'Unknown Item';
+          const transactedBy =
+            stock.transacted_by?.name ||
+            stock.transactor?.name ||
+            stock.transacted_by_user?.name ||
+            'System';
+
           return {
             id: stock.id,
             type: stock.movement_type,
-            item: stock.inventory?.item_name || 'Unknown Item',
+            item: itemName,
             quantity: stock.quantity,
-            user: stock.transacted_by_user?.name || 'System',
+            user: transactedBy,
             time: timeAgo,
             status: stock.status,
             icon: typeIcons[stock.movement_type] || typeIcons.stock_in,

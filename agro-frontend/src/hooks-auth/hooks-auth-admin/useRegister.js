@@ -78,9 +78,7 @@ const useRegister = () => {
     try {
       // ✅ Use centralized axios instance here
       const response = await axiosInstance.post('/api/admin/register', payload);
-
-      console.log('✅ Registration successful:', response.data);
-
+      console.debug('✅ Admin registration response:', response.data);
       // Reset form fields
       setForm({
         username: '',

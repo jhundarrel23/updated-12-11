@@ -32,14 +32,14 @@ class BeneficiaryDashboardController extends Controller
         $beneficiaryId = $beneficiaryDetail->id;
 
         // Get upcoming programs (approved, pending/ongoing status, future or current dates)
+        // Include programs where:
+        // 1. Status is pending or ongoing
+        // 2. Approval status is approved
+        // 3. Either start_date is in future (upcoming) OR end_date is in future/null (ongoing)
         $upcomingRecords = ProgramBeneficiary::with([
             'program' => function($q) {
                 $q->select('id', 'title', 'description', 'start_date', 'end_date', 'status', 'approval_status', 'created_at', 'updated_at')
-                  ->whereIn('status', ['pending', 'ongoing'])
-                  ->where(function($query) {
-                      $query->where('end_date', '>=', now())
-                            ->orWhereNull('end_date');
-                  });
+                  ->whereIn('status', ['pending', 'ongoing']);
             },
             'items' => function ($q) {
                 $q->select(
@@ -60,8 +60,16 @@ class BeneficiaryDashboardController extends Controller
             $q->where('approval_status', 'approved')
               ->whereIn('status', ['pending', 'ongoing'])
               ->where(function($query) {
-                  $query->where('end_date', '>=', now())
+                  // Include if start_date is in future (upcoming program)
+                  // OR end_date is in future/null (ongoing/current program)
+                  $query->where(function($q) {
+                      $q->where('start_date', '>=', now())
+                        ->orWhereNull('start_date');
+                  })
+                  ->orWhere(function($q) {
+                      $q->where('end_date', '>=', now())
                         ->orWhereNull('end_date');
+                  });
               });
         })
         ->latest()

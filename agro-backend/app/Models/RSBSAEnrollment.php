@@ -32,13 +32,7 @@ class RsbsaEnrollment extends Model
         'interview_completed_at' => 'datetime',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relationships
-    |--------------------------------------------------------------------------
-    */
-
-    // Direct relationships
+    // Relationships
     public function user()
     {
         return $this->belongsTo(User::class);
@@ -64,7 +58,7 @@ class RsbsaEnrollment extends Model
         return $this->hasMany(CoordinatorBeneficiary::class, 'enrollment_id');
     }
 
-    // Alias for clarity — optional (avoid duplicate function name)
+    // Alias for clarity
     public function beneficiary()
     {
         return $this->belongsTo(BeneficiaryDetail::class, 'beneficiary_id');
@@ -72,7 +66,6 @@ class RsbsaEnrollment extends Model
 
     /**
      * Services received by this enrollment
-     * A single RSBSA enrollment can receive multiple services across different events
      */
     public function serviceBeneficiaries()
     {
@@ -94,12 +87,7 @@ class RsbsaEnrollment extends Model
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Scopes
-    |--------------------------------------------------------------------------
-    */
-
+    // Scopes
     public function scopeForUser($query, $userId)
     {
         return $query->where('user_id', $userId);
@@ -129,3 +117,5 @@ class RsbsaEnrollment extends Model
         });
     }
 }
+
+

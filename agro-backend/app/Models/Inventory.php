@@ -74,6 +74,11 @@ class Inventory extends Model
         return $this->unit_of_measure ?? '';
     }
 
+    public function getUnitAttribute(): string
+    {
+        return $this->unit_of_measure ?? '';
+    }
+
     public function getFullNameAttribute(): string
     {
         return trim("{$this->item_name} ({$this->item_code})");

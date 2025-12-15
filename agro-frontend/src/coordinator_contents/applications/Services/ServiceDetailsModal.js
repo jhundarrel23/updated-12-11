@@ -310,7 +310,6 @@ const ServiceDetailsModal = ({
 
   useEffect(() => {
     if (open && event) {
-      console.log('📋 [ServiceDetailsModal] Modal opened with event:', event);
       fetchEventDetails();
       setEditData({ 
         barangay: event.barangay, 
@@ -326,7 +325,6 @@ const ServiceDetailsModal = ({
     setLoading(true);
     try {
       const response = await axiosInstance.get(`/api/service-events/${event.id}`);
-      console.log('📦 [ServiceDetailsModal] Fetched event details:', response.data);
       setEventDetails(response.data.data || response.data);
       setSelectedItemIds(new Set());
     } catch (error) {
@@ -342,15 +340,10 @@ const ServiceDetailsModal = ({
   const handleAddCommunityParticipant = async (participantData) => {
     try {
       setCommunityParticipantLoading(true);
-      console.log('Adding community participant:', participantData);
-      
       const response = await axiosInstance.post(
         `/api/service-events/${event.id}/service-aggregates`, 
         participantData
       );
-      
-      console.log('Community participant added:', response.data);
-      
       await fetchEventDetails();
       
       onOperation?.('Community participant added successfully', 'success');
@@ -366,12 +359,9 @@ const ServiceDetailsModal = ({
   };
 
   const handleScheduleEvent = async () => {
-    console.log('🔄 [ServiceDetailsModal] Starting manual schedule for event:', event.id);
     setSchedulingLoading(true);
     try {
       const response = await axiosInstance.post(`/api/service-events/${event.id}/mark-scheduled`);
-      console.log('✅ [ServiceDetailsModal] Schedule response:', response.data);
-      
       onOperation?.('Event scheduled successfully', 'success');
       await fetchEventDetails();
       onRefresh?.();
@@ -433,7 +423,6 @@ const ServiceDetailsModal = ({
       const response = await axiosInstance.post(`/api/service-events/${eventId}/beneficiaries/${beneficiaryId}/mark-provided`, {
         remarks: remarks
       });
-      console.log('✅ [ServiceDetailsModal] Beneficiary provided:', response.data);
       return response.data;
     } catch (error) {
       console.error('❌ [ServiceDetailsModal] Error providing beneficiary:', error);
@@ -451,7 +440,6 @@ const ServiceDetailsModal = ({
       const response = await axiosInstance.post(`/api/service-events/${eventId}/beneficiaries/${beneficiaryId}/mark-cancelled`, {
         cancellation_reason: reason
       });
-      console.log('✅ [ServiceDetailsModal] Beneficiary cancelled:', response.data);
       return response.data;
     } catch (error) {
       console.error('❌ [ServiceDetailsModal] Error cancelling beneficiary:', error);
@@ -695,9 +683,6 @@ const ServiceDetailsModal = ({
     // ✅ Handle multiple service items for community participants
     if (participant.type === 'community' && participant.service_item) {
       const serviceItemsArray = parseServiceItems(participant.service_item);
-      
-      console.log('🔍 Parsed service items for', participant.owner_name, ':', serviceItemsArray);
-      
       if (serviceItemsArray.length > 0) {
         // Multiple items - create separate entries for each
         serviceItemsArray.forEach((serviceItem, index) => {

@@ -7,23 +7,7 @@ import {
   useTheme
 } from '@mui/material';
 import { Link } from 'react-router-dom';
-
-// Handle dashboard path based on role
-function getDashboardPath() {
-  const user = JSON.parse(localStorage.getItem('user'));
-  const role = user?.role?.toLowerCase();
-  
-  switch (role) {
-    case 'admin':
-      return '/admin/overview';
-    case 'coordinator':
-      return '/coordinator/overview';
-    case 'beneficiary':
-      return '/beneficiary/overview';
-    default:
-      return '/login';
-  }
-}
+import { useMemo } from 'react';
 
 const LogoWrapper = styled(Link)(
   ({ theme }) => `
@@ -102,7 +86,45 @@ const TooltipWrapper = styled(({ className, ...props }) => (
 
 function Logo() {
   const theme = useTheme();
-  const dashboardPath = getDashboardPath();
+  
+  // Calculate dashboard path synchronously using useMemo
+  const dashboardPath = useMemo(() => {
+    try {
+      const userJson = localStorage.getItem('user');
+      
+      if (!userJson) {
+        console.log('No user found in localStorage');
+        return '/login';
+      }
+
+      const user = JSON.parse(userJson);
+      
+      if (!user || !user.role) {
+        console.log('User object invalid:', user);
+        return '/login';
+      }
+
+      const role = user.role.toLowerCase();
+      console.log('User role detected:', role);
+      
+      switch (role) {
+        case 'admin':
+          return '/admin/overview';
+        case 'coordinator':
+          return '/coordinator/overview';
+        case 'beneficiary':
+          return '/beneficiary/overview';
+        default:
+          console.log('Unknown role:', role);
+          return '/login';
+      }
+    } catch (error) {
+      console.error('Error reading user from localStorage:', error);
+      return '/login';
+    }
+  }, []); // Empty dependency array means this only runs once
+
+  console.log('Logo rendering with path:', dashboardPath);
 
   return (
     <TooltipWrapper

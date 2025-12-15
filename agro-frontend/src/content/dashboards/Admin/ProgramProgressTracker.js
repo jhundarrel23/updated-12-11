@@ -41,34 +41,6 @@ const ProgramProgressTracker = ({
   const [modalOpen, setModalOpen] = useState(false);
   const [loadingProgramDetails, setLoadingProgramDetails] = useState(false);
 
-  // 🔍 DEBUG: Log the data when component mounts or data changes
-  useEffect(() => {
-    console.group('📊 PROGRAM PROGRESS TRACKER DATA');
-    console.log('Loading:', loading);
-    console.log('Total Programs:', ongoingProgramsProgress?.length || 0);
-    console.log('Raw Data:', ongoingProgramsProgress);
-    
-    if (ongoingProgramsProgress && ongoingProgramsProgress.length > 0) {
-      console.group('📋 PROGRAM DETAILS');
-      ongoingProgramsProgress.forEach((program, index) => {
-        console.group(`Program ${index + 1}: ${program.title}`);
-        console.log('ID:', program.id);
-        console.log('Title:', program.title);
-        console.log('Start Date:', program.start_date);
-        console.log('End Date:', program.end_date);
-        console.log('Days Remaining:', program.days_remaining);
-        console.log('Creator:', program.creator);
-        console.log('Progress:', program.progress);
-        console.log('Beneficiary Progress:', program.beneficiary_progress);
-        console.log('Beneficiaries Array:', program.beneficiaries);
-        console.log('Items Detail:', program.items_detail); // ✅ Check this
-        console.groupEnd();
-      });
-      console.groupEnd();
-    }
-    console.groupEnd();
-  }, [ongoingProgramsProgress, loading]);
-
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
     try {
@@ -83,14 +55,6 @@ const ProgramProgressTracker = ({
   };
 
   const handleViewDetails = async (program) => {
-    console.group('👁️ VIEW DETAILS CLICKED');
-    console.log('Program ID:', program.id);
-    console.log('Program Title:', program.title);
-    console.log('Has Beneficiaries?', program.beneficiaries && program.beneficiaries.length > 0);
-    console.log('Has items_detail?', program.items_detail && program.items_detail.length > 0);
-    console.log('Full Program Object:', program);
-    console.groupEnd();
-
     // Pass the program directly - it should already have items_detail from dashboardAnalytics
     setSelectedProgram(program);
     setModalOpen(true);
@@ -98,7 +62,6 @@ const ProgramProgressTracker = ({
   };
 
   const handleCloseModal = () => {
-    console.log('🚪 Modal Closed');
     setModalOpen(false);
     setSelectedProgram(null);
   };
@@ -128,7 +91,6 @@ const ProgramProgressTracker = ({
       distributedItems
     };
 
-    console.log('📈 Overall Stats:', stats);
     return stats;
   };
 
@@ -141,7 +103,6 @@ const ProgramProgressTracker = ({
   const overallProgress = getOverallProgress();
 
   if (loading) {
-    console.log('⏳ Loading state...');
     return (
       <Card>
         <CardContent>
@@ -161,7 +122,6 @@ const ProgramProgressTracker = ({
   }
 
   if (!ongoingProgramsProgress || ongoingProgramsProgress.length === 0) {
-    console.log('📭 No programs available');
     return (
       <Card>
         <CardContent>

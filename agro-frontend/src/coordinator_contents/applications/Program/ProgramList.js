@@ -28,6 +28,7 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
 
   const [activeTab, setActiveTab] = useState('active');
 
+  // ✅ Get fetchItemTrail from the hook
   const {
     open: modalOpen,
     program: selectedProgram,
@@ -38,7 +39,56 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
     handleDistribute,
     handleUnclaim,
     handleCompleteProgram,
+    fetchItemTrail, // ✅ ADDED: Get this from hook
   } = useProgramDetailsModal();
+
+  // ✅ NEW: State for managing item trails
+  const [itemTrails, setItemTrails] = useState({});
+  const [itemTrailsLoading, setItemTrailsLoading] = useState({});
+
+  // ✅ NEW: Handler to fetch item trails
+  const handleFetchItemTrail = async (itemId) => {
+    console.log('🔍 [ProgramList] Fetching trail for item:', itemId);
+    
+    // Set loading state
+    setItemTrailsLoading(prev => ({ ...prev, [itemId]: true }));
+    
+    try {
+      // Call the hook's fetch function
+      const result = await fetchItemTrail(itemId);
+      
+      console.log('📥 [ProgramList] Result:', result);
+      
+      if (result.success && result.data) {
+        console.log('✅ [ProgramList] Success! Storing data...');
+        console.log('📦 [ProgramList] Data keys:', Object.keys(result.data));
+        console.log('📦 [ProgramList] Timeline events:', result.data.timeline?.length || 0);
+        
+        // Store the complete trail data
+        setItemTrails(prev => ({
+          ...prev,
+          [itemId]: result.data
+        }));
+      } else {
+        console.log('❌ [ProgramList] Error:', result.error);
+        // Store error
+        setItemTrails(prev => ({
+          ...prev,
+          [itemId]: { error: result.error || 'Failed to load timeline' }
+        }));
+      }
+    } catch (err) {
+      console.error('❌ [ProgramList] Exception:', err);
+      setItemTrails(prev => ({
+        ...prev,
+        [itemId]: { error: err.message || 'An unexpected error occurred' }
+      }));
+    } finally {
+      // Clear loading state
+      setItemTrailsLoading(prev => ({ ...prev, [itemId]: false }));
+      console.log('✅ [ProgramList] Loading finished for item:', itemId);
+    }
+  };
 
   const getFilterStatus = () => {
     if (activeTab === 'active') {
@@ -125,7 +175,12 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
     setPagination(prev => ({ ...prev, current_page: 1 }));
   };
 
+  // ✅ UPDATED: Clear item trails when opening a new program
   const handleView = async (program) => {
+    console.log('👁️ [ProgramList] Opening program:', program.id);
+    // Clear previous item trails
+    setItemTrails({});
+    setItemTrailsLoading({});
     await openModal(program);
   };
 
@@ -305,6 +360,7 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
         )}
       </Card>
 
+      {/* ✅ UPDATED: Pass the three required props */}
       <ProgramDetailsModal
         open={modalOpen}
         onClose={closeModal}
@@ -314,6 +370,10 @@ const ProgramList = forwardRef(({ onOperation }, ref) => {
         onDistribute={handleDistributeItem}
         onUnclaim={handleUnclaimItem}
         onCompleteProgram={handleCompleteProgramFromModal}
+        // ✅ CRITICAL: These three props are required for timeline to work
+        itemTrails={itemTrails}
+        onFetchItemTrail={handleFetchItemTrail}
+        itemTrailsLoading={itemTrailsLoading}
       />
     </>
   );

@@ -19,6 +19,7 @@
     Badge,
     Chip
   } from 'react-native-paper';
+  import { MaterialCommunityIcons } from '@expo/vector-icons';
 
   // Import components
   import FeaturedBanner from '../components/FeaturedBanner';
@@ -73,7 +74,15 @@
 
     const handleBeneficiaryPress = (beneficiary) => {
       setSelectedBeneficiary(beneficiary);
-      setCurrentView('distribute');
+      // If we can find the program for this beneficiary, show program details
+      const program = programs.find(p => p.id === beneficiary.programId);
+      if (program) {
+        setSelectedProgram(program);
+        setCurrentView('beneficiaries');
+      } else {
+        // Fallback: open distribution flow if program not found
+        setCurrentView('distribute');
+      }
     };
 
     const handleDistribute = () => {
@@ -274,13 +283,13 @@
                 description={`${stats.completedToday || 0} distributions completed today`}
                 buttonText="View Details"
                 onPress={() => Alert.alert('Details', 'Distribution details coming soon!')}
-                icon="📊"
+                icon="chart-bar"
               />
 
               {/* Quick Stats */}
               <QuickStats stats={{
                 activePrograms: stats.activePrograms || 0,
-                pendingDistributions: stats.pendingDistributions || 0,
+                pendingEnrollments: stats.pendingEnrollments || 0,
                 completedToday: stats.completedToday || 0,
                 totalValue: stats.totalValue || 0
               }} />
@@ -348,7 +357,10 @@
                     <Text style={styles.programInfoIcon}>{selectedProgram.icon}</Text>
                     <View style={styles.programInfoText}>
                       <Text style={styles.programTitle}>{selectedProgram.title}</Text>
-                      <Text style={styles.programLocation}>📍 {selectedProgram.barangay}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <MaterialCommunityIcons name="map-marker" size={14} color="#64748b" />
+                        <Text style={styles.programLocation}>{selectedProgram.barangay}</Text>
+                      </View>
                     </View>
                   </View>
                   <View style={styles.programStats}>
@@ -378,7 +390,7 @@
                           <Text style={styles.beneficiaryName}>{beneficiary.name}</Text>
                           <Text style={styles.beneficiaryRsbsa}>RSBSA: {beneficiary.rsbsaNumber}</Text>
                           <View style={styles.beneficiaryLocation}>
-                            <Text style={styles.locationIcon}>📍</Text>
+                            <MaterialCommunityIcons name="map-marker" size={14} color="#64748b" />
                             <Text style={styles.beneficiaryBarangay}>{beneficiary.barangay}</Text>
                           </View>
                         </View>
@@ -391,7 +403,7 @@
                                 : styles.pendingBadge
                             ]}
                           >
-                            {beneficiary.status === 'distributed' ? '✓ Done' : '⏳ Pending'}
+                            {beneficiary.status === 'distributed' ? 'Done' : 'Pending'}
                           </Badge>
                         </View>
                       </View>
@@ -444,9 +456,12 @@
                     <Text style={styles.beneficiaryRsbsaLarge}>
                       RSBSA: {selectedBeneficiary.rsbsaNumber}
                     </Text>
-                    <Text style={styles.beneficiaryLocation}>
-                      📍 {selectedBeneficiary.barangay}, {selectedBeneficiary.municipality}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <MaterialCommunityIcons name="map-marker" size={14} color="#64748b" />
+                      <Text style={styles.beneficiaryLocation}>
+                        {selectedBeneficiary.barangay}, {selectedBeneficiary.municipality}
+                      </Text>
+                    </View>
                   </View>
                 </View>
 

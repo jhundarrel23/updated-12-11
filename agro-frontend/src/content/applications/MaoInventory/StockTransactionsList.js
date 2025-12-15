@@ -72,7 +72,7 @@ function StockTransactionsList({ selectedInventory, onClearSelection }) {
     setError('');
     
     try {
-      let url = '/api/inventory/stocks';
+      let url = '/api/inventory/stocks/history';
       const params = new URLSearchParams();
       
       // Add filters as query parameters
@@ -86,10 +86,10 @@ function StockTransactionsList({ selectedInventory, onClearSelection }) {
         params.append('transaction_type', transactionTypeFilter);
       }
       if (dateFrom) {
-        params.append('date_from', dateFrom.toISOString().split('T')[0]);
+        params.append('start_date', dateFrom.toISOString().split('T')[0]);
       }
       if (dateTo) {
-        params.append('date_to', dateTo.toISOString().split('T')[0]);
+        params.append('end_date', dateTo.toISOString().split('T')[0]);
       }
       if (statusFilter) {
         params.append('status', statusFilter);
@@ -100,7 +100,7 @@ function StockTransactionsList({ selectedInventory, onClearSelection }) {
       }
 
       const response = await axiosInstance.get(url);
-      const transactionData = response.data.data || response.data;
+      const transactionData = response.data?.data || response.data || [];
       
       if (Array.isArray(transactionData)) {
         // Sort by transaction date descending
@@ -136,10 +136,10 @@ function StockTransactionsList({ selectedInventory, onClearSelection }) {
     if (!searchTerm) return transactions;
     
     return transactions.filter(transaction =>
-      transaction.inventory?.item_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      transaction.reference?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      transaction.inventory?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      transaction.reference_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       transaction.remarks?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      transaction.batch_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      transaction.batch?.number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       transaction.source?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       transaction.destination?.toLowerCase().includes(searchTerm.toLowerCase())
     );
@@ -237,7 +237,7 @@ function StockTransactionsList({ selectedInventory, onClearSelection }) {
                 </Typography>
                 {selectedInventory && (
                   <Chip
-                    label={`${selectedInventory.item_name}`}
+                    label={`${selectedInventory.item_name || selectedInventory.name}`}
                     variant="outlined"
                     color="primary"
                     size="small"

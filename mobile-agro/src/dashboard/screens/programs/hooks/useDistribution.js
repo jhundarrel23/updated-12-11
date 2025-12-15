@@ -1,4 +1,3 @@
-// src/dashboard/screens/programs/hooks/useDistribution.js - UPDATED WITH START DELIVERY BY ITEM
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import axiosInstance from '../../../../api/axiosInstance';
@@ -8,16 +7,10 @@ const useDistribution = () => {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  /**
-   * ✅ Distribute item with photo proof and signature
-   * This marks the item as successfully delivered
-   */
   const distributeItem = async (itemId, data) => {
     try {
       setSubmitting(true);
       setError(null);
-
-      console.log('📦 Distributing item:', itemId);
 
       if (!data.photo) {
         const errorMsg = 'Photo is required for distribution';
@@ -42,8 +35,6 @@ const useDistribution = () => {
         }
       );
 
-      console.log('✅ Distribution successful:', response.data);
-
       if (response.data.success) {
         return {
           success: true,
@@ -56,7 +47,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error distributing item:', err);
       const errorMessage = 
         err.response?.data?.error || 
         err.response?.data?.message || 
@@ -70,30 +60,10 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * ⏸️ TEMPORARY: Mark item as unclaimed (beneficiary not available)
-   * 
-   * ⚠️ BACKEND REQUIREMENT: Item MUST be in 'out_for_delivery' status
-   * 
-   * USE THIS WHEN:
-   * - Beneficiary is not home
-   * - Gate is locked
-   * - Need to reschedule delivery
-   * 
-   * BEHAVIOR:
-   * - Stock REMAINS ALLOCATED to beneficiary
-   * - Increments attempt counter
-   * - Can be reattempted later (use returnToPending → startDeliveryByItem)
-   * - Does NOT return stock to warehouse
-   * 
-   * For PERMANENT cancellation, use cancelDistribution() instead
-   */
   const unclaimItem = async (itemId, reason, data = {}) => {
     try {
       setSubmitting(true);
       setError(null);
-
-      console.log('⏸️ Marking as unclaimed (temporary):', itemId, reason);
 
       if (!reason || reason.trim() === '') {
         const errorMsg = 'Please provide a reason for marking as unclaimed';
@@ -107,15 +77,12 @@ const useDistribution = () => {
 
       if (data.photo) {
         payload.photo = data.photo;
-        console.log('📸 Including proof photo (e.g., locked gate)');
       }
 
       const response = await axiosInstance.post(
         `/api/mobile/items/${itemId}/unclaim`,
         payload
       );
-
-      console.log('✅ Marked as unclaimed (stock still allocated):', response.data);
 
       if (response.data.success) {
         return {
@@ -129,8 +96,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error marking as unclaimed:', err);
-      
       let errorMessage = 'Failed to mark as unclaimed';
       
       if (err.response) {
@@ -142,7 +107,6 @@ const useDistribution = () => {
         if (err.response.status === 403) {
           errorMessage = 'Program is not in active state';
         } else if (err.response.status === 400) {
-          // ⚠️ Backend validates: only 'out_for_delivery' items can be unclaimed
           errorMessage = err.response?.data?.error || 'Item must be out for delivery to mark as unclaimed';
         }
       } else if (err.request) {
@@ -158,33 +122,10 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 🔄 Return unclaimed item back to pending status
-   * 
-   * ⚠️ BACKEND REQUIREMENT: Item MUST be in 'unclaimed' status
-   * 
-   * USE THIS WHEN:
-   * - Previously marked as unclaimed
-   * - Ready to reattempt delivery
-   * - Need to reset status for another delivery attempt
-   * 
-   * BEHAVIOR:
-   * - Changes status from 'unclaimed' → 'pending'
-   * - Stock is ALREADY allocated (no reallocation needed)
-   * - Just resets the status for a fresh delivery attempt
-   * 
-   * WORKFLOW:
-   * 1. Item is 'out_for_delivery'
-   * 2. Mark as 'unclaimed' (beneficiary not home)
-   * 3. Return to 'pending' (this function)
-   * 4. Start delivery again with startDeliveryByItem()
-   */
   const returnToPending = async (itemId, reason) => {
     try {
       setSubmitting(true);
       setError(null);
-
-      console.log('🔄 Returning item to pending (no stock reallocation needed):', itemId);
 
       if (!reason || reason.trim() === '') {
         const errorMsg = 'Please provide a reason for returning to pending';
@@ -199,8 +140,6 @@ const useDistribution = () => {
         }
       );
 
-      console.log('✅ Item returned to pending (ready for reattempt):', response.data);
-
       if (response.data.success) {
         return {
           success: true,
@@ -213,8 +152,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error returning to pending:', err);
-      
       let errorMessage = 'Failed to return item to pending';
       
       if (err.response) {
@@ -224,7 +161,6 @@ const useDistribution = () => {
           'Server error occurred';
           
         if (err.response.status === 400) {
-          // ⚠️ Backend validates: only 'unclaimed' items can be returned to pending
           errorMessage = err.response?.data?.error || 'Only unclaimed items can be returned to pending';
         }
       } else if (err.request) {
@@ -240,58 +176,187 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 🚫 PERMANENT: Cancel distribution and RESTORE stock to inventory
-   * 
-   * ⚠️ BACKEND REQUIREMENT: Item MUST NOT be in 'distributed' status
-   * 
-   * USE THIS WHEN:
-   * - Beneficiary permanently refuses item
-   * - Maximum delivery attempts exceeded
-   * - Program cancelled by admin
-   * - Item needs to be reassigned to someone else
-   * 
-   * BEHAVIOR:
-   * - Marks item as 'cancelled'
-   * - RESTORES stock to warehouse inventory
-   * - Cannot be reattempted (permanent)
-   * - Stock becomes available for other beneficiaries
-   * 
-   * DIFFERENCE FROM unclaimItem():
-   * - unclaimItem() = temporary (stock stays with beneficiary, use returnToPending to retry)
-   * - cancelDistribution() = permanent (stock returns to warehouse, cannot retry)
-   */
-  const cancelDistribution = async (itemId, reason, data = {}) => {
+  // ✅ FIXED: Added duplicate prevention and better logging
+  const returnUnclaimedToWarehouse = async (itemId, reason = '', notes = '') => {
+    console.log('🏢 ==================== RETURN TO WAREHOUSE START ====================');
+    console.log('📋 Input Parameters:', {
+      itemId,
+      hasReason: !!reason,
+      hasNotes: !!notes,
+      submitting
+    });
+
+    // ✅ Prevent duplicate submissions
+    if (submitting) {
+      console.log('⚠️ Already submitting, preventing duplicate call');
+      return { success: false, error: 'Request already in progress' };
+    }
+
     try {
       setSubmitting(true);
       setError(null);
 
-      console.log('🚫 Permanently cancelling distribution:', itemId);
+      console.log('✅ Validation passed');
 
+      // Build payload
+      const payload = {};
+      
+      if (reason && reason.trim() !== '') {
+        payload.reason = reason.trim();
+      }
+      
+      if (notes && notes.trim() !== '') {
+        payload.notes = notes.trim();
+      }
+
+      console.log('📦 Request Payload:', {
+        endpoint: `/api/mobile/items/${itemId}/return-to-warehouse`,
+        method: 'POST',
+        hasReason: !!payload.reason,
+        hasNotes: !!payload.notes
+      });
+
+      console.log('🌐 Sending API request...');
+      const response = await axiosInstance.post(
+        `/api/mobile/items/${itemId}/return-to-warehouse`,
+        payload
+      );
+
+      console.log('📥 Response received:', {
+        status: response.status,
+        success: response.data.success,
+        message: response.data.message,
+        hasData: !!response.data.data
+      });
+
+      if (response.data.success) {
+        console.log('✅ Return to warehouse successful!');
+        console.log('📊 Response data:', response.data.data);
+        
+        return {
+          success: true,
+          data: response.data.data,
+          message: response.data.message || 'Item returned to warehouse successfully. Stock restored to inventory.'
+        };
+      } else {
+        const errorMsg = response.data.error || 'Failed to return to warehouse';
+        console.log('❌ API returned success: false', { error: errorMsg });
+        setError(errorMsg);
+        return { success: false, error: errorMsg };
+      }
+    } catch (err) {
+      console.log('🔴 Exception caught in returnUnclaimedToWarehouse:');
+      console.log('Error object:', err);
+      console.log('Error response:', err.response);
+
+      let errorMessage = 'Failed to return items to warehouse';
+      
+      if (err.response) {
+        console.log('📡 Server responded with error:', {
+          status: err.response.status,
+          statusText: err.response.statusText,
+          data: err.response.data
+        });
+
+        errorMessage = 
+          err.response?.data?.error || 
+          err.response?.data?.message || 
+          'Server error occurred';
+          
+        if (err.response.status === 403) {
+          errorMessage = 'Access denied. Coordinator role required.';
+          console.log('🚫 Forbidden (403):', errorMessage);
+        } else if (err.response.status === 400) {
+          errorMessage = err.response?.data?.error || 'Only unclaimed items can be returned to warehouse';
+          console.log('⚠️ Bad Request (400):', errorMessage);
+        } else if (err.response.status === 409) {
+          errorMessage = err.response?.data?.error || 'Item is already returned to warehouse';
+          console.log('⚠️ Conflict (409) - Duplicate:', errorMessage);
+        } else if (err.response.status === 404) {
+          errorMessage = 'Item not found';
+          console.log('❓ Not Found (404):', errorMessage);
+        } else if (err.response.status >= 500) {
+          errorMessage = 'Server error. Please try again later.';
+          console.log('💥 Server Error (500+):', errorMessage);
+        }
+      } else if (err.request) {
+        errorMessage = 'No response from server. Check your connection.';
+        console.log('📵 No response received:', err.request);
+      } else {
+        errorMessage = err.message || 'An unexpected error occurred';
+        console.log('⚠️ Request setup error:', err.message);
+      }
+      
+      console.log('🔴 Final error message:', errorMessage);
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
+    } finally {
+      setSubmitting(false);
+      console.log('🏁 ==================== RETURN TO WAREHOUSE END ====================\n');
+    }
+  };
+
+  const cancelDistribution = async (itemId, reason, data = {}) => {
+    console.log('🚫 ==================== CANCEL DISTRIBUTION START ====================');
+    console.log('📋 Input Parameters:', {
+      itemId,
+      reason,
+      hasPhoto: !!data.photo,
+      photoLength: data.photo?.length || 0,
+      photoPreview: data.photo ? data.photo.substring(0, 50) + '...' : null
+    });
+
+    try {
+      setSubmitting(true);
+      setError(null);
+
+      // Validation
       if (!reason || reason.trim() === '') {
         const errorMsg = 'Please provide a cancellation reason';
+        console.log('❌ Validation Failed: No reason provided');
         setError(errorMsg);
         return { success: false, error: errorMsg };
       }
 
+      console.log('✅ Validation passed');
+
+      // Build payload
       const payload = {
         reason: reason.trim(),
       };
 
       if (data.photo) {
         payload.photo = data.photo;
-        console.log('📸 Including proof photo with cancellation');
+        console.log('📸 Photo included in payload');
       }
 
-      // Use dedicated cancel endpoint that restores inventory
+      console.log('📦 Request Payload:', {
+        endpoint: `/api/mobile/items/${itemId}/cancel`,
+        method: 'POST',
+        hasPhoto: !!payload.photo,
+        reasonLength: payload.reason.length,
+        reason: payload.reason
+      });
+
+      // Make API call
+      console.log('🌐 Sending API request...');
       const response = await axiosInstance.post(
         `/api/mobile/items/${itemId}/cancel`,
         payload
       );
 
-      console.log('✅ Distribution cancelled (stock restored):', response.data);
+      console.log('📥 Response received:', {
+        status: response.status,
+        success: response.data.success,
+        hasData: !!response.data.data,
+        hasItem: !!response.data.item,
+        message: response.data.message,
+        error: response.data.error
+      });
 
       if (response.data.success) {
+        console.log('✅ Cancellation successful!');
+        console.log('📊 Returned data:', response.data.data || response.data.item);
         return {
           success: true,
           data: response.data.data || response.data.item,
@@ -299,74 +364,66 @@ const useDistribution = () => {
         };
       } else {
         const errorMsg = response.data.error || 'Failed to cancel';
+        console.log('❌ API returned success: false', { error: errorMsg });
         setError(errorMsg);
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error cancelling distribution:', err);
-      
+      console.log('🔴 Exception caught in cancelDistribution:');
+      console.log('Error object:', err);
+      console.log('Error response:', err.response);
+      console.log('Error request:', err.request);
+      console.log('Error message:', err.message);
+
       let errorMessage = 'Failed to cancel distribution';
       
       if (err.response) {
+        console.log('📡 Server responded with error:', {
+          status: err.response.status,
+          statusText: err.response.statusText,
+          data: err.response.data
+        });
+
         errorMessage = 
           err.response?.data?.error || 
           err.response?.data?.message || 
           'Server error occurred';
           
         if (err.response.status === 400) {
-          // ⚠️ Backend validates: cannot cancel distributed items
           errorMessage = err.response?.data?.error || 'Cannot cancel an already distributed item';
+          console.log('⚠️ Bad Request (400):', errorMessage);
+        } else if (err.response.status === 403) {
+          console.log('🚫 Forbidden (403): Access denied');
+        } else if (err.response.status === 404) {
+          console.log('❓ Not Found (404): Item not found');
+        } else if (err.response.status >= 500) {
+          console.log('💥 Server Error (500+): Internal server issue');
         }
       } else if (err.request) {
         errorMessage = 'No response from server. Check your connection.';
+        console.log('📵 No response received:', err.request);
       } else {
         errorMessage = err.message || 'An unexpected error occurred';
+        console.log('⚠️ Request setup error:', err.message);
       }
       
+      console.log('🔴 Final error message:', errorMessage);
       setError(errorMessage);
       return { success: false, error: errorMessage };
     } finally {
       setSubmitting(false);
+      console.log('🏁 ==================== CANCEL DISTRIBUTION END ====================\n');
     }
   };
 
-  /**
-   * 🚚 START DELIVERY BY ITEM - Mark single item as out for delivery
-   * 
-   * ⚠️ BACKEND REQUIREMENT: Item MUST be in 'pending' status
-   * 
-   * USE THIS WHEN:
-   * - Reattempting delivery for a previously unclaimed item
-   * - Starting delivery for a specific item
-   * - After returning an item to pending status
-   * 
-   * BEHAVIOR:
-   * - Changes status from 'pending' → 'out_for_delivery'
-   * - Increments attempt counter
-   * - Records movement in timeline
-   * 
-   * EXAMPLE FLOW:
-   * 1. Item is 'out_for_delivery'
-   * 2. Mark as 'unclaimed' (beneficiary not home)
-   * 3. Return to 'pending' (returnToPending)
-   * 4. Call startDeliveryByItem (mark as out for delivery again) ⬅️ THIS FUNCTION
-   * 5. Distribute successfully
-   * 
-   * This ensures timeline shows: allocated → out_for_delivery → unclaimed 
-   * → pending → out_for_delivery (reattempt) → distributed ✅
-   */
   const startDeliveryByItem = async (itemId) => {
     try {
       setSubmitting(true);
       setError(null);
 
-      console.log('🚚 Starting delivery for item:', itemId);
-
       const response = await axiosInstance.post(
         `/api/mobile/items/${itemId}/start-delivery`
       );
-
-      console.log('✅ Item marked as out for delivery:', response.data);
 
       if (response.data.success) {
         return {
@@ -380,8 +437,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error starting delivery for item:', err);
-      
       let errorMessage = 'Failed to start delivery';
       
       if (err.response) {
@@ -393,7 +448,6 @@ const useDistribution = () => {
         if (err.response.status === 403) {
           errorMessage = 'You do not have permission to start delivery';
         } else if (err.response.status === 400) {
-          // ⚠️ Backend validates: only 'pending' items can be started
           errorMessage = err.response?.data?.error || 'Item must be in pending status';
         }
       } else if (err.request) {
@@ -409,27 +463,14 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 🚚 START DELIVERY - Mark all pending items as out for delivery
-   * 
-   * Call this when coordinator physically picks up items from warehouse
-   * and is ready to start the delivery route.
-   * 
-   * BEFORE: Items are "pending" (in warehouse)
-   * AFTER: Items are "out_for_delivery" (en route to beneficiaries)
-   */
   const startDelivery = async (programId) => {
     try {
       setSubmitting(true);
       setError(null);
 
-      console.log('🚚 Starting delivery for program:', programId);
-
       const response = await axiosInstance.post(
         `/api/mobile/programs/${programId}/start-delivery`
       );
-
-      console.log('✅ Delivery started:', response.data);
 
       if (response.data.success) {
         return {
@@ -443,8 +484,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error starting delivery:', err);
-      
       let errorMessage = 'Failed to start delivery';
       
       if (err.response) {
@@ -471,21 +510,14 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 📊 GET DELIVERY STATUS - Check if delivery can be started
-   */
   const getDeliveryStatus = async (programId) => {
     try {
       setLoading(true);
       setError(null);
 
-      console.log('📊 Fetching delivery status for program:', programId);
-
       const response = await axiosInstance.get(
         `/api/mobile/programs/${programId}/delivery-status`
       );
-
-      console.log('✅ Delivery status fetched:', response.data);
 
       if (response.data.success) {
         return {
@@ -498,7 +530,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error fetching delivery status:', err);
       const errorMessage = 
         err.response?.data?.error || 
         err.message || 
@@ -511,40 +542,24 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 📋 Get item distribution trail/timeline
-   */
   const getDistributionTrail = async (itemId) => {
     try {
       setLoading(true);
       setError(null);
 
-      console.log('📋 Fetching distribution trail for item:', itemId);
-
       const response = await axiosInstance.get(
         `/api/mobile/items/${itemId}/distribution-trail`
       );
 
-      console.log('✅ Distribution trail fetched:', response.data);
-
       if (response.data.success) {
-        const itemData = response.data.item;
-        
         return {
           success: true,
-          item: {
-            id: itemData.id,
-            item_name: itemData.item_name,
-            quantity: itemData.quantity,
-            unit: itemData.unit,
-            status: itemData.status,
-            photo_proof: itemData.photo_proof,
-            photo_proof_url: itemData.photo_proof_url,
-            signature: itemData.signature,
-            signature_url: itemData.signature_url,
-            distributed_at: itemData.distributed_at,
-          },
-          timeline: itemData.timeline || [],
+          item: response.data.item,
+          beneficiary: response.data.beneficiary,
+          program: response.data.program,
+          batches: response.data.batches,
+          timeline: response.data.timeline || [],
+          statistics: response.data.statistics,
         };
       } else {
         const errorMsg = response.data.error || 'Failed to fetch timeline';
@@ -552,7 +567,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error fetching distribution trail:', err);
       const errorMessage = 
         err.response?.data?.error || 
         err.response?.data?.message || 
@@ -566,74 +580,168 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 🔨 Mark item as damaged with details and photo
-   */
-  const markAsDamaged = async (itemId, data) => {
+  // 🆕 NEW DEDICATED DAMAGE ENDPOINT FUNCTION
+  const markItemAsDamaged = async (itemId, data) => {
+    console.log('🔧 ==================== MARK AS DAMAGED START ====================');
+    console.log('📋 Input Parameters:', {
+      itemId,
+      damageType: data.damage_type,
+      hasReason: !!data.reason,
+      hasPhoto: !!data.damage_photo,
+      hasAdditionalNotes: !!data.additional_notes
+    });
+
     try {
       setSubmitting(true);
       setError(null);
 
-      console.log('🔨 Marking as damaged:', itemId);
+      // Validation: Damage Type
+      if (!data.damage_type || data.damage_type.trim() === '') {
+        const errorMsg = 'Please select damage type';
+        console.log('❌ Validation Failed: No damage type');
+        setError(errorMsg);
+        Alert.alert('Validation Error', errorMsg);
+        return { success: false, error: errorMsg };
+      }
 
-      if (!data.remarks || data.remarks.trim() === '') {
+      // Validation: Reason
+      if (!data.reason || data.reason.trim() === '') {
         const errorMsg = 'Please describe the damage';
+        console.log('❌ Validation Failed: No reason provided');
         setError(errorMsg);
+        Alert.alert('Validation Error', errorMsg);
         return { success: false, error: errorMsg };
       }
 
-      if (!data.photo) {
-        const errorMsg = 'Photo is required for damaged items';
+      // Validation: Photo (Required)
+      if (!data.damage_photo) {
+        const errorMsg = 'Damage photo is required';
+        console.log('❌ Validation Failed: No photo');
         setError(errorMsg);
+        Alert.alert('Validation Error', errorMsg);
         return { success: false, error: errorMsg };
       }
 
-      const response = await axiosInstance.patch(
-        `/api/mobile/items/${itemId}/status`,
-        {
-          status: 'damaged',
-          remarks: data.remarks.trim(),
-          photo: data.photo,
-        }
+      console.log('✅ Validation passed');
+
+      // Build payload
+      const payload = {
+        damage_type: data.damage_type,
+        reason: data.reason.trim(),
+        damage_photo: data.damage_photo,
+      };
+
+      if (data.additional_notes && data.additional_notes.trim() !== '') {
+        payload.additional_notes = data.additional_notes.trim();
+      }
+
+      console.log('📦 Request Payload:', {
+        endpoint: `/api/mobile/items/${itemId}/mark-damaged`,
+        method: 'POST',
+        damage_type: payload.damage_type,
+        hasPhoto: !!payload.damage_photo,
+        reasonLength: payload.reason.length,
+        hasAdditionalNotes: !!payload.additional_notes
+      });
+
+      // Make API call to dedicated damage endpoint
+      console.log('🌐 Sending API request...');
+      const response = await axiosInstance.post(
+        `/api/mobile/items/${itemId}/mark-damaged`,
+        payload
       );
 
-      console.log('✅ Marked as damaged:', response.data);
+      console.log('📥 Response received:', {
+        status: response.status,
+        success: response.data.success,
+        message: response.data.message
+      });
 
       if (response.data.success) {
+        console.log('✅ Item marked as damaged successfully!');
+        console.log('📊 Response data:', response.data.data);
+        
         return {
           success: true,
-          data: response.data.data || response.data.item,
-          message: 'Item marked as damaged'
+          data: response.data.data,
+          message: response.data.message || 'Item marked as damaged. Return to MAO for inspection.'
         };
       } else {
         const errorMsg = response.data.error || 'Failed to mark as damaged';
+        console.log('❌ API returned success: false', { error: errorMsg });
         setError(errorMsg);
+        Alert.alert('Error', errorMsg);
         return { success: false, error: errorMsg };
       }
+
     } catch (err) {
-      console.error('❌ Error marking as damaged:', err);
-      const errorMessage = 
-        err.response?.data?.error || 
-        err.response?.data?.message || 
-        err.message || 
-        'Failed to mark as damaged';
+      console.log('🔴 Exception caught in markItemAsDamaged:');
+      console.log('Error object:', err);
+      console.log('Error response:', err.response);
+
+      let errorMessage = 'Failed to mark item as damaged';
       
+      if (err.response) {
+        console.log('📡 Server responded with error:', {
+          status: err.response.status,
+          statusText: err.response.statusText,
+          data: err.response.data
+        });
+
+        errorMessage = 
+          err.response?.data?.error || 
+          err.response?.data?.message || 
+          'Server error occurred';
+          
+        if (err.response.status === 400) {
+          errorMessage = err.response?.data?.error || 'Item must be out for delivery to mark as damaged';
+          console.log('⚠️ Bad Request (400):', errorMessage);
+        } else if (err.response.status === 403) {
+          errorMessage = 'Access denied. Coordinator role required.';
+          console.log('🚫 Forbidden (403):', errorMessage);
+        } else if (err.response.status === 404) {
+          errorMessage = 'Item not found';
+          console.log('❓ Not Found (404):', errorMessage);
+        } else if (err.response.status >= 500) {
+          errorMessage = 'Server error. Please try again later.';
+          console.log('💥 Server Error (500+):', errorMessage);
+        }
+      } else if (err.request) {
+        errorMessage = 'No response from server. Check your connection.';
+        console.log('📵 No response received:', err.request);
+      } else {
+        errorMessage = err.message || 'An unexpected error occurred';
+        console.log('⚠️ Request setup error:', err.message);
+      }
+      
+      console.log('🔴 Final error message:', errorMessage);
       setError(errorMessage);
+      Alert.alert('Error', errorMessage);
       return { success: false, error: errorMessage };
+
     } finally {
       setSubmitting(false);
+      console.log('🏁 ==================== MARK AS DAMAGED END ====================\n');
     }
   };
 
-  /**
-   * ⚠️ Mark delivery as failed with reason and optional photo
-   */
+  // ⚠️ DEPRECATED: Keep old function for backward compatibility (OPTIONAL - can remove)
+  const markAsDamaged = async (itemId, data) => {
+    console.warn('⚠️ markAsDamaged is deprecated. Use markItemAsDamaged instead.');
+    
+    // Map old format to new format
+    return markItemAsDamaged(itemId, {
+      damage_type: 'handling', // Default type if not specified
+      reason: data.remarks || data.reason || '',
+      damage_photo: data.photo || data.damage_photo || '',
+      additional_notes: data.additional_notes || ''
+    });
+  };
+
   const markAsFailed = async (itemId, reason, data = {}) => {
     try {
       setSubmitting(true);
       setError(null);
-
-      console.log('⚠️ Marking as failed:', itemId);
 
       if (!reason || reason.trim() === '') {
         const errorMsg = 'Please provide a reason for delivery failure';
@@ -650,8 +758,6 @@ const useDistribution = () => {
         }
       );
 
-      console.log('✅ Marked as failed:', response.data);
-
       if (response.data.success) {
         return {
           success: true,
@@ -664,7 +770,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error marking as failed:', err);
       const errorMessage = 
         err.response?.data?.error || 
         err.response?.data?.message || 
@@ -678,15 +783,10 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 📅 Reschedule distribution with optional photo
-   */
   const rescheduleDistribution = async (itemId, reason, data = {}) => {
     try {
       setSubmitting(true);
       setError(null);
-
-      console.log('📅 Rescheduling distribution:', itemId);
 
       const response = await axiosInstance.patch(
         `/api/mobile/items/${itemId}/status`,
@@ -696,8 +796,6 @@ const useDistribution = () => {
           photo: data.photo || null,
         }
       );
-
-      console.log('✅ Distribution rescheduled:', response.data);
 
       if (response.data.success) {
         return {
@@ -711,7 +809,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error rescheduling:', err);
       const errorMessage = 
         err.response?.data?.error || 
         err.response?.data?.message || 
@@ -725,15 +822,10 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 🚚 Mark as out for delivery (manual)
-   */
   const markOutForDelivery = async (itemId) => {
     try {
       setSubmitting(true);
       setError(null);
-
-      console.log('🚚 Marking as out for delivery:', itemId);
 
       const response = await axiosInstance.patch(
         `/api/mobile/items/${itemId}/status`,
@@ -742,8 +834,6 @@ const useDistribution = () => {
           remarks: 'Item is out for delivery',
         }
       );
-
-      console.log('✅ Marked as out for delivery:', response.data);
 
       if (response.data.success) {
         return {
@@ -757,7 +847,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error marking out for delivery:', err);
       const errorMessage = 
         err.response?.data?.error || 
         err.response?.data?.message || 
@@ -771,15 +860,10 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * 📝 Generic update item status (for custom cases)
-   */
   const updateItemStatus = async (itemId, status, data = {}) => {
     try {
       setSubmitting(true);
       setError(null);
-
-      console.log('🔄 Updating item status:', itemId, status);
 
       const response = await axiosInstance.patch(
         `/api/mobile/items/${itemId}/status`,
@@ -790,8 +874,6 @@ const useDistribution = () => {
           signature: data.signature || null,
         }
       );
-
-      console.log('✅ Status updated:', response.data);
 
       if (response.data.success) {
         return {
@@ -805,7 +887,6 @@ const useDistribution = () => {
         return { success: false, error: errorMsg };
       }
     } catch (err) {
-      console.error('❌ Error updating status:', err);
       const errorMessage = 
         err.response?.data?.error || 
         err.response?.data?.message || 
@@ -819,40 +900,30 @@ const useDistribution = () => {
     }
   };
 
-  /**
-   * Clear error state
-   */
   const clearError = () => {
     setError(null);
   };
 
   return {
-    // State
     submitting,
     loading,
     error,
     clearError,
-
-    // 🚚 Delivery Management
-    startDelivery,           // Start delivery route for entire program
-    startDeliveryByItem,     // ⭐ Start delivery for single item (recommended)
-    getDeliveryStatus,       // Check if delivery can be started
-
-    // ✅ Distribution Actions (Main Flow)
-    distributeItem,          // Distribute with photo + signature (final success)
-    unclaimItem,             // ⏸️ TEMPORARY: Mark unclaimed (requires 'out_for_delivery')
-    returnToPending,         // 🔄 Return unclaimed to pending (requires 'unclaimed')
-    cancelDistribution,      // 🚫 PERMANENT: Cancel and restore stock (cannot be 'distributed')
-    
-    // 🔧 Alternative Status Updates
-    markAsDamaged,           // 🔨 Mark damaged with photo
-    markAsFailed,            // ⚠️ Mark failed with reason + optional photo
-    rescheduleDistribution,  // 📅 Reschedule with optional photo 
-    markOutForDelivery,      // 🚚 Mark out for delivery (manual alternative)
-    
-    // 📊 Information & Utilities
-    getDistributionTrail,    // 📋 Get item timeline with photos
-    updateItemStatus,        // 🔄 Generic status update (flexible)
+    startDelivery,
+    startDeliveryByItem,
+    getDeliveryStatus,
+    distributeItem,
+    unclaimItem,
+    returnToPending,
+    returnUnclaimedToWarehouse,
+    cancelDistribution,
+    markItemAsDamaged,      // 🆕 NEW: Dedicated damage endpoint
+    markAsDamaged,          // ⚠️ DEPRECATED: For backward compatibility
+    markAsFailed,
+    rescheduleDistribution,
+    markOutForDelivery,
+    getDistributionTrail,
+    updateItemStatus,
   };
 };
 

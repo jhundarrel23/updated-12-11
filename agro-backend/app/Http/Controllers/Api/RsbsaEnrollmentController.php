@@ -3,16 +3,22 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\RsbsaEnrollment;
 use App\Models\BeneficiaryDetail;
-use Illuminate\Http\Request;
+use App\Models\RsbsaEnrollment;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 class RsbsaEnrollmentController extends Controller
 {
+    public function __construct(
+        private readonly NotificationService $notificationService
+    ) {
+    }
+
     // Barangay code mapping for Opol, Misamis Oriental
     private const BARANGAY_CODES = [
         'AWANG' => '001',
@@ -35,8 +41,10 @@ class RsbsaEnrollmentController extends Controller
      * Generate barangay-based reference code
      * Format: 10-43-21-XXX-YYYYYY
      * Example: 10-43-21-001-000001
+     * 
+     * This method ensures uniqueness by checking existing codes and retrying if needed
      */
-    private function generateReferenceCode($beneficiaryId)
+    private function generateReferenceCode($beneficiaryId, $excludeEnrollmentId = null)
     {
         $beneficiary = BeneficiaryDetail::findOrFail($beneficiaryId);
         
@@ -56,18 +64,53 @@ class RsbsaEnrollmentController extends Controller
             ]);
         }
 
-        // Get next sequence number for this barangay
-        $sequence = DB::table('rsbsa_enrollments')
+        // Get the maximum sequence number for this barangay (excluding rejected/cancelled if needed)
+        $maxSequence = DB::table('rsbsa_enrollments')
             ->join('beneficiary_details', 'rsbsa_enrollments.beneficiary_id', '=', 'beneficiary_details.id')
             ->whereRaw('UPPER(REPLACE(beneficiary_details.barangay, " ", "")) = ?', [$barangayName])
-            ->count() + 1;
+            ->when($excludeEnrollmentId, function ($query) use ($excludeEnrollmentId) {
+                return $query->where('rsbsa_enrollments.id', '!=', $excludeEnrollmentId);
+            })
+            ->max(DB::raw("CAST(SUBSTRING_INDEX(rsbsa_enrollments.application_reference_code, '-', -1) AS UNSIGNED)"));
 
-        // Format: 10-43-21-XXX-YYYYYY
-        return sprintf(
-            '10-43-21-%s-%06d',
-            $barangayCode,
-            $sequence
-        );
+        // Start from max sequence + 1, or 1 if no enrollments exist
+        $sequence = ($maxSequence ?? 0) + 1;
+
+        // Generate code and check for uniqueness (retry up to 10 times if conflict)
+        $maxRetries = 10;
+        $retryCount = 0;
+        
+        while ($retryCount < $maxRetries) {
+            $referenceCode = sprintf(
+                '10-43-21-%s-%06d',
+                $barangayCode,
+                $sequence
+            );
+
+            // Check if this code already exists
+            $exists = RsbsaEnrollment::where('application_reference_code', $referenceCode)
+                ->when($excludeEnrollmentId, function ($query) use ($excludeEnrollmentId) {
+                    return $query->where('id', '!=', $excludeEnrollmentId);
+                })
+                ->exists();
+
+            if (!$exists) {
+                return $referenceCode;
+            }
+
+            // If code exists, increment sequence and try again
+            $sequence++;
+            $retryCount++;
+            
+            Log::warning('Reference code conflict detected, retrying', [
+                'reference_code' => $referenceCode,
+                'retry_count' => $retryCount,
+                'new_sequence' => $sequence
+            ]);
+        }
+
+        // If we've exhausted retries, throw an error
+        throw new \Exception('Unable to generate unique reference code after ' . $maxRetries . ' attempts');
     }
 
     /**
@@ -75,6 +118,8 @@ class RsbsaEnrollmentController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        DB::beginTransaction();
+        
         try {
             $payload = $request->all();
             
@@ -93,6 +138,7 @@ class RsbsaEnrollmentController extends Controller
             ]);
 
             if ($validator->fails()) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Validation failed',
@@ -102,7 +148,25 @@ class RsbsaEnrollmentController extends Controller
 
             $data = $validator->validated();
 
-            // Generate barangay-based reference code
+            // ✅ FIX: Check if there's an existing rejected enrollment for the same beneficiary and year
+            // If found, we'll create a new enrollment with a unique reference code
+            $existingRejected = RsbsaEnrollment::where('beneficiary_id', $data['beneficiary_id'])
+                ->where('enrollment_year', $data['enrollment_year'])
+                ->where('application_status', 'rejected')
+                ->latest('id')
+                ->first();
+
+            if ($existingRejected) {
+                Log::info('Found existing rejected enrollment for beneficiary reapplication', [
+                    'existing_enrollment_id' => $existingRejected->id,
+                    'beneficiary_id' => $data['beneficiary_id'],
+                    'enrollment_year' => $data['enrollment_year'],
+                    'existing_reference_code' => $existingRejected->application_reference_code
+                ]);
+            }
+
+            // Generate unique barangay-based reference code
+            // Pass null as excludeEnrollmentId since this is a new enrollment
             $data['application_reference_code'] = $this->generateReferenceCode($data['beneficiary_id']);
 
             // Set status timestamps
@@ -113,15 +177,158 @@ class RsbsaEnrollmentController extends Controller
                 $data['rejected_at'] = now();
             }
 
-            $enrollment = RsbsaEnrollment::create($data);
+            // Set submitted_at timestamp
+            $data['submitted_at'] = now();
+
+            $enrollment = RsbsaEnrollment::create($data)->load(['user', 'beneficiaryDetail', 'farmProfile']);
+
+            DB::commit();
+
+            // ✅ Notify coordinators (pass null to notify all coordinators since beneficiaries don't have sector_id)
+            // Beneficiaries don't have sector_id, so we notify all coordinators
+            $sectorId = $enrollment->user?->sector_id ?? null;
+            
+            Log::info('Notifying coordinators about new enrollment', [
+                'enrollment_id' => $enrollment->id,
+                'application_reference_code' => $enrollment->application_reference_code,
+                'beneficiary_id' => $enrollment->beneficiary_id,
+                'user_id' => $enrollment->user_id,
+                'sector_id' => $sectorId,
+                'barangay' => $enrollment->beneficiaryDetail?->barangay,
+            ]);
+
+            try {
+                $this->notificationService->notifyCoordinators(
+                    $sectorId, // null = notify all coordinators
+                    'rsbsa_submitted',
+                    'New RSBSA Enrollment Submitted',
+                    sprintf(
+                        '%s submitted application %s and needs interview scheduling.',
+                        $this->formatUserName($enrollment->user?->fname, $enrollment->user?->lname),
+                        $enrollment->application_reference_code
+                    ),
+                    [
+                        'enrollment_id' => $enrollment->id,
+                        'beneficiary_id' => $enrollment->beneficiary_id,
+                        'application_reference_code' => $enrollment->application_reference_code,
+                        'barangay' => $enrollment->beneficiaryDetail?->barangay,
+                    ],
+                    '/coordinator/interviews'
+                );
+                
+                Log::info('Successfully notified coordinators about enrollment', [
+                    'enrollment_id' => $enrollment->id,
+                ]);
+            } catch (\Throwable $e) {
+                // Log but don't fail the enrollment creation if notification fails
+                Log::error('Failed to notify coordinators about enrollment', [
+                    'enrollment_id' => $enrollment->id,
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+            }
 
             return response()->json([
                 'success' => true,
-                'data' => $enrollment->load(['user', 'beneficiaryDetail', 'farmProfile']),
+                'data' => $enrollment,
                 'message' => 'RSBSA enrollment created successfully'
             ], 201);
 
+        } catch (\Illuminate\Database\QueryException $e) {
+            DB::rollBack();
+            
+            // Check if it's a unique constraint violation
+            if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'Duplicate entry')) {
+                // Ensure we have validated data before retrying
+                if (!isset($data) || !isset($data['beneficiary_id'])) {
+                    Log::error('Cannot retry: validated data not available', [
+                        'error' => $e->getMessage()
+                    ]);
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Failed to create RSBSA enrollment due to reference code conflict. Please try again.',
+                        'error' => 'Reference code conflict detected but unable to retry'
+                    ], 500);
+                }
+                
+                Log::error('Duplicate reference code detected, attempting to regenerate', [
+                    'error' => $e->getMessage(),
+                    'beneficiary_id' => $data['beneficiary_id'] ?? null
+                ]);
+                
+                // Retry with a new reference code
+                try {
+                    DB::beginTransaction();
+                    
+                    // Regenerate reference code
+                    $data['application_reference_code'] = $this->generateReferenceCode($data['beneficiary_id']);
+                    // Ensure submitted_at is set
+                    if (!isset($data['submitted_at'])) {
+                        $data['submitted_at'] = now();
+                    }
+                    
+                    $enrollment = RsbsaEnrollment::create($data)->load(['user', 'beneficiaryDetail', 'farmProfile']);
+                    
+                    DB::commit();
+                    
+                    // Continue with notification logic (reuse the notification code below)
+                    $sectorId = $enrollment->user?->sector_id ?? null;
+                    
+                    try {
+                        $this->notificationService->notifyCoordinators(
+                            $sectorId,
+                            'rsbsa_submitted',
+                            'New RSBSA Enrollment Submitted',
+                            sprintf(
+                                '%s submitted application %s and needs interview scheduling.',
+                                $this->formatUserName($enrollment->user?->fname, $enrollment->user?->lname),
+                                $enrollment->application_reference_code
+                            ),
+                            [
+                                'enrollment_id' => $enrollment->id,
+                                'beneficiary_id' => $enrollment->beneficiary_id,
+                                'application_reference_code' => $enrollment->application_reference_code,
+                                'barangay' => $enrollment->beneficiaryDetail?->barangay,
+                            ],
+                            '/coordinator/interviews'
+                        );
+                    } catch (\Throwable $notifError) {
+                        Log::error('Failed to notify coordinators about enrollment', [
+                            'enrollment_id' => $enrollment->id,
+                            'error' => $notifError->getMessage(),
+                        ]);
+                    }
+                    
+                    return response()->json([
+                        'success' => true,
+                        'data' => $enrollment,
+                        'message' => 'RSBSA enrollment created successfully (retry after conflict)'
+                    ], 201);
+                } catch (\Exception $retryError) {
+                    DB::rollBack();
+                    Log::error('Error retrying enrollment creation after conflict: ' . $retryError->getMessage());
+                    
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Failed to create RSBSA enrollment due to reference code conflict. Please try again.',
+                        'error' => $retryError->getMessage()
+                    ], 500);
+                }
+            }
+            
+            Log::error('Database error creating RSBSA enrollment: ' . $e->getMessage(), [
+                'exception' => $e,
+                'request' => $request->all()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to create RSBSA enrollment',
+                'error' => $e->getMessage()
+            ], 500);
         } catch (\Exception $e) {
+            DB::rollBack();
+            
             Log::error('Error creating RSBSA enrollment: ' . $e->getMessage(), [
                 'exception' => $e,
                 'request' => $request->all()
@@ -413,5 +620,10 @@ class RsbsaEnrollmentController extends Controller
                 'message' => 'Error fetching statistics: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    private function formatUserName(?string $firstName, ?string $lastName): string
+    {
+        return trim(sprintf('%s %s', $firstName ?? '', $lastName ?? '')) ?: 'Beneficiary';
     }
 }

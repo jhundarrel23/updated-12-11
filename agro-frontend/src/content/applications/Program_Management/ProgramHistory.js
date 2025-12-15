@@ -21,7 +21,6 @@ import {
   DialogContent,
   DialogActions,
   Grid,
-  Divider,
   TextField,
   InputAdornment
 } from '@mui/material';
@@ -112,7 +111,7 @@ const StatusChip = ({ status }) => {
   );
 };
 
-// Details Modal Component - FIXED VERSION
+// ✅ FIXED: Details Modal Component - Updated to match backend structure
 const ProgramDetailsModal = ({ open, onClose, program }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [beneficiaryPage, setBeneficiaryPage] = useState(0);
@@ -120,22 +119,18 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
 
   if (!program) return null;
 
-  // FIX: Normalize beneficiaries data structure
-  const beneficiariesData = program.beneficiaries || program.program_beneficiaries || [];
-  
-  console.log('Program data:', program);
-  console.log('Beneficiaries data:', beneficiariesData);
-
+  // ✅ Use program.beneficiaries directly (matches SubsidyProgramController response)
+  const beneficiariesData = program.beneficiaries || [];
   // Filter and paginate beneficiaries
-  const filteredBeneficiaries = beneficiariesData.filter(beneficiary => {
-    const beneficiaryUser = beneficiary.beneficiary?.user || beneficiary.user;
-    const beneficiaryData = beneficiary.beneficiary || beneficiary;
+  const filteredBeneficiaries = beneficiariesData.filter(programBeneficiary => {
+    const beneficiary = programBeneficiary.beneficiary;
+    const beneficiaryUser = beneficiary?.user;
     
     if (!beneficiaryUser) return false;
     
     const fullName = `${beneficiaryUser.fname || ''} ${beneficiaryUser.lname || ''}`.toLowerCase();
-    const rsbsa = beneficiaryData.system_generated_rsbsa_number?.toLowerCase() || '';
-    const barangay = beneficiaryData.barangay?.toLowerCase() || '';
+    const rsbsa = beneficiary?.rsbsa_number?.toLowerCase() || '';
+    const barangay = beneficiary?.barangay?.toLowerCase() || '';
     const searchLower = searchTerm.toLowerCase();
     
     return fullName.includes(searchLower) || rsbsa.includes(searchLower) || barangay.includes(searchLower);
@@ -387,7 +382,7 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
                     <TableCell colSpan={5} align="center" sx={{ py: 6 }}>
                       <Box sx={{ textAlign: 'center' }}>
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                          {searchTerm ? '🔍 No beneficiaries match your search' : '📭 No beneficiaries found'}
+                          {searchTerm ? '🔍 No beneficiaries match your search' : '🔭 No beneficiaries found'}
                         </Typography>
                         {searchTerm && (
                           <Button 
@@ -402,20 +397,20 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  paginatedBeneficiaries.map((beneficiary, index) => {
-                    const beneficiaryUser = beneficiary.beneficiary?.user || beneficiary.user;
-                    const beneficiaryData = beneficiary.beneficiary || beneficiary;
-                    const items = beneficiary.items || beneficiary.distributed_items || [];
+                  paginatedBeneficiaries.map((programBeneficiary, index) => {
+                    const beneficiary = programBeneficiary.beneficiary;
+                    const beneficiaryUser = beneficiary?.user;
+                    const items = programBeneficiary.items || [];
                     
                     const totalValue = items.reduce((sum, item) => {
                       return sum + (parseFloat(item.total_value) || 0);
                     }, 0);
 
                     return (
-                      <TableRow key={index} sx={styles.bodyRow}>
+                      <TableRow key={programBeneficiary.id || index} sx={styles.bodyRow}>
                         <TableCell sx={styles.bodyCell}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {beneficiaryUser ? `${beneficiaryUser.fname || ''} ${beneficiaryUser.lname || ''}` : 'N/A'}
+                            {beneficiaryUser ? `${beneficiaryUser.fname || ''} ${beneficiaryUser.lname || ''}`.trim() : 'N/A'}
                           </Typography>
                         </TableCell>
 
@@ -428,13 +423,13 @@ const ProgramDetailsModal = ({ open, onClose, program }) => {
                             borderRadius: 1,
                             fontSize: '0.75rem'
                           }}>
-                            {beneficiaryData.system_generated_rsbsa_number || 'N/A'}
+                            {beneficiary?.rsbsa_number || 'N/A'}
                           </Typography>
                         </TableCell>
 
                         <TableCell sx={styles.bodyCell}>
                           <Typography variant="body2">
-                            {beneficiaryData.barangay || 'N/A'}
+                            {beneficiary?.barangay || 'N/A'}
                           </Typography>
                         </TableCell>
 
@@ -529,7 +524,7 @@ function ProgramHistory() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(10); // Default: 10 rows per page
   const [selectedProgram, setSelectedProgram] = useState(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -555,7 +550,7 @@ function ProgramHistory() {
   const handleViewDetails = async (programId) => {
     try {
       const res = await axiosInstance.get(`/api/subsidy-programs/${programId}`);
-      setSelectedProgram(res.data);
+      setSelectedProgram(res.data.program || res.data);
       setDetailsModalOpen(true);
     } catch (err) {
       console.error('Error fetching program details:', err);
@@ -584,9 +579,21 @@ function ProgramHistory() {
     });
   }, [historyData, searchTerm]);
 
+  // ✅ Paginate the filtered history - only show rowsPerPage items at a time
   const paginatedHistory = useMemo(() => {
-    return filteredHistory.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+    if (!filteredHistory || filteredHistory.length === 0) return [];
+    
+    const startIndex = page * rowsPerPage;
+    const endIndex = startIndex + rowsPerPage;
+    
+    return filteredHistory.slice(startIndex, endIndex);
   }, [filteredHistory, page, rowsPerPage]);
+  
+  // Calculate total pages for display
+  const totalPages = useMemo(() => {
+    if (!filteredHistory || filteredHistory.length === 0) return 0;
+    return Math.ceil(filteredHistory.length / rowsPerPage);
+  }, [filteredHistory, rowsPerPage]);
 
   const handleChangePage = (event, newPage) => setPage(newPage);
   const handleChangeRowsPerPage = (event) => {
@@ -658,9 +665,17 @@ function ProgramHistory() {
             size="small"
             sx={{ maxWidth: 600 }}
           />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, ml: 1 }}>
-            Showing {filteredHistory.length} of {historyData?.length || 0} programs
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 1, ml: 1 }}>
+            <Typography variant="caption" color="text.secondary">
+              Showing {paginatedHistory.length > 0 ? page * rowsPerPage + 1 : 0} - {Math.min((page + 1) * rowsPerPage, filteredHistory.length)} of {filteredHistory.length} programs
+              {searchTerm && ` (filtered from ${historyData?.length || 0} total)`}
+            </Typography>
+            {totalPages > 1 && (
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                Page {page + 1} of {totalPages}
+              </Typography>
+            )}
+          </Box>
         </Box>
 
         <Paper
@@ -724,22 +739,12 @@ function ProgramHistory() {
                         <Typography variant="body2" sx={{ fontWeight: 500 }}>
                           {row.creator ? `${row.creator.fname} ${row.creator.lname}` : 'N/A'}
                         </Typography>
-                        {row.creator && (
-                          <Typography variant="caption" color="text.secondary">
-                            {row.creator.role} - {row.creator.sector?.sector_name}
-                          </Typography>
-                        )}
                       </TableCell>
 
                       <TableCell sx={styles.bodyCell}>
                         <Typography variant="body2" sx={{ fontWeight: 500 }}>
                           {row.approver ? `${row.approver.fname} ${row.approver.lname}` : 'N/A'}
                         </Typography>
-                        {row.approver && (
-                          <Typography variant="caption" color="text.secondary">
-                            {row.approver.role}
-                          </Typography>
-                        )}
                       </TableCell>
 
                       <TableCell sx={styles.bodyCell}>
@@ -751,10 +756,7 @@ function ProgramHistory() {
                       <TableCell sx={styles.bodyCell}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {row.beneficiaries?.length || 0}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            beneficiar{row.beneficiaries?.length === 1 ? 'y' : 'ies'}
+                            {row.total_beneficiaries || 0}
                           </Typography>
                         </Box>
                       </TableCell>
@@ -795,7 +797,11 @@ function ProgramHistory() {
               onPageChange={handleChangePage}
               rowsPerPage={rowsPerPage}
               onRowsPerPageChange={handleChangeRowsPerPage}
-              rowsPerPageOptions={[5, 10, 25, 50]}
+              rowsPerPageOptions={[5, 10, 25, 50, 100]}
+              labelRowsPerPage="Rows per page:"
+              labelDisplayedRows={({ from, to, count }) => `${from}-${to} of ${count !== -1 ? count : `more than ${to}`}`}
+              showFirstButton
+              showLastButton
             />
           </Box>
         </Paper>

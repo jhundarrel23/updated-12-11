@@ -29,45 +29,24 @@ export const useServiceEvents = () => {
   const [error, setError] = useState(null);
 
   const fetchEvents = useCallback(async (customFilters = {}) => {
-    console.log('🔄 [useServiceEvents] Starting to fetch events...');
-    console.log('🔍 [useServiceEvents] Filters:', customFilters);
-    
     setLoading(true);
     setError(null);
     try {
       const response = await axiosInstance.get(SERVICE_EVENTS_ENDPOINT, { 
         params: customFilters 
       });
-      
-      console.log('📡 [useServiceEvents] Raw API Response:', response);
-      console.log('📊 [useServiceEvents] Response Data Structure:', response.data);
-      
       // Handle paginated response
       let extracted;
       if (response.data.data && Array.isArray(response.data.data)) {
         extracted = response.data.data;
-        console.log('📋 [useServiceEvents] Extracted from paginated response:', extracted);
       } else {
         extracted = extractDataArray(response.data);
-        console.log('📋 [useServiceEvents] Extracted from helper function:', extracted);
       }
       
       // Log each event's structure
       if (extracted.length > 0) {
-        console.log('🎯 [useServiceEvents] First Event Structure:', extracted[0]);
-        console.log('👥 [useServiceEvents] Beneficiaries in first event:', {
-          beneficiaries: extracted[0].beneficiaries,
-          beneficiaries_count: extracted[0].beneficiaries_count,
-          beneficiariesLength: extracted[0].beneficiaries?.length
-        });
-        console.log('📦 [useServiceEvents] Stocks in first event:', {
-          stocks: extracted[0].stocks,
-          stocks_count: extracted[0].stocks_count,
-          stocksLength: extracted[0].stocks?.length
-        });
+        console.debug('[useServiceEvents] Sample event payload:', extracted[0]);
       }
-      
-      console.log(`✅ [useServiceEvents] Successfully fetched ${extracted.length} events`);
       setData(extracted);
       return extracted;
     } catch (err) {
@@ -86,19 +65,16 @@ export const useServiceEvents = () => {
     let mounted = true;
     const fetchData = async () => {
       if (mounted) {
-        console.log('🚀 [useServiceEvents] Initial fetch triggered');
         await fetchEvents();
       }
     };
     fetchData();
     return () => {
       mounted = false;
-      console.log('🛑 [useServiceEvents] Component unmounted');
     };
   }, [fetchEvents]);
 
   const refresh = useCallback(() => {
-    console.log('🔄 [useServiceEvents] Manual refresh triggered');
     return fetchEvents();
   }, [fetchEvents]);
   
@@ -112,24 +88,15 @@ export const useServiceCatalogs = () => {
   const [error, setError] = useState(null);
 
   const fetchCatalogs = useCallback(async (customFilters = {}) => {
-    console.log('🔄 [useServiceCatalogs] Starting to fetch catalogs...');
-    console.log('🔍 [useServiceCatalogs] Filters:', customFilters);
-    
     setLoading(true);
     setError(null);
     try {
       const response = await axiosInstance.get(SERVICE_CATALOGS_ENDPOINT, { 
         params: customFilters 
       });
-      
-      console.log('📡 [useServiceCatalogs] Raw API Response:', response);
-      console.log('📊 [useServiceCatalogs] Response Data:', response.data);
-      
       const extracted = extractDataArray(response.data);
-      console.log(`✅ [useServiceCatalogs] Successfully fetched ${extracted.length} catalogs`);
-      
       if (extracted.length > 0) {
-        console.log('🎯 [useServiceCatalogs] First Catalog Structure:', extracted[0]);
+        console.debug('[useServiceCatalogs] Sample catalog payload:', extracted[0]);
       }
       
       setData(extracted);
@@ -149,19 +116,16 @@ export const useServiceCatalogs = () => {
     let mounted = true;
     const fetchData = async () => {
       if (mounted) {
-        console.log('🚀 [useServiceCatalogs] Initial fetch triggered');
         await fetchCatalogs();
       }
     };
     fetchData();
     return () => {
       mounted = false;
-      console.log('🛑 [useServiceCatalogs] Component unmounted');
     };
   }, [fetchCatalogs]);
 
   const refresh = useCallback(() => {
-    console.log('🔄 [useServiceCatalogs] Manual refresh triggered');
     return fetchCatalogs();
   }, [fetchCatalogs]);
   
@@ -177,10 +141,6 @@ export const useBeneficiaries = () => {
 
   const fetchBeneficiaries = useCallback(async (customFilters = {}) => {
     if (!isMounted.current) return [];
-    
-    console.log('🔄 [useBeneficiaries] Starting to fetch beneficiaries...');
-    console.log('🔍 [useBeneficiaries] Filters:', customFilters);
-    
     setLoading(true);
     setError(null);
     
@@ -188,10 +148,6 @@ export const useBeneficiaries = () => {
       const response = await axiosInstance.get(BENEFICIARIES_ENDPOINT, { 
         params: customFilters 
       });
-      
-      console.log('📡 [useBeneficiaries] Raw API Response:', response);
-      console.log('📊 [useBeneficiaries] Response Data:', response.data);
-      
       const extracted = extractDataArray(response.data);
       
       if (isMounted.current) {
@@ -213,15 +169,8 @@ export const useBeneficiaries = () => {
             displayLabel: `${displayName}${ben.streetPurokBarangay ? ` - ${ben.streetPurokBarangay}` : ''}`
           };
         });
-        
-        console.log(`✅ [useBeneficiaries] Successfully fetched ${transformed.length} beneficiaries`);
         if (transformed.length > 0) {
-          console.log('🎯 [useBeneficiaries] First Beneficiary Structure:', transformed[0]);
-          console.log('🔑 [useBeneficiaries] ID Mapping:', {
-            id: transformed[0].id,
-            beneficiary_id: transformed[0].beneficiary_id,
-            beneficiary_detail_id: transformed[0].beneficiary_detail_id
-          });
+          console.debug('[useBeneficiaries] Sample transformed beneficiary:', transformed[0]);
         }
         
         setData(transformed);
@@ -246,12 +195,10 @@ export const useBeneficiaries = () => {
   useEffect(() => {
     return () => {
       isMounted.current = false;
-      console.log('🛑 [useBeneficiaries] Component unmounted');
     };
   }, []);
 
   const refresh = useCallback(() => {
-    console.log('🔄 [useBeneficiaries] Manual refresh triggered');
     return fetchBeneficiaries();
   }, [fetchBeneficiaries]);
   
@@ -261,7 +208,6 @@ export const useBeneficiaries = () => {
       ben.beneficiary_id === beneficiaryId ||
       ben.beneficiary_detail_id === beneficiaryId
     );
-    console.log(`🔍 [useBeneficiaries] Looking for beneficiary ID ${beneficiaryId}:`, found);
     return found;
   }, [data]);
   
@@ -284,10 +230,6 @@ export const useInventoryStocks = () => {
 
   const fetchStocks = useCallback(async (customFilters = {}) => {
     if (!isMounted.current) return [];
-    
-    console.log('🔄 [useInventoryStocks] Starting to fetch inventory stocks...');
-    console.log('🔍 [useInventoryStocks] Filters:', customFilters);
-    
     setLoading(true);
     setError(null);
     
@@ -295,10 +237,6 @@ export const useInventoryStocks = () => {
       const response = await axiosInstance.get(INVENTORY_STOCKS_ENDPOINT, { 
         params: customFilters 
       });
-      
-      console.log('📡 [useInventoryStocks] Raw API Response:', response);
-      console.log('📊 [useInventoryStocks] Response Data:', response.data);
-      
       // ✅ Response is already an array from backend
       const stocks = Array.isArray(response.data) ? response.data : [];
       
@@ -340,15 +278,8 @@ export const useInventoryStocks = () => {
             displayName: stock.item_name
           };
         });
-        
-        console.log(`✅ [useInventoryStocks] Successfully fetched ${transformed.length} stocks with availability`);
         if (transformed.length > 0) {
-          console.log('🎯 [useInventoryStocks] First Stock Structure:', transformed[0]);
-          console.log('📝 [useInventoryStocks] Inventory ID mapping:', {
-            id: transformed[0].id,
-            inventory_id: transformed[0].inventory_id,
-            item_name: transformed[0].item_name
-          });
+          console.debug('[useInventoryStocks] Sample stock record:', transformed[0]);
         }
         
         setData(transformed);
@@ -374,12 +305,10 @@ export const useInventoryStocks = () => {
   useEffect(() => {
     return () => {
       isMounted.current = false;
-      console.log('🛑 [useInventoryStocks] Component unmounted');
     };
   }, []);
 
   const refresh = useCallback(() => {
-    console.log('🔄 [useInventoryStocks] Manual refresh triggered');
     return fetchStocks();
   }, [fetchStocks]);
   
@@ -389,14 +318,12 @@ export const useInventoryStocks = () => {
       stock.inventory_id === stockId || 
       stock.stock_id === stockId
     );
-    console.log(`🔍 [useInventoryStocks] Looking for stock ID ${stockId}:`, found);
     return found;
   }, [data]);
   
   const checkAvailability = useCallback((stockId, requestedQuantity) => {
     const stock = getStockById(stockId);
     if (!stock) {
-      console.log(`❌ [useInventoryStocks] Stock ${stockId} not found for availability check`);
       return { 
         available: false, 
         message: 'Stock not found' 
@@ -405,17 +332,6 @@ export const useInventoryStocks = () => {
     
     const requested = parseFloat(requestedQuantity) || 0;
     const available = parseFloat(stock.quantity_available || stock.available || 0);
-    
-    console.log(`🔍 [useInventoryStocks] Availability check for stock ${stockId}:`, {
-      item_name: stock.item_name,
-      inventory_id: stock.inventory_id,
-      requested,
-      available,
-      on_hand: stock.on_hand,
-      reserved: stock.reserved,
-      canFulfill: requested <= available
-    });
-    
     if (requested > available) {
       return {
         available: false,
@@ -446,19 +362,6 @@ export const useInventoryStocks = () => {
       const cost = parseFloat(item.unit_cost || item.unit_value) || 0;
       return sum + (quantity * cost);
     }, 0);
-    
-    console.log('💰 [useInventoryStocks] Total cost calculation:', {
-      items: selectedItems.length,
-      itemDetails: selectedItems.map(i => ({
-        item: i.item_name,
-        inventory_id: i.inventory_id,
-        qty: i.quantity_used || i.quantity,
-        cost: i.unit_cost || i.unit_value,
-        subtotal: (parseFloat(i.quantity_used || i.quantity) || 0) * (parseFloat(i.unit_cost || i.unit_value) || 0)
-      })),
-      total: total.toFixed(2)
-    });
-    
     return total;
   }, []);
     
@@ -480,17 +383,10 @@ export const useCreateServiceEvent = () => {
   const [error, setError] = useState(null);
 
   const createEvent = useCallback(async (data) => {
-    console.log('🔄 [useCreateServiceEvent] Starting to create event...');
-    console.log('📝 [useCreateServiceEvent] Event data:', data);
-    
     setLoading(true);
     setError(null);
     try {
       const response = await axiosInstance.post(SERVICE_EVENTS_ENDPOINT, data);
-      
-      console.log('📡 [useCreateServiceEvent] Create response:', response);
-      console.log('✅ [useCreateServiceEvent] Event created successfully:', response.data);
-      
       return response.data.data || response.data;
     } catch (err) {
       console.error('❌ [useCreateServiceEvent] Error creating event:', err);
@@ -512,9 +408,7 @@ export const useCreateBeneficiary = () => {
   const [error, setError] = useState(null);
 
   const createBeneficiary = useCallback(async (eventId, data) => {
-    console.log('🔄 [useCreateBeneficiary] Starting to create beneficiary...');
-    console.log('🎯 [useCreateBeneficiary] Event ID:', eventId);
-    console.log('📝 [useCreateBeneficiary] Beneficiary data (raw):', data);
+    console.log('[useCreateBeneficiary] Incoming payload:', data);
     
     setLoading(true);
     setError(null);
@@ -531,18 +425,10 @@ export const useCreateBeneficiary = () => {
       delete payload.beneficiary_detail_id;
       delete payload.enrollment_id;
       delete payload.id; // Remove generic id to avoid confusion
-      
-      console.log('📤 [useCreateBeneficiary] Sending payload to backend:', payload);
-      console.log('🔑 [useCreateBeneficiary] beneficiary_id being sent:', payload.beneficiary_id);
-      
       const response = await axiosInstance.post(
         `${SERVICE_EVENTS_ENDPOINT}/${eventId}/beneficiaries`, 
         payload
       );
-      
-      console.log('📡 [useCreateBeneficiary] Create response:', response);
-      console.log('✅ [useCreateBeneficiary] Beneficiary created successfully:', response.data);
-      
       return response.data.data || response.data;
     } catch (err) {
       console.error('❌ [useCreateBeneficiary] Error creating beneficiary:', err);
@@ -561,14 +447,10 @@ export const useCreateBeneficiary = () => {
   }, []);
 
   const deleteBeneficiary = useCallback(async (eventId, beneficiaryId) => {
-    console.log('🔄 [useCreateBeneficiary] Starting to delete beneficiary...');
-    console.log('🎯 [useCreateBeneficiary] Event ID:', eventId, 'Beneficiary ID:', beneficiaryId);
-    
     setLoading(true);
     setError(null);
     try {
       await axiosInstance.delete(`${SERVICE_EVENTS_ENDPOINT}/${eventId}/beneficiaries/${beneficiaryId}`);
-      console.log('✅ [useCreateBeneficiary] Beneficiary deleted successfully');
       return true;
     } catch (err) {
       console.error('❌ [useCreateBeneficiary] Error deleting beneficiary:', err);
@@ -589,10 +471,6 @@ export const useCreateServiceEventStock = () => {
   const [error, setError] = useState(null);
 
   const createStock = useCallback(async (eventId, data) => {
-    console.log('🔄 [useCreateServiceEventStock] Starting to create stock...');
-    console.log('🎯 [useCreateServiceEventStock] Event ID:', eventId);
-    console.log('📝 [useCreateServiceEventStock] Stock data:', data);
-    
     // ✅ Validate that we have inventory_id
     if (!data.inventory_id) {
       const errorMsg = 'inventory_id is required but was not provided';
@@ -601,17 +479,10 @@ export const useCreateServiceEventStock = () => {
       setError(errorMsg);
       throw new Error(errorMsg);
     }
-    
-    console.log('✅ [useCreateServiceEventStock] Validated inventory_id:', data.inventory_id);
-    
     setLoading(true);
     setError(null);
     try {
       const response = await axiosInstance.post(`${SERVICE_EVENTS_ENDPOINT}/${eventId}/stocks`, data);
-      
-      console.log('📡 [useCreateServiceEventStock] Create response:', response);
-      console.log('✅ [useCreateServiceEventStock] Stock created successfully:', response.data);
-      
       return response.data.data || response.data;
     } catch (err) {
       console.error('❌ [useCreateServiceEventStock] Error creating stock:', err);
@@ -637,14 +508,10 @@ export const useCreateServiceEventStock = () => {
   }, []);
 
   const deleteStock = useCallback(async (eventId, movementId) => {
-    console.log('🔄 [useCreateServiceEventStock] Starting to delete stock...');
-    console.log('🎯 [useCreateServiceEventStock] Event ID:', eventId, 'Movement ID:', movementId);
-    
     setLoading(true);
     setError(null);
     try {
       await axiosInstance.delete(`${SERVICE_EVENTS_ENDPOINT}/${eventId}/stocks/${movementId}`);
-      console.log('✅ [useCreateServiceEventStock] Stock deleted successfully');
       return true;
     } catch (err) {
       console.error('❌ [useCreateServiceEventStock] Error deleting stock:', err);
@@ -665,17 +532,10 @@ export const useCreateServiceCatalog = () => {
   const [error, setError] = useState(null);
 
   const createCatalog = useCallback(async (data) => {
-    console.log('🔄 [useCreateServiceCatalog] Starting to create catalog...');
-    console.log('📝 [useCreateServiceCatalog] Catalog data:', data);
-    
     setLoading(true);
     setError(null);
     try {
       const response = await axiosInstance.post(SERVICE_CATALOGS_ENDPOINT, data);
-      
-      console.log('📡 [useCreateServiceCatalog] Create response:', response);
-      console.log('✅ [useCreateServiceCatalog] Catalog created successfully:', response.data);
-      
       return response.data.data || response.data;
     } catch (err) {
       console.error('❌ [useCreateServiceCatalog] Error creating catalog:', err);

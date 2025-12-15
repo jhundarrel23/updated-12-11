@@ -1,5 +1,6 @@
 // RecentSubsidyPrograms.js
 import { Card, CircularProgress, Alert, Box, Button, Typography } from '@mui/material';
+import { isBefore, isAfter } from 'date-fns';
 import SubsidyTable from './SubsidyTable';
 import useSubsidy from './usehookSubsidy';
 
@@ -66,49 +67,107 @@ function RecentSubsidyPrograms() {
     );
   }
 
-  // Helper function to determine status based on dates and current status
-  function determineStatus(program) {
-    const now = new Date();
-    const startDate = new Date(program.start_date);
-    const endDate = new Date(program.end_date);
+  // Helper function to check if distribution has started
+  function hasDistributionStarted(program) {
+    const items = Array.isArray(program.items) ? program.items : [];
+    return items.some(item => 
+      item.status === 'distributed' || 
+      item.status === 'out_for_delivery' ||
+      item.distributed_at !== null
+    );
+  }
 
-    if (program.status === 'completed') return 'completed';
-    if (program.status === 'cancelled') return 'cancelled';
-    if (program.status === 'pending') return 'pending';
-        
+  // Helper function to determine status based on dates, current status, and distribution
+  function determineStatus(programData, program) {
+    if (!programData || !programData.status) return 'pending';
+    
+    const now = new Date();
+    const startDate = programData.start_date ? new Date(programData.start_date) : null;
+    const endDate = programData.end_date ? new Date(programData.end_date) : null;
+    const distributionStarted = hasDistributionStarted(program || {});
+
+    // Cancelled status always takes precedence
+    if (programData.status === 'cancelled') return 'cancelled';
+    
+    // For completed status, verify distribution actually started
+    if (programData.status === 'completed') {
+      // Only return completed if distribution has actually started
+      if (distributionStarted) {
+        return 'completed';
+      }
+      // If backend says completed but no distribution started, recalculate based on dates
+    }
+
+    // Check dates to determine status
+    if (startDate && endDate) {
+      if (isBefore(now, startDate)) return 'pending';
+      
+      // Only mark as completed if end date has passed AND distribution has started
+      if (isAfter(now, endDate)) {
+        return distributionStarted ? 'completed' : 'ongoing';
+      }
+      
+      // Between start and end dates
+      if (!isBefore(now, startDate) && !isAfter(now, endDate)) {
+        return 'ongoing';
+      }
+    }
+
     // For ongoing programs, check dates
-    if (program.status === 'ongoing') {
-      if (now < startDate) return 'pending';
-      if (now > endDate) return 'completed';
+    if (programData.status === 'ongoing') {
+      if (startDate && isBefore(now, startDate)) return 'pending';
+      if (endDate && isAfter(now, endDate)) {
+        return distributionStarted ? 'completed' : 'ongoing';
+      }
       return 'ongoing';
     }
 
-    return program.status || 'pending';
+    // Check approval status
+    if (programData.approval_status === 'pending') return 'pending';
+    if (programData.approval_status === 'rejected') return 'cancelled';
+
+    // If no dates and status is completed but no distribution, treat as pending
+    if (programData.status === 'completed' && !distributionStarted) {
+      return 'pending';
+    }
+
+    return programData.status || 'pending';
   }
 
   // Transform the subsidy data to match the table format
-  const transformedPrograms = subsidyPrograms.map(program => ({
-    id: program.id,
-    programTitle: program.title,
-    programDate: new Date(program.created_at).getTime(),
-    status: determineStatus(program),
-    programID: `SP-${program.id}`,
-    creatorName: program.creator?.name || 'Unknown',
-    creatorRole: program.creator?.role || 'Unknown',
-    totalItems: program.items_summary?.total_items || 0,
-    totalValue: program.items_summary?.total_value || 0,
-    sector: program.creator?.sector || 'N/A',
-    currency: '₱',
-    startDate: program.start_date,
-    endDate: program.end_date,
-    barangay: program.barangay, // ✅ ADDED THIS LINE
-    approver: program.approver?.name || null,
-    items: program.my_items || [],
-    title: program.title,
-    description: program.description,
-    start_date: program.start_date,
-    end_date: program.end_date
-  }));
+  // Backend returns: { id, program: { id, title, creator, start_date, end_date, ... }, items, total_items, total_value }
+  const transformedPrograms = subsidyPrograms.map(program => {
+    // Extract nested program data
+    const programData = program.program || {};
+    const creator = programData.creator || {};
+    
+    return {
+      id: program.id, // ProgramBeneficiary ID
+      programId: programData.id, // SubsidyProgram ID
+      programTitle: programData.title || 'Untitled Program',
+      programDate: programData.created_at ? new Date(programData.created_at).getTime() : Date.now(),
+      status: determineStatus(programData, program),
+      programID: `SP-${programData.id || program.id}`,
+      creatorName: creator.full_name || 'Unknown',
+      creatorRole: creator.role || 'Unknown',
+      totalItems: program.total_items || program.items?.length || 0,
+      totalValue: program.total_value || 0,
+      sector: creator.sector || 'N/A',
+      currency: '₱',
+      startDate: programData.start_date,
+      endDate: programData.end_date,
+      barangay: programData.barangay || program.barangay,
+      approver: programData.approver?.full_name || null,
+      items: program.items || [],
+      title: programData.title,
+      description: programData.description,
+      start_date: programData.start_date,
+      end_date: programData.end_date,
+      // Include full program data for details modal
+      program: programData,
+      creator: creator
+    };
+  });
 
   return (
     <Card>

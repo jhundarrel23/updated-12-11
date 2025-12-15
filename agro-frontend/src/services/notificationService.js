@@ -3,7 +3,7 @@ import axiosInstance from '../api/axiosInstance';
 // Get notifications for current user
 const getNotifications = async (userRole) => {
   try {
-    const response = await axiosInstance.get(`/notifications?role=${userRole}`);
+    const response = await axiosInstance.get(`/api/notifications?role=${userRole}`);
     return response.data;
   } catch (error) {
     console.error('Error fetching notifications:', error);
@@ -14,7 +14,7 @@ const getNotifications = async (userRole) => {
 // Mark notification as read
 const markAsRead = async (notificationId) => {
   try {
-    const response = await axiosInstance.patch(`/notifications/${notificationId}/read`);
+    const response = await axiosInstance.post(`/api/notifications/${notificationId}/mark-as-read`);
     return response.data;
   } catch (error) {
     console.error('Error marking notification as read:', error);
@@ -25,7 +25,7 @@ const markAsRead = async (notificationId) => {
 // Mark all notifications as read
 const markAllAsRead = async () => {
   try {
-    const response = await axiosInstance.patch('/notifications/mark-all-read');
+    const response = await axiosInstance.post('/api/notifications/mark-all-as-read');
     return response.data;
   } catch (error) {
     console.error('Error marking all notifications as read:', error);
@@ -36,7 +36,7 @@ const markAllAsRead = async () => {
 // Create new notification
 const createNotification = async (notificationData) => {
   try {
-    const response = await axiosInstance.post('/notifications', notificationData);
+    const response = await axiosInstance.post('/api/notifications', notificationData);
     return response.data;
   } catch (error) {
     console.error('Error creating notification:', error);
@@ -47,7 +47,7 @@ const createNotification = async (notificationData) => {
 // Delete notification
 const deleteNotification = async (notificationId) => {
   try {
-    const response = await axiosInstance.delete(`/notifications/${notificationId}`);
+    const response = await axiosInstance.delete(`/api/notifications/${notificationId}`);
     return response.data;
   } catch (error) {
     console.error('Error deleting notification:', error);
@@ -58,7 +58,7 @@ const deleteNotification = async (notificationId) => {
 // Get notification count
 const getUnreadCount = async () => {
   try {
-    const response = await axiosInstance.get('/notifications/unread-count');
+    const response = await axiosInstance.get('/api/notifications/unread-count');
     return response.data.count;
   } catch (error) {
     console.error('Error fetching unread count:', error);
@@ -77,7 +77,7 @@ const subscribeToNotifications = (callback) => {
     } catch (error) {
       console.error('Error polling notifications:', error);
     }
-  }, 120000); // Poll every 2 minutes
+  }, 30000); // ✅ Poll every 30 seconds for better real-time updates
 
   return () => clearInterval(interval);
 };
@@ -88,6 +88,9 @@ const getNotificationRoutes = () => {
     // Interview notifications - redirect to coordinator interviews page
     interview_request: '/coordinator/interviews',
     interview_completed: '/coordinator/interviews',
+    rsbsa_submitted: '/coordinator/interviews',
+    rsbsa_ready_for_approval: '/management/enrollement-beneficary-management',
+    rsbsa_finalized: '/coordinator/interviews',
     
     // Beneficiary notifications - redirect to coordinator beneficiary list
     beneficiary_update: '/coordinator/Beneficiary-list',
@@ -105,7 +108,13 @@ const getNotificationRoutes = () => {
     program_submitted: '/management/Program',
     enrollment_pending: '/management/enrollement-beneficary-management',
     enrollment_approved: '/management/enrollement-beneficary-management',
-    coordinator_registration: '/management/Coordinator'
+    coordinator_registration: '/management/Coordinator',
+    inventory_low_stock: '/management/mao-inventory',
+    stock_transaction_pending: '/management/mao-inventory',
+    program_pending: '/coordinator/program-management',
+    subsidy_pending: '/management/Program',
+    subsidy_approved: '/coordinator/program-management',
+    subsidy_rejected: '/coordinator/program-management'
   };
 };
 
@@ -162,6 +171,21 @@ const getNotificationStyle = (type) => {
       color: '#FF5722',
       priority: 'high'
     },
+    rsbsa_submitted: {
+      icon: 'UserPlus',
+      color: '#1976D2',
+      priority: 'high'
+    },
+    rsbsa_ready_for_approval: {
+      icon: 'AlertTriangle',
+      color: '#FB8C00',
+      priority: 'high'
+    },
+    rsbsa_finalized: {
+      icon: 'CheckCircle',
+      color: '#4CAF50',
+      priority: 'medium'
+    },
     // Admin notification styles
     program_submitted: {
       icon: 'AlertTriangle',
@@ -182,6 +206,36 @@ const getNotificationStyle = (type) => {
       icon: 'UserPlus',
       color: '#9C27B0',
       priority: 'medium'
+    },
+    inventory_low_stock: {
+      icon: 'AlertTriangle',
+      color: '#FF5722',
+      priority: 'high'
+    },
+    stock_transaction_pending: {
+      icon: 'Settings',
+      color: '#FF9800',
+      priority: 'high'
+    },
+    program_pending: {
+      icon: 'Calendar',
+      color: '#2196F3',
+      priority: 'medium'
+    },
+    subsidy_pending: {
+      icon: 'Calendar',
+      color: '#FB8C00',
+      priority: 'high'
+    },
+    subsidy_approved: {
+      icon: 'CheckCircle',
+      color: '#4CAF50',
+      priority: 'medium'
+    },
+    subsidy_rejected: {
+      icon: 'AlertTriangle',
+      color: '#E53935',
+      priority: 'high'
     }
   };
 

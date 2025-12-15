@@ -33,21 +33,54 @@ const DamagedItemScreen = ({
 }) => {
   const theme = useTheme();
   const cameraRef = useRef(null);
-  const { markAsDamaged, submitting } = useDistribution();
+  
+  // 🆕 Use the NEW markItemAsDamaged function
+  const { markItemAsDamaged, submitting } = useDistribution();
   
   const [permission, requestPermission] = useCameraPermissions();
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const [showCamera, setShowCamera] = useState(false);
   const [damageType, setDamageType] = useState('');
   const [description, setDescription] = useState('');
+  const [additionalNotes, setAdditionalNotes] = useState('');
 
+  // 🆕 Updated damage types with proper mapping to backend values
   const damageTypes = [
-    { label: 'Physical Damage', icon: 'package-variant-closed-remove', color: '#ef4444' },
-    { label: 'Water Damage', icon: 'water-alert', color: '#3b82f6' },
-    { label: 'Torn/Broken', icon: 'alert', color: '#f59e0b' },
-    { label: 'Expired/Spoiled', icon: 'clock-alert', color: '#8b5cf6' },
-    { label: 'Manufacturing Defect', icon: 'cog-off', color: '#ec4899' },
-    { label: 'Transport Damage', icon: 'truck-alert', color: '#f97316' },
+    { 
+      label: 'Transit Damage', 
+      value: 'transit',
+      icon: 'truck-alert', 
+      color: '#f97316',
+      description: 'Damaged during transportation'
+    },
+    { 
+      label: 'Handling Damage', 
+      value: 'handling',
+      icon: 'package-variant-closed-remove', 
+      color: '#ef4444',
+      description: 'Damaged during loading/unloading'
+    },
+    { 
+      label: 'Weather Damage', 
+      value: 'weather',
+      icon: 'water-alert', 
+      color: '#3b82f6',
+      description: 'Exposed to rain/heat/moisture'
+    },
+    { 
+      label: 'Accident', 
+      value: 'accident',
+      icon: 'alert', 
+      color: '#f59e0b',
+      description: 'Dropped or involved in accident'
+    },
+    { 
+      label: 'Defective Item', 
+      value: 'defective',
+      icon: 'cog-off', 
+      color: '#8b5cf6',
+      description: 'Manufacturing or quality defect'
+    },
   ];
 
   const handleTakePhoto = async () => {
@@ -69,7 +102,9 @@ const DamagedItemScreen = ({
     }
   };
 
+  // 🆕 Updated submit handler with proper validation and data structure
   const handleSubmit = async () => {
+    // Validation
     if (!capturedPhoto) {
       Alert.alert('Photo Required', 'Please capture a photo of the damaged item');
       return;
@@ -81,32 +116,46 @@ const DamagedItemScreen = ({
     }
 
     if (!description.trim()) {
-      Alert.alert('Required', 'Please describe the damage');
+      Alert.alert('Required', 'Please describe the damage in detail');
       return;
     }
 
+    const selectedType = damageTypes.find(t => t.value === damageType);
+
     Alert.alert(
       'Report Damaged Item',
-      `This item will be marked as damaged and removed from distribution.\n\nDamage Type: ${damageType}\n\nContinue?`,
+      `This item will be marked as damaged and returned to MAO for inspection.\n\nType: ${selectedType?.label}\nDescription: ${description.trim().substring(0, 50)}...\n\nContinue?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Confirm',
           style: 'destructive',
           onPress: async () => {
-            const result = await markAsDamaged(item.id, {
-              photo: `data:image/jpeg;base64,${capturedPhoto.base64}`,
-              remarks: `${damageType}: ${description.trim()}`
+            // 🆕 Use the NEW API structure
+            const result = await markItemAsDamaged(item.id, {
+              damage_type: damageType,                           // Required: transit|handling|weather|accident|defective
+              reason: description.trim(),                        // Required: Main description
+              damage_photo: `data:image/jpeg;base64,${capturedPhoto.base64}`, // Required: Base64 photo
+              additional_notes: additionalNotes.trim() || null, // Optional: Additional details
             });
             
             if (result.success) {
               Alert.alert(
-                'Success',
-                'Item marked as damaged',
-                [{ text: 'OK', onPress: () => onNavigateBack() }]
+                'Damage Reported',
+                result.message + '\n\nNext Steps:\n' + 
+                (result.data?.next_steps?.join('\n') || 'Return damaged items to MAO office for inspection.'),
+                [
+                  { 
+                    text: 'OK', 
+                    onPress: () => {
+                      console.log('Damage report successful:', result.data);
+                      onNavigateBack();
+                    }
+                  }
+                ]
               );
             } else {
-              Alert.alert('Error', result.error || 'Failed to update status');
+              Alert.alert('Error', result.error || 'Failed to report damage');
             }
           }
         }
@@ -193,7 +242,7 @@ const DamagedItemScreen = ({
             <View style={styles.alertContent}>
               <MaterialCommunityIcons name="alert" size={20} color="#b91c1c" />
               <Text style={[styles.alertText, { color: '#991b1b' }]}>
-                Document the damage with a photo and description. This item will be removed from distribution.
+                Document the damage with a photo and description. The item will be returned to MAO for inspection and inventory adjustment.
               </Text>
             </View>
           </Card.Content>
@@ -214,6 +263,9 @@ const DamagedItemScreen = ({
                 <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }}>
                   Quantity: {item.quantity} {item.unit}
                 </Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                  Status: {item.status?.replace('_', ' ').toUpperCase()}
+                </Text>
               </View>
             </View>
 
@@ -224,10 +276,13 @@ const DamagedItemScreen = ({
                   <MaterialCommunityIcons name="account" size={24} color={theme.colors.primary} />
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text variant="titleMedium" style={{ fontWeight: 'bold' }}>
-                      {beneficiary.full_name}
+                      {beneficiary.full_name || beneficiary.name}
                     </Text>
                     <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }}>
                       {beneficiary.rsbsa_number || 'No RSBSA'}
+                    </Text>
+                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                      {beneficiary.barangay}
                     </Text>
                   </View>
                 </View>
@@ -245,7 +300,7 @@ const DamagedItemScreen = ({
                   Damage Photo
                 </Text>
                 <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                  Take a clear photo of the damage
+                  Take a clear photo showing the damage
                 </Text>
               </View>
               <Chip 
@@ -294,19 +349,19 @@ const DamagedItemScreen = ({
           </Card.Content>
         </Card>
 
-        {/* Damage Type */}
+        {/* Damage Type - 🆕 Updated with value-based selection */}
         <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
               Type of Damage *
             </Text>
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginBottom: 16 }}>
-              Select the type that best describes the damage
+              Select the category that best describes the damage
             </Text>
 
             <View style={styles.damageTypeGrid}>
               {damageTypes.map((type, index) => {
-                const isSelected = damageType === type.label;
+                const isSelected = damageType === type.value;
                 return (
                   <View 
                     key={index}
@@ -318,7 +373,7 @@ const DamagedItemScreen = ({
                         borderWidth: isSelected ? 2 : 0
                       }
                     ]}
-                    onTouchEnd={() => setDamageType(type.label)}
+                    onTouchEnd={() => setDamageType(type.value)} // 🆕 Use value instead of label
                   >
                     <MaterialCommunityIcons 
                       name={type.icon} 
@@ -336,6 +391,14 @@ const DamagedItemScreen = ({
                     >
                       {type.label}
                     </Text>
+                    {isSelected && (
+                      <MaterialCommunityIcons 
+                        name="check-circle" 
+                        size={16} 
+                        color={type.color}
+                        style={{ position: 'absolute', top: 8, right: 8 }}
+                      />
+                    )}
                   </View>
                 );
               })}
@@ -343,24 +406,51 @@ const DamagedItemScreen = ({
           </Card.Content>
         </Card>
 
-        {/* Description */}
+        {/* Description - 🆕 Updated label and placeholder */}
         <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
               Damage Description *
             </Text>
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginBottom: 12 }}>
-              Provide detailed information about the damage
+              Explain what happened and how the damage occurred
             </Text>
 
             <TextInput
               mode="outlined"
-              placeholder="Describe the damage, when it occurred, and any other relevant details..."
+              placeholder="Example: Box fell during loading, items inside were crushed and packaging torn..."
               value={description}
               onChangeText={setDescription}
               multiline
-              numberOfLines={5}
+              numberOfLines={4}
               style={{ backgroundColor: 'transparent' }}
+              maxLength={500}
+            />
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4, textAlign: 'right' }}>
+              {description.length}/500
+            </Text>
+          </Card.Content>
+        </Card>
+
+        {/* 🆕 Additional Notes Section */}
+        <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card.Content>
+            <Text variant="titleMedium" style={styles.sectionTitle}>
+              Additional Notes (Optional)
+            </Text>
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginBottom: 12 }}>
+              Any other relevant information
+            </Text>
+
+            <TextInput
+              mode="outlined"
+              placeholder="Other details, witness information, circumstances, etc."
+              value={additionalNotes}
+              onChangeText={setAdditionalNotes}
+              multiline
+              numberOfLines={3}
+              style={{ backgroundColor: 'transparent' }}
+              maxLength={1000}
             />
           </Card.Content>
         </Card>
@@ -371,12 +461,19 @@ const DamagedItemScreen = ({
             mode="contained"
             icon="check-circle"
             onPress={handleSubmit}
-            disabled={submitting}
+            disabled={submitting || !capturedPhoto || !damageType || !description.trim()}
             loading={submitting}
-            style={[styles.submitButton, { backgroundColor: '#b91c1c' }]}
+            style={[
+              styles.submitButton, 
+              { 
+                backgroundColor: (!capturedPhoto || !damageType || !description.trim()) 
+                  ? theme.colors.surfaceDisabled 
+                  : '#b91c1c' 
+              }
+            ]}
             contentStyle={{ paddingVertical: 12 }}
           >
-            {submitting ? 'Processing...' : 'Report as Damaged'}
+            {submitting ? 'Reporting Damage...' : 'Report as Damaged'}
           </Button>
           
           <Button
@@ -495,6 +592,7 @@ const styles = StyleSheet.create({
     padding: 12,
     justifyContent: 'center',
     alignItems: 'center',
+    position: 'relative',
   },
   actionContainer: {
     paddingHorizontal: 16,

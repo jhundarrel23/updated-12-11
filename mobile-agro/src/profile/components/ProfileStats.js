@@ -2,6 +2,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '../../constants/colors';
 import { SPACING, RADIUS } from '../../constants/layout';
 import { TYPOGRAPHY } from '../../constants/typography';
@@ -14,19 +15,19 @@ const ProfileStats = ({ profileData }) => {
       label: 'Programs',
       value: profileData?.totalPrograms || 0,
       color: theme.colors.primary,
-      icon: '📊'
+      icon: 'chart-bar'
     },
     {
       label: 'Beneficiaries',
       value: profileData?.totalBeneficiaries || 0,
       color: theme.colors.secondary,
-      icon: '👥'
+      icon: 'account-group'
     },
     {
       label: 'Distributions',
       value: profileData?.totalDistributions || 0,
       color: theme.colors.tertiary,
-      icon: '📦'
+      icon: 'package-variant'
     }
   ];
 
@@ -37,7 +38,7 @@ const ProfileStats = ({ profileData }) => {
       <View style={styles.statsGrid}>
         {stats.map((stat, index) => (
           <View key={index} style={styles.statItem}>
-            <Text style={styles.statIcon}>{stat.icon}</Text>
+            <MaterialCommunityIcons name={stat.icon} size={24} color={stat.color} style={styles.statIcon} />
             <Text style={[styles.statValue, { color: stat.color }]}>
               {stat.value}
             </Text>
@@ -81,7 +82,6 @@ const styles = StyleSheet.create({
     marginHorizontal: SPACING.xs,
   },
   statIcon: {
-    fontSize: 24,
     marginBottom: SPACING.sm,
   },
   statValue: {

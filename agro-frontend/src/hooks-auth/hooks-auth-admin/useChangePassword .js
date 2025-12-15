@@ -30,43 +30,29 @@ const useChangePassword = () => {
   };
 
   const handleChangePassword = async () => {
-    console.log('🔄 Starting password change process...');
     setError('');
     setSuccess('');
     setIsLoading(true);
 
     const { current_password, new_password, new_password_confirmation } = formData;
-
-    console.log('📝 Form data:', {
-      current_password: current_password ? '***' : 'empty',
-      new_password: new_password ? '***' : 'empty',
-      new_password_confirmation: new_password_confirmation ? '***' : 'empty',
-    });
-
     // Validation
     if (!current_password || !new_password || !new_password_confirmation) {
-      console.log('❌ Validation failed: Missing fields');
       setError('Please fill in all fields.');
       setIsLoading(false);
       return;
     }
 
     if (new_password !== new_password_confirmation) {
-      console.log('❌ Validation failed: Passwords do not match');
       setError('New password and confirmation do not match.');
       setIsLoading(false);
       return;
     }
 
     if (new_password.length < 6) {
-      console.log('❌ Validation failed: Password too short');
       setError('New password must be at least 6 characters long.');
       setIsLoading(false);
       return;
     }
-
-    console.log('✅ Validation passed, sending request...');
-
     try {
       const response = await axiosInstance.post(
         '/api/admin/change-password',
@@ -76,9 +62,6 @@ const useChangePassword = () => {
           new_password_confirmation,
         }
       );
-
-      console.log('✅ Password change successful:', response.data);
-
       setSuccess(response.data.message || 'Password changed successfully!');
       
       // Clear form after success
@@ -87,9 +70,6 @@ const useChangePassword = () => {
         new_password: '',
         new_password_confirmation: '',
       });
-
-      console.log('✅ Form cleared');
-
     } catch (err) {
       console.error('❌ Password change failed:', err);
       
@@ -110,12 +90,10 @@ const useChangePassword = () => {
       }
     } finally {
       setIsLoading(false);
-      console.log('🏁 Password change process completed');
     }
   };
 
   const resetForm = () => {
-    console.log('🔄 Resetting form...');
     setFormData({
       current_password: '',
       new_password: '',
@@ -123,7 +101,6 @@ const useChangePassword = () => {
     });
     setError('');
     setSuccess('');
-    console.log('✅ Form reset complete');
   };
 
   return {

@@ -18,7 +18,6 @@ const getStoredUser = () => {
 
     return null;
   } catch (error) {
-    console.error('Failed to parse user from storage', error);
     sessionStorage.removeItem('user');
     localStorage.removeItem('user');
     return null;
@@ -37,9 +36,7 @@ const useUser = () => {
       if (u) {
         setUser(u);
         setError(null);
-        console.log('Logged-in user:', u);
       } else {
-        console.log('No user found in storage');
         setUser(null);
         setError('Unauthenticated. Please log in.');
       }

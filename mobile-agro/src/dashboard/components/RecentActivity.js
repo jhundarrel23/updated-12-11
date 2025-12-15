@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '../../constants/colors';
 import { SPACING, RADIUS, SHADOWS } from '../../constants/layout';
 import { TYPOGRAPHY } from '../../constants/typography';
@@ -10,7 +11,7 @@ const RecentActivity = ({
   onSeeAllPress 
 }) => {
   const getStatusIcon = (status) => {
-    return status === 'distributed' ? '✓' : '⏳';
+    return status === 'distributed' ? 'check-circle' : 'clock-outline';
   };
 
   const getStatusStyle = (status) => {
@@ -45,9 +46,11 @@ const RecentActivity = ({
                 <Text style={styles.rsbsaNumber}>{beneficiary.rsbsaNumber}</Text>
               </View>
               <View style={styles.statusContainer}>
-                <Text style={[styles.statusIcon, getStatusStyle(beneficiary.status)]}>
-                  {getStatusIcon(beneficiary.status)}
-                </Text>
+                <MaterialCommunityIcons
+                  name={getStatusIcon(beneficiary.status)}
+                  size={20}
+                  color={beneficiary.status === 'distributed' ? '#047857' : '#d97706'}
+                />
               </View>
             </View>
           </TouchableOpacity>
@@ -121,21 +124,7 @@ const styles = StyleSheet.create({
   },
   statusContainer: {
     alignItems: 'center',
-  },
-  statusIcon: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    borderRadius: RADIUS.full,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  distributedStatus: {
-    backgroundColor: '#d1fae5', // emerald-100
-    color: '#047857', // emerald-700
-  },
-  pendingStatus: {
-    backgroundColor: '#fef3c7', // amber-100
-    color: '#d97706', // amber-700
+    justifyContent: 'center',
   },
 });
 

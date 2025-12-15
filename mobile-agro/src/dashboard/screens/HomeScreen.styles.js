@@ -117,7 +117,7 @@ export const styles = StyleSheet.create({
 
   // Section styles
   section: {
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.xl,
     paddingHorizontal: SPACING.md,
   },
   sectionHeader: {

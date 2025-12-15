@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Card, 
   CircularProgress, 
@@ -11,38 +11,64 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import RecentBeneficiaryTable from './RecentBeneficiaryTable';
 import axiosInstance from '../../../api/axiosInstance';
 
+const DEFAULT_FILTERS = Object.freeze({
+  rsbsa_status: 'all',
+  application_status: 'all'
+});
+
 function RecentBeneficiary() {
   const [beneficiaries, setBeneficiaries] = useState([]);
   const [statistics, setStatistics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [coordinatorInfo, setCoordinatorInfo] = useState(null);
+  const [activeFilters, setActiveFilters] = useState(DEFAULT_FILTERS);
+  const [filterSummary, setFilterSummary] = useState(null);
+  const filtersRef = useRef(DEFAULT_FILTERS);
 
-  // ✅ NEW: Fetch all beneficiaries
-  const fetchBeneficiaries = async () => {
+  const fetchBeneficiaries = useCallback(async (overrides = null) => {
+    const effectiveFilters = overrides 
+      ? { ...filtersRef.current, ...overrides }
+      : filtersRef.current;
+
+    if (overrides) {
+      filtersRef.current = effectiveFilters;
+      setActiveFilters(effectiveFilters);
+    }
+
+    const params = {};
+    if (effectiveFilters.rsbsa_status && effectiveFilters.rsbsa_status !== 'all') {
+      params.rsbsa_status = effectiveFilters.rsbsa_status;
+    }
+    if (effectiveFilters.application_status && effectiveFilters.application_status !== 'all') {
+      params.application_status = effectiveFilters.application_status;
+    }
+
     try {
       setLoading(true);
       setError(null);
       
-      const res = await axiosInstance.get('api/rsbsa/coordinator-beneficiaries/my-beneficiaries');
+      const res = await axiosInstance.get('api/rsbsa/coordinator-beneficiaries/my-beneficiaries', { params });
 
       if (res.data?.success) {
         setBeneficiaries(res.data.data || []);
         setStatistics(res.data.statistics || null);
+        setFilterSummary(res.data.filter_summary || null);
         
-        // Store coordinator info from API response
         if (res.data.coordinator_info) {
           setCoordinatorInfo(res.data.coordinator_info);
         }
       } else {
         setBeneficiaries([]);
         setStatistics(null);
+        setFilterSummary(res.data?.filter_summary || null);
         setError(res.data?.message || 'No beneficiaries found');
       }
     } catch (err) {
       console.error('Error fetching beneficiaries:', err);
       setBeneficiaries([]);
       setStatistics(null);
+      setFilterSummary(null);
       
       if (err.response?.status === 403) {
         setError('Access denied. Please check your coordinator permissions.');
@@ -54,7 +80,7 @@ function RecentBeneficiary() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   // ✅ NEW: Fetch single beneficiary by ID
   const fetchBeneficiaryById = async (id) => {
@@ -113,7 +139,7 @@ function RecentBeneficiary() {
 
   useEffect(() => {
     fetchBeneficiaries();
-  }, []);
+  }, [fetchBeneficiaries]);
 
   const handleRefresh = () => {
     fetchBeneficiaries();
@@ -180,9 +206,11 @@ function RecentBeneficiary() {
         beneficiaries={beneficiaries} 
         statistics={statistics}
         coordinatorInfo={coordinatorInfo}
-        onRefresh={fetchBeneficiaries}
         onFetchById={fetchBeneficiaryById}
         onRemove={removeBeneficiary}
+        filters={activeFilters}
+        filterSummary={filterSummary}
+        onFilterChange={fetchBeneficiaries}
       />
     </Box>
   );

@@ -162,11 +162,8 @@ function AddItemModal({ open, onClose, onSubmit }) {
           is_trackable_stock: true,
           description: null
         };
-
-        console.log('Creating item with payload:', itemPayload);
         const itemResponse = await axiosInstance.post('/api/inventory/items', itemPayload);
         itemId = itemResponse.data.id || itemResponse.data.data?.id;
-        console.log('Item created with ID:', itemId);
       }
       
       // Validate location ID
@@ -195,7 +192,7 @@ function AddItemModal({ open, onClose, onSubmit }) {
         }
       }
 
-      // Create batch
+      // ✅ FIXED: Create batch (backend creates stock automatically)
       const batchPayload = {
         inventory_id: itemId,
         batch_number: formData.batchNumber.trim(),
@@ -207,107 +204,67 @@ function AddItemModal({ open, onClose, onSubmit }) {
         remarks: formData.remarks || null,
         source: formData.source || 'Manual Entry'
       };
-
-      console.log('Creating batch with payload:', batchPayload);
       const batchResponse = await axiosInstance.post('/api/inventory/batches', batchPayload);
-      const batchId = batchResponse.data.id || batchResponse.data.data?.id;
-      console.log('Batch created with ID:', batchId);
+      
+      // ✅ FIXED: Correctly extract stock_id from response with multiple fallbacks
+      const responseData = batchResponse.data?.data || batchResponse.data;
+      const stockId = responseData?.stock_id || 
+                      batchResponse.data?.stock_id ||
+                      responseData?.batch?.stock_id;
+      const batchId = responseData?.batch?.id || responseData?.id || batchResponse.data?.id;
+      if (!stockId) {
+        console.error('❌ Stock ID not returned from backend!', {
+          fullResponse: batchResponse.data,
+          responseData: responseData,
+          attemptedPaths: [
+            'responseData.stock_id',
+            'batchResponse.data.stock_id',
+            'responseData.batch.stock_id'
+          ]
+        });
+        throw new Error('Stock creation failed - no stock_id returned');
+      }
 
-      // Create stock record
-      try {
-        // Get current user ID
-        let currentUserId = null;
-        try {
-          const userStr = localStorage.getItem('user') || sessionStorage.getItem('user');
-          if (userStr) {
-            const user = JSON.parse(userStr);
-            currentUserId = user.id || user.user_id;
-          }
-        } catch (userErr) {
-          console.error('Error getting user ID:', userErr);
-        }
-
-        const stockPayload = {
-          inventory_id: itemId,
-          inventory_batch_id: batchId,
-          quantity: quantity,
-          movement_type: 'stock_in',
-          transaction_type: formData.transactionType || 'purchase',
-          unit_cost: unitValue,
-          total_value: totalValue,
-          reference_number: formData.referenceNumber || formData.batchNumber.trim(),
-          source: formData.source || 'Manual Entry',
-          transaction_date: dateReceived,
-          expiry_date: expiryDate,
-          remarks: formData.remarks || `Batch ${formData.batchNumber.trim()} - Stock In`,
-          status: 'approved',
-          is_verified: true,
-          transacted_by: currentUserId
-        };
-        
-        console.log('Creating stock with payload:', stockPayload);
-        const stockResponse = await axiosInstance.post('/api/inventory/stocks', stockPayload);
-        const stockId = stockResponse.data.id || stockResponse.data.data?.id;
-        console.log('Stock created with ID:', stockId);
-
-        // Upload attachments if any
-        if (attachments.length > 0 && stockId) {
-          console.log(`📎 Uploading ${attachments.length} attachment(s) for stock ID: ${stockId}`);
+      // ✅ Upload attachments to the stock that backend created
+      if (attachments.length > 0 && stockId) {
+        const uploadPromises = attachments.map((file, index) => {
+          const formDataUpload = new FormData();
+          formDataUpload.append('file', file);
+          formDataUpload.append('inventory_stock_id', stockId);
           
-          const uploadPromises = attachments.map((file, index) => {
-            const formDataUpload = new FormData();
-            formDataUpload.append('file', file);
-            formDataUpload.append('inventory_stock_id', stockId);
-            
-            console.log(`📤 Uploading attachment ${index + 1}/${attachments.length}:`, {
-              name: file.name,
-              size: `${(file.size / 1024).toFixed(2)} KB`,
-              type: file.type,
-              stockId: stockId
+          return axiosInstance.post('/api/inventory/attachments', formDataUpload, {
+            timeout: 30000
+          }).then((response) => {
+            return { success: true, data: response.data };
+          }).catch((uploadErr) => {
+            console.error(`❌ Error uploading attachment ${index + 1} (${file.name}):`, {
+              message: uploadErr.message,
+              response: uploadErr.response?.data,
+              status: uploadErr.response?.status
             });
-            
-            // ✅ Don't set Content-Type - let browser handle it with boundary
-            return axiosInstance.post('/api/inventory/attachments', formDataUpload, {
-              timeout: 30000 // 30 second timeout
-            }).then((response) => {
-              console.log(`✅ Successfully uploaded attachment ${index + 1}:`, response.data);
-              return { success: true, data: response.data };
-            }).catch((uploadErr) => {
-              console.error(`❌ Error uploading attachment ${index + 1} (${file.name}):`, {
-                message: uploadErr.message,
-                response: uploadErr.response?.data,
-                status: uploadErr.response?.status,
-                statusText: uploadErr.response?.statusText
-              });
-              return { success: false, error: uploadErr, fileName: file.name };
-            });
+            return { success: false, error: uploadErr, fileName: file.name };
           });
-          
-          const results = await Promise.allSettled(uploadPromises);
-          const successful = results.filter(r => r.status === 'fulfilled' && r.value.success).length;
-          const failed = results.filter(r => r.status === 'rejected' || (r.status === 'fulfilled' && !r.value.success)).length;
-          
-          console.log(`📊 Attachment upload complete: ${successful} successful, ${failed} failed`);
-          
-          if (failed > 0) {
-            const failedFiles = results
-              .filter(r => r.status === 'fulfilled' && !r.value.success)
-              .map(r => r.value.fileName)
-              .join(', ');
-            console.warn('⚠️ Failed attachments:', failedFiles);
-            setError(`Item saved successfully, but ${failed} attachment(s) failed to upload: ${failedFiles}`);
-          }
+        });
+        
+        const results = await Promise.allSettled(uploadPromises);
+        const successful = results.filter(r => r.status === 'fulfilled' && r.value.success).length;
+        const failed = results.filter(r => r.status === 'rejected' || (r.status === 'fulfilled' && !r.value.success)).length;
+        if (failed > 0) {
+          const failedFiles = results
+            .filter(r => r.status === 'fulfilled' && !r.value.success)
+            .map(r => r.value.fileName)
+            .join(', ');
+          console.warn('⚠️ Some attachments failed:', failedFiles);
+          setError(`Item saved successfully, but ${failed} attachment(s) failed to upload: ${failedFiles}`);
         }
-      } catch (stockErr) {
-        console.error('❌ Error creating stock record:', stockErr);
-        setError('Item and batch created, but stock record failed. Please check logs.');
       }
 
       // Call onSubmit callback
       if (onSubmit) {
         onSubmit({ 
           itemId, 
-          batchId: batchId || batchResponse.data.id,
+          batchId,
+          stockId,
           batchData: batchPayload 
         });
       }

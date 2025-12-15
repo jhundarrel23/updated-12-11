@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 
+    Network Security Configuration for Android
+    
+    IMPORTANT NOTES:
+    1. This file is only used in custom builds (not Expo Go)
+    2. For Expo Go, SSL validation is handled by the system
+    3. If you're getting SSL errors in Expo Go, ensure your Hostinger SSL certificate is valid
+    
+    For Production:
+    - Remove the base-config with cleartextTrafficPermitted if using HTTPS only
+    - Add your specific domain with proper certificate pinning if needed
+    -->
+    
+    <base-config cleartextTrafficPermitted="true">
+        <!-- Trust system certificates -->
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    
+    <!-- 
+    If you need to trust a specific domain (e.g., Hostinger):
+    Replace YOUR_DOMAIN.com with your actual Hostinger domain
+    -->
+    <!--
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">YOUR_DOMAIN.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+    -->
+</network-security-config>
+

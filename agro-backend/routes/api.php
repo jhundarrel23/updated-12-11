@@ -37,6 +37,8 @@ use App\Http\Controllers\Api\InventoryBatchController;
 use App\Http\Controllers\Api\InventoryLocationController;
 use App\Http\Controllers\Api\InventoryAttachmentController;
 use App\Http\Controllers\Api\Mobile\MobileDistributionController;
+use App\Http\Controllers\Api\StockRoomVerificationController;
+use App\Http\Controllers\Api\InventoryMovementAnalyticsController;
 
 // ==================== PUBLIC ROUTES (NO AUTHENTICATION) ====================
 
@@ -79,12 +81,22 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/programs/{programId}', [App\Http\Controllers\Api\DistributionPhotoController::class, 'getProgramPhotos']);
     });
     
-    // Notifications
+    // ==================== NOTIFICATIONS ====================
     Route::prefix('notifications')->group(function () {
-        Route::get('/', [App\Http\Controllers\Api\NotificationController::class, 'index']);
-        Route::get('/unread-count', [App\Http\Controllers\Api\NotificationController::class, 'unreadCount']);
-        Route::patch('/{id}/read', [App\Http\Controllers\Api\NotificationController::class, 'markAsRead']);
-        Route::patch('/mark-all-read', [App\Http\Controllers\Api\NotificationController::class, 'markAllAsRead']);
+        // Universal endpoints (work for all roles)
+        Route::get('/', [NotificationController::class, 'index']);
+        Route::get('/unread-count', [NotificationController::class, 'unreadCount']);
+        Route::post('/{id}/mark-as-read', [NotificationController::class, 'markAsRead']);
+        Route::post('/mark-all-as-read', [NotificationController::class, 'markAllAsRead']);
+        Route::delete('/{id}', [NotificationController::class, 'delete']);
+        Route::delete('/read/all', [NotificationController::class, 'deleteAllRead']);
+        Route::delete('/read/old', [NotificationController::class, 'deleteOldRead']);
+        
+        // Role-specific endpoints (backward compatibility)
+        Route::get('/coordinator', [NotificationController::class, 'coordinatorNotifications']);
+        Route::get('/coordinator/unread-count', [NotificationController::class, 'coordinatorUnreadCount']);
+        Route::get('/admin', [NotificationController::class, 'adminNotifications']);
+        Route::get('/admin/unread-count', [NotificationController::class, 'adminUnreadCount']);
     });
     
     // Enrollment Interview routes
@@ -112,6 +124,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/coordinator/change-password', [CoordinatorController::class, 'resetPassword']);
     Route::post('/coordinator/force-reset-password', [CoordinatorController::class, 'forceResetPassword']);
     Route::put('/coordinators/{id}', [CoordinatorController::class, 'update']);
+    Route::post('/coordinators/change-password', [CoordinatorController::class, 'changePassword']);
 
     // -------------------- INVENTORY MANAGEMENT --------------------
     Route::prefix('inventory')->group(function () {
@@ -122,10 +135,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/items/{id}', [InventoryController::class, 'update']);
         Route::delete('/items/{id}', [InventoryController::class, 'destroy']);
 
+        Route::get('/recent-sources', [InventoryController::class, 'recentSources']);
+
+        Route::get('/items/{id}/reservations', [InventoryController::class, 'getReservations']);
+
         // Inventory Batches
         Route::prefix('batches')->group(function () {
             Route::get('/', [InventoryBatchController::class, 'index']);
             Route::post('/', [InventoryBatchController::class, 'store']);
+            Route::post('/{id}/expire', [InventoryStockController::class, 'writeOffExpiredBatch']);
             Route::get('/{id}', [InventoryBatchController::class, 'show']);
             Route::put('/{id}', [InventoryBatchController::class, 'update']);
             Route::delete('/{id}', [InventoryBatchController::class, 'destroy']);
@@ -142,6 +160,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Stock Management
         Route::prefix('stocks')->group(function () {
+            // ✅ SPECIFIC ROUTES FIRST (before dynamic /{id})
+            Route::get('/history', [InventoryStockController::class, 'history']);
+            Route::get('/filter-options', [InventoryStockController::class, 'getFilterOptions']);
+            Route::get('/export', [InventoryStockController::class, 'export']);
+            
+            // ✅ NEW: Distribution tracking routes
+            Route::get('/distribution-flow/{itemId}', [InventoryStockController::class, 'getDistributionFlow']);
+            Route::get('/pending-verifications', [InventoryStockController::class, 'getPendingVerifications']);
+            
+            // ✅ GENERAL CRUD ROUTES AFTER
             Route::get('/', [InventoryStockController::class, 'index']);
             Route::post('/', [InventoryStockController::class, 'store']);
             Route::get('/{id}', [InventoryStockController::class, 'show']);
@@ -157,69 +185,99 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/{id}', [InventoryAttachmentController::class, 'destroy']);
             Route::get('/stock/{stockId}', [InventoryAttachmentController::class, 'getByStock']);
         });
-    });
 
-    // ========================================
-    // SUBSIDY PROGRAMS - UPDATED WITH NEW ENDPOINTS
-    // ========================================
+ Route::prefix('analytics')->group(function () {
 
-Route::prefix('subsidy-programs')->group(function () {
-
-    Route::get('/my-beneficiary-programs', [SubsidyProgramController::class, 'myBeneficiaryPrograms']);
-    Route::get('/my-beneficiary-programs/{id}', [SubsidyProgramController::class, 'myBeneficiaryProgramDetails']);
-
-    Route::get('/history', [SubsidyProgramController::class, 'history']);
-
-    Route::get('/', [SubsidyProgramController::class, 'index']);
-    Route::post('/', [SubsidyProgramController::class, 'store']);
-    Route::get('/{id}', [SubsidyProgramController::class, 'show'])->whereNumber('id');
-    Route::put('/{id}', [SubsidyProgramController::class, 'update'])->whereNumber('id');
-    Route::delete('/{id}', [SubsidyProgramController::class, 'destroy'])->whereNumber('id');
-
-    Route::post('/{id}/approve', [SubsidyProgramController::class, 'approve'])->whereNumber('id');
-    Route::post('/{id}/cancel', [SubsidyProgramController::class, 'cancel'])->whereNumber('id');
-    Route::post('/{id}/complete', [SubsidyProgramController::class, 'complete'])->whereNumber('id');
-
-    Route::get('/{programId}/available-beneficiaries', [SubsidyProgramController::class, 'getAvailableBeneficiaries']);
-    Route::post('/{programId}/add-beneficiary', [SubsidyProgramController::class, 'addBeneficiary']);
-    Route::delete('/program-beneficiaries/{programBeneficiaryId}', [SubsidyProgramController::class, 'removeBeneficiary']);
-
-    Route::get('/available-inventories', [SubsidyProgramController::class, 'getAvailableInventories']);
-    Route::get('/inventory/{inventoryId}/available-batches', [SubsidyProgramController::class, 'getAvailableBatches']);
-
-    Route::post('/program-beneficiaries/{programBeneficiaryId}/add-item', [SubsidyProgramController::class, 'addItemToBeneficiary']);
-    Route::put('/program-items/{itemId}', [SubsidyProgramController::class, 'updateItem']);
-    Route::delete('/program-items/{itemId}', [SubsidyProgramController::class, 'removeItem']);
-
-    Route::get('/inventory/{inventoryId}/available-batches', [SubsidyProgramController::class, 'getAvailableBatches']);
-    Route::post('/allocate-item-from-batch', [SubsidyProgramController::class, 'allocateItemFromBatch']);
-    Route::post('/items/bulk-allocate', [SubsidyProgramController::class, 'bulkAllocateBatches']);
+    Route::get('/stock-levels-with-locations', [InventoryMovementAnalyticsController::class, 'getStockLevelsWithLocations']);
     
-
-    Route::get('/items/{itemId}/trail', [SubsidyProgramController::class, 'getItemDistributionTrail']);
-    Route::get('/{programId}/distribution-summary', [SubsidyProgramController::class, 'getProgramDistributionSummary']);
-    Route::get('/{programId}/statistics', [SubsidyProgramController::class, 'getProgramStatistics']);
-    Route::get('/batches/{batchId}/allocations', [SubsidyProgramController::class, 'getBatchAllocationDetails']);
+    Route::get('/recent-movements', [InventoryMovementAnalyticsController::class, 'getRecentStockMovements']);
+   
+    Route::get('/batch-movement-history/{batchId}', [InventoryMovementAnalyticsController::class, 'getBatchMovementHistory']);
     
-    Route::post('/items/{itemId}/update-status', [SubsidyProgramController::class, 'updateItemStatus']);
+    Route::get('/graph-data', [InventoryMovementAnalyticsController::class, 'getAnalyticsGraphData']);
+    
+    Route::get('/summary', [InventoryMovementAnalyticsController::class, 'getSummary']);
+  
+    Route::get('/trends', [InventoryMovementAnalyticsController::class, 'getTrends']);
 
-    Route::post('/items/{itemId}/distribute', [SubsidyProgramController::class, 'distributeItemById']);
-    Route::post('/items/{itemId}/unclaim', [SubsidyProgramController::class, 'unclaimItemById']);
+    Route::get('/top-items', [InventoryMovementAnalyticsController::class, 'getTopItems']);
 
-    Route::post('/program-items/{itemId}/update-movement-status', [SubsidyProgramController::class, 'updateMovementStatus']);
-    Route::post('/program-items/{itemId}/confirm-distribution', [SubsidyProgramController::class, 'confirmDistribution']);
-    Route::post('/program-items/{itemId}/return', [SubsidyProgramController::class, 'returnItem']);
-    Route::post('/program-items/bulk-update-status', [SubsidyProgramController::class, 'bulkUpdateItemStatus']);
+    Route::get('/expiring-soon', [InventoryMovementAnalyticsController::class, 'getExpiringSoon']);
+    
+    Route::get('/stock-levels', [InventoryMovementAnalyticsController::class, 'getStockLevels']);
 
-    Route::get('/program-items/{itemId}/trace', [SubsidyProgramController::class, 'traceBeneficiaryItem']);
-    Route::get('/program-beneficiaries/{programBeneficiaryId}/trace-all-items', [SubsidyProgramController::class, 'traceBeneficiaryAllItems']);
-    Route::get('/inventory-batches/{batchId}/trace-allocations', [SubsidyProgramController::class, 'traceBatchAllocations']);
-    Route::get('/program-items/{itemId}/movement-timeline', [SubsidyProgramController::class, 'getItemMovementTimeline']);
-    Route::get('/search-beneficiary-items', [SubsidyProgramController::class, 'searchBeneficiaryItems']);
-    Route::get('/{programId}/distribution-history', [SubsidyProgramController::class, 'getDistributionHistory']);
-    Route::get('/statistics/distribution-summary', [SubsidyProgramController::class, 'getDistributionStatistics']);
+    Route::get('/transaction-types', [InventoryMovementAnalyticsController::class, 'getTransactionTypes']);
+    
+    Route::get('/dashboard', [InventoryMovementAnalyticsController::class, 'getDashboard']);
+    
+    Route::post('/record-stock-movement', [InventoryMovementAnalyticsController::class, 'recordStockMovement']);
 });
+}); 
 
+    
+    Route::prefix('subsidy-programs')->group(function () {
+
+        // Beneficiary endpoints - using MobileDistributionController methods
+        Route::get('/my-programs', [MobileDistributionController::class, 'myBeneficiaryPrograms']);
+        Route::get('/my-programs/{id}', [MobileDistributionController::class, 'myBeneficiaryProgramDetails']);
+        Route::get('/my-items/{itemId}/distribution-trail', [MobileDistributionController::class, 'getMyItemDistributionTrail']);
+        
+        // Legacy alias routes (for backward compatibility)
+        Route::get('/my-beneficiary-programs', [MobileDistributionController::class, 'myBeneficiaryPrograms']);
+        Route::get('/my-beneficiary-programs/{id}', [MobileDistributionController::class, 'myBeneficiaryProgramDetails']);
+
+        // ✅ Beneficiary subsidy history endpoint
+        Route::get('/my-beneficiary-subsidy-history', [SubsidyProgramController::class, 'myBeneficiarySubsidyHistory']);
+
+        Route::get('/history', [SubsidyProgramController::class, 'history']);
+
+        Route::get('/', [SubsidyProgramController::class, 'index']);
+        Route::post('/', [SubsidyProgramController::class, 'store']);
+        Route::get('/{id}', [SubsidyProgramController::class, 'show'])->whereNumber('id');
+        Route::put('/{id}', [SubsidyProgramController::class, 'update'])->whereNumber('id');
+        Route::delete('/{id}', [SubsidyProgramController::class, 'destroy'])->whereNumber('id');
+
+        Route::post('/{id}/approve', [SubsidyProgramController::class, 'approve'])->whereNumber('id');
+        Route::post('/{id}/cancel', [SubsidyProgramController::class, 'cancel'])->whereNumber('id');
+        Route::post('/{id}/complete', [SubsidyProgramController::class, 'complete'])->whereNumber('id');
+
+        Route::get('/{programId}/available-beneficiaries', [SubsidyProgramController::class, 'getAvailableBeneficiaries']);
+        Route::post('/{programId}/add-beneficiary', [SubsidyProgramController::class, 'addBeneficiary']);
+        Route::delete('/program-beneficiaries/{programBeneficiaryId}', [SubsidyProgramController::class, 'removeBeneficiary']);
+
+        Route::get('/available-inventories', [SubsidyProgramController::class, 'getAvailableInventories']);
+        Route::get('/inventory/{inventoryId}/available-batches', [SubsidyProgramController::class, 'getAvailableBatches']);
+
+        Route::post('/program-beneficiaries/{programBeneficiaryId}/add-item', [SubsidyProgramController::class, 'addItemToBeneficiary']);
+        Route::put('/program-items/{itemId}', [SubsidyProgramController::class, 'updateItem']);
+        Route::delete('/program-items/{itemId}', [SubsidyProgramController::class, 'removeItem']);
+
+        Route::get('/inventory/{inventoryId}/available-batches', [SubsidyProgramController::class, 'getAvailableBatches']);
+        Route::post('/allocate-item-from-batch', [SubsidyProgramController::class, 'allocateItemFromBatch']);
+        Route::post('/items/bulk-allocate', [SubsidyProgramController::class, 'bulkAllocateBatches']);
+        
+        Route::get('/items/{itemId}/trail', [SubsidyProgramController::class, 'getItemDistributionTrail']);
+        Route::get('/{programId}/statistics', [SubsidyProgramController::class, 'getProgramStatistics']);
+        Route::get('/batches/{batchId}/allocations', [SubsidyProgramController::class, 'getBatchAllocationDetails']);
+        
+        Route::post('/items/{itemId}/update-status', [SubsidyProgramController::class, 'updateItemStatus']);
+
+        Route::post('/items/{itemId}/distribute', [SubsidyProgramController::class, 'distributeItemById']);
+        Route::post('/items/{itemId}/unclaim', [SubsidyProgramController::class, 'unclaimItemById']);
+
+        Route::post('/program-items/{itemId}/update-movement-status', [SubsidyProgramController::class, 'updateMovementStatus']);
+        Route::post('/program-items/{itemId}/confirm-distribution', [SubsidyProgramController::class, 'confirmDistribution']);
+        Route::post('/program-items/{itemId}/return', [SubsidyProgramController::class, 'returnItem']);
+        Route::post('/program-items/bulk-update-status', [SubsidyProgramController::class, 'bulkUpdateItemStatus']);
+
+        Route::get('/program-items/{itemId}/trace', [SubsidyProgramController::class, 'traceBeneficiaryItem']);
+        Route::get('/program-beneficiaries/{programBeneficiaryId}/trace-all-items', [SubsidyProgramController::class, 'traceBeneficiaryAllItems']);
+        Route::get('/inventory-batches/{batchId}/trace-allocations', [SubsidyProgramController::class, 'traceBatchAllocations']);
+        Route::get('/program-items/{itemId}/movement-timeline', [SubsidyProgramController::class, 'getItemMovementTimeline']);
+        Route::get('/search-beneficiary-items', [SubsidyProgramController::class, 'searchBeneficiaryItems']);
+        Route::get('/{programId}/distribution-history', [SubsidyProgramController::class, 'getDistributionHistory']);
+        Route::get('/statistics/distribution-summary', [SubsidyProgramController::class, 'getDistributionStatistics']);
+    });
 
     // -------------------- SUBSIDY ANALYTICS --------------------
     Route::prefix('analytics')->group(function () {
@@ -327,6 +385,7 @@ Route::prefix('subsidy-programs')->group(function () {
             // Specific routes first
             Route::get('/enrollments', [CoordinatorBeneficiaryController::class, 'enrollmentList']); 
             Route::get('/my-beneficiaries', [CoordinatorBeneficiaryController::class, 'myBeneficiaries']); 
+            Route::get('/all-beneficiaries', [CoordinatorBeneficiaryController::class, 'allBeneficiaries']);
             Route::post('/assign', [CoordinatorBeneficiaryController::class, 'addBeneficiaries']); 
             Route::post('/transfer', [CoordinatorBeneficiaryController::class, 'transferBeneficiaries']);
             // Dynamic routes last
@@ -443,78 +502,106 @@ Route::prefix('subsidy-programs')->group(function () {
         Route::delete('/{event}/stocks/{movement}', [ServiceEventStockController::class, 'destroy']);
     });
 
-Route::prefix('mobile')
-    ->middleware(['auth:sanctum'])
-    ->name('mobile.')
-    ->group(function () {
+    // -------------------- MOBILE DISTRIBUTION ROUTES --------------------
+    Route::prefix('mobile')
+        ->middleware(['auth:sanctum'])
+        ->name('mobile.')
+        ->group(function () {
 
-        // ═══════════════════════════════════════════════════════════════
-        //  COORDINATOR ENDPOINTS
-        // ═══════════════════════════════════════════════════════════════
-        Route::get('/coordinator/programs', [MobileDistributionController::class, 'myCoordinatorPrograms'])
-            ->name('coordinator.programs');
+            // ═══════════════════════════════════════════════════════════════
+            //  COORDINATOR ENDPOINTS
+            // ═══════════════════════════════════════════════════════════════
+            Route::get('/coordinator/programs', [MobileDistributionController::class, 'myCoordinatorPrograms'])
+                ->name('coordinator.programs');
+            
+            Route::get('/coordinator/programs/{id}', [MobileDistributionController::class, 'getCoordinatorProgramDetails'])
+                ->name('coordinator.programs.show');
+            
+            Route::get('/coordinator/stats', [MobileDistributionController::class, 'getCoordinatorStats'])
+                ->name('coordinator.stats');
+
+            // ═══════════════════════════════════════════════════════════════
+            //  BENEFICIARY ENDPOINTS
+            // ═══════════════════════════════════════════════════════════════
+            Route::get('/my-programs', [MobileDistributionController::class, 'myBeneficiaryPrograms'])
+                ->name('programs.index');
+
+            Route::get('/my-programs/{id}', [MobileDistributionController::class, 'myBeneficiaryProgramDetails'])
+                ->name('programs.show');
+
+            // ═══════════════════════════════════════════════════════════════
+            //  DISTRIBUTION ACTIONS
+            // ═══════════════════════════════════════════════════════════════
+     
+            Route::post('/items/{id}/distribute', [MobileDistributionController::class, 'distributeItemById'])
+                ->name('items.distribute');
+
+     
+            Route::post('/items/{id}/unclaim', [MobileDistributionController::class, 'unclaimItemById'])
+                ->name('items.unclaim');
+
+            Route::post('/items/{id}/mark-damaged', [MobileDistributionController::class, 'markItemAsDamaged'])
+                ->name('items.mark-damaged');
+
+            Route::post('/items/{id}/cancel', [MobileDistributionController::class, 'cancelItemDistribution'])
+                ->name('items.cancel');
+
+     
+            Route::post('/items/{id}/return-to-pending', [MobileDistributionController::class, 'returnToPending'])
+                ->name('items.return-to-pending');
+
         
-        Route::get('/coordinator/programs/{id}', [MobileDistributionController::class, 'getCoordinatorProgramDetails'])
-            ->name('coordinator.programs.show');
+            Route::patch('/items/{id}/status', [MobileDistributionController::class, 'updateItemStatus'])
+                ->name('items.update-status');
+
+       
+            Route::get('/items/{id}/distribution-trail', [MobileDistributionController::class, 'getItemDistributionTrail'])
+                ->name('items.distribution-trail');
+
+            // Beneficiary-specific distribution trail
+            Route::get('/my-items/{id}/distribution-trail', [MobileDistributionController::class, 'getMyItemDistributionTrail'])
+                ->name('beneficiary.items.distribution-trail');
+
+            Route::post('/programs/{programId}/start-delivery', [MobileDistributionController::class, 'startDelivery'])
+                ->name('programs.start-delivery');
+            
+           
+            Route::post('/items/{itemId}/start-delivery', [MobileDistributionController::class, 'startDeliveryByItem'])
+                ->name('items.start-delivery');
         
-        Route::get('/coordinator/stats', [MobileDistributionController::class, 'getCoordinatorStats'])
-            ->name('coordinator.stats');
-
-        // ═══════════════════════════════════════════════════════════════
-        //  BENEFICIARY ENDPOINTS
-        // ═══════════════════════════════════════════════════════════════
-        Route::get('/my-programs', [MobileDistributionController::class, 'myBeneficiaryPrograms'])
-            ->name('programs.index');
-
-        Route::get('/my-programs/{id}', [MobileDistributionController::class, 'myBeneficiaryProgramDetails'])
-            ->name('programs.show');
-
-        // ═══════════════════════════════════════════════════════════════
-        //  DISTRIBUTION ACTIONS
-        // ═══════════════════════════════════════════════════════════════
         
-        // ✅ Distribute item (mark as successfully delivered)
-        Route::post('/items/{id}/distribute', [MobileDistributionController::class, 'distributeItemById'])
-            ->name('items.distribute');
+            Route::get('/programs/{programId}/delivery-status', [MobileDistributionController::class, 'getDeliveryStatus'])
+                ->name('programs.delivery-status');
+            
+            Route::post('/items/{id}/return-to-warehouse', [MobileDistributionController::class, 'returnUnclaimedToWarehouse'])
+                ->name('items.return-to-warehouse');
+        });
 
-        // ⏸️ TEMPORARY: Mark as unclaimed (beneficiary not available)
-        // Stock STAYS ALLOCATED - can be reattempted
-        Route::post('/items/{id}/unclaim', [MobileDistributionController::class, 'unclaimItemById'])
-            ->name('items.unclaim');
-
-        // 🚫 NEW: PERMANENT: Cancel distribution (restore stock to inventory)
-        // Stock RETURNED to warehouse - cannot be reattempted
-        Route::post('/items/{id}/cancel', [MobileDistributionController::class, 'cancelItemDistribution'])
-            ->name('items.cancel');
-
-        // 🔄 Return unclaimed item back to pending status
-        Route::post('/items/{id}/return-to-pending', [MobileDistributionController::class, 'returnToPending'])
-            ->name('items.return-to-pending');
-
-        // 🔄 Generic status update (for other statuses)
-        Route::patch('/items/{id}/status', [MobileDistributionController::class, 'updateItemStatus'])
-            ->name('items.update-status');
-
-        // 📋 Get item distribution timeline/history
-        Route::get('/items/{id}/distribution-trail', [MobileDistributionController::class, 'getItemDistributionTrail'])
-            ->name('items.distribution-trail');
-
-        // ═══════════════════════════════════════════════════════════════
-        //  🚚 DELIVERY MANAGEMENT
-        // ═══════════════════════════════════════════════════════════════
+    // -------------------- STOCK ROOM VERIFICATION --------------------
+    Route::prefix('stock-room')->group(function () {
         
-        // 🚚 Start delivery for entire program (all pending items)
-        Route::post('/programs/{programId}/start-delivery', [MobileDistributionController::class, 'startDelivery'])
-            ->name('programs.start-delivery');
+        // Get list of pending returns waiting for stock room verification
+        // Only accessible by admin and coordinator roles
+        Route::get('/pending-returns', [StockRoomVerificationController::class, 'getPendingReturns'])
+            ->name('stock-room.pending-returns');
         
-        // 🚚 Start delivery for single item
-        Route::post('/items/{itemId}/start-delivery', [MobileDistributionController::class, 'startDeliveryByItem'])
-            ->name('items.start-delivery');
-    
-        // 📊 Get delivery status for program
-        Route::get('/programs/{programId}/delivery-status', [MobileDistributionController::class, 'getDeliveryStatus'])
-            ->name('programs.delivery-status');
+        // Verify a returned item and restore inventory
+        // Requires: photo (base64), received_quantity, condition (good/damaged/partial), remarks (optional)
+        Route::post('/verify/{itemId}', [StockRoomVerificationController::class, 'verifyReturn'])
+            ->name('stock-room.verify')
+            ->whereNumber('itemId');
+        
+        // Get verification history/timeline for a specific item
+        Route::get('/history/{itemId}', [StockRoomVerificationController::class, 'getVerificationHistory'])
+            ->name('stock-room.history')
+            ->whereNumber('itemId');
+
+        // Get damaged items for a specific program (optional filters: beneficiary_name, rsbsa_number, only_pending_return)
+        Route::get('/programs/{programId}/damaged-items', [StockRoomVerificationController::class, 'getProgramDamagedItems'])
+            ->name('stock-room.program-damaged-items')
+            ->whereNumber('programId');
     });
+
     // -------------------- TEST ROUTE --------------------
     Route::get('/test', function () {
         return response()->json([

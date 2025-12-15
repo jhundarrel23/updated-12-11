@@ -22,7 +22,8 @@ import {
   DialogActions,
   Button,
   Alert,
-  Collapse
+  Collapse,
+  Chip
 } from '@mui/material';
 
 import EditTwoToneIcon from '@mui/icons-material/EditTwoTone';
@@ -31,18 +32,37 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import BuildIcon from '@mui/icons-material/Build';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
+
+const resolveUrl = (pathOrUrl = '') => {
+  if (!pathOrUrl) return '';
+  if (/^https?:\/\//i.test(pathOrUrl)) {
+    return pathOrUrl;
+  }
+  const baseUrl = process.env.REACT_APP_API_URL || window.location.origin;
+  const cleaned = pathOrUrl.replace(/^\/+/, '');
+  const prefixed = cleaned.startsWith('storage/') ? cleaned : `storage/${cleaned}`;
+  return `${baseUrl}/${prefixed}`;
+};
 
 const getItemImageUrl = (item) => {
-  // Preferred fields if backend includes resolved URL
-  if (item.photo_url) return item.photo_url;
-  if (item.image_url) return item.image_url;
-
-  // From attachment relations (common shapes)
-  if (Array.isArray(item.attachments) && item.attachments.length > 0) {
-    return item.attachments[0].url || item.attachments[0].file_path;
+  if (item.photo_url) {
+    return resolveUrl(item.photo_url);
   }
+
+  if (item.image_url) {
+    return resolveUrl(item.image_url);
+  }
+
+  if (Array.isArray(item.attachments) && item.attachments.length > 0) {
+    const att = item.attachments[0];
+    return resolveUrl(att.url || att.file_path);
+  }
+
   if (item.primary_attachment) {
-    return item.primary_attachment.url || item.primary_attachment.file_path;
+    const att = item.primary_attachment;
+    return resolveUrl(att.url || att.file_path);
   }
 
   return null;
@@ -63,8 +83,15 @@ const formatStockValue = (value, unit) => {
   return (Math.round(num * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
 };
 
+// ✅ AVAILABLE should reflect the actual on-hand stock (without re-deducting reserved)
 const getAvailableValue = (item) => {
-  return item?.available ?? item?.available_stock ?? item?.current_stock ?? item?.on_hand ?? 0;
+  return getOnHandValue(item);
+};
+
+// ✅ FIXED: Get on_hand (total stock) value - parse as number
+const getOnHandValue = (item) => {
+  const value = item?.on_hand ?? item?.current_stock ?? item?.available_stock ?? 0;
+  return Number(value) || 0;
 };
 
 const getReservedValue = (item) => {
@@ -79,20 +106,28 @@ const formatCurrencyPeso = (amount) => {
 
 const getAssistanceCategoryLabel = (category) => {
   const categoryMap = {
-    aid: { text: 'aid', icon: <InventoryIcon fontSize="small" /> },
-    monetary: { text: 'Monetary', icon: <AttachMoneyIcon fontSize="small" /> },
-    service: { text: 'Service', icon: <BuildIcon fontSize="small" /> }
+    seeds: 'Seeds',
+    fertilizer: 'Fertilizer',
+    pesticide: 'Pesticide/Herbicide',
+    equipment: 'Equipment',
+    machinery: 'Machinery',
+    tools: 'Tools',
+    animal_feeds: 'Animal Feeds',
+    vet_medicine: 'Veterinary Vaccines/Medicine',
+    others: 'Others',
   };
-  const { text, icon } = categoryMap[category] || { text: 'Unknown', icon: null };
+
+  const text = categoryMap[category] || 'Unknown';
+
   return (
     <Box display="flex" alignItems="center" gap={1}>
-      {icon}
       <Typography variant="body2" fontWeight="medium">
         {text}
       </Typography>
     </Box>
   );
 };
+
 
 const getItemTypeLabel = (itemType) => {
   const typeMap = {
@@ -158,6 +193,21 @@ const getUnitDisplay = (unit) => {
   return unitMap[unit] || unit;
 };
 
+const getLocationInfo = (item) => {
+  const primaryLocation = item?.primary_location?.location || item?.primary_location || null;
+  const batchLocation = Array.isArray(item?.batches)
+    ? item.batches.find((batch) => batch?.location)?.location
+    : null;
+
+  const resolvedLocation = primaryLocation?.name ? primaryLocation : batchLocation;
+
+  return {
+    name: item?.location_name || resolvedLocation?.name || null,
+    type: item?.location_type || resolvedLocation?.type || null,
+    address: item?.location_address || resolvedLocation?.address || null
+  };
+};
+
 const applyPagination = (items, page, limit) => {
   return items.slice(page * limit, page * limit + limit);
 };
@@ -180,11 +230,16 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete, onView, searchTerm
   
   // Filter items based on searchTerm and categoryFilter (if not already filtered in parent)
   const filteredItems = items.filter(item => {
+    const { name: locationName, type: locationType, address: locationAddress } = getLocationInfo(item);
+
     if (searchTerm) {
       const searchLower = searchTerm.toLowerCase();
       const matchesSearch = 
         (item.item_name && item.item_name.toLowerCase().includes(searchLower)) ||
-        (item.item_code && item.item_code.toLowerCase().includes(searchLower));
+        (item.item_code && item.item_code.toLowerCase().includes(searchLower)) ||
+        (locationName && locationName.toLowerCase().includes(searchLower)) ||
+        (locationType && locationType.toLowerCase().includes(searchLower)) ||
+        (locationAddress && locationAddress.toLowerCase().includes(searchLower));
       if (!matchesSearch) return false;
     }
     if (categoryFilter && categoryFilter !== 'all' && item.category !== categoryFilter) {
@@ -258,7 +313,7 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete, onView, searchTerm
           </Box>
         </Collapse>
 
-        {/* Match sample-inventory table structure - simplified columns */}
+        {/* ✅ UPDATED: Enhanced table with stock breakdown */}
         <Box sx={{ overflowX: 'auto' }}>
           <Table sx={{ minWidth: 650 }}>
             <TableHead>
@@ -267,13 +322,37 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete, onView, searchTerm
                   Code
                 </TableCell>
                 <TableCell sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
+                  Location
+                </TableCell>
+                <TableCell sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
                   Item Name
                 </TableCell>
                 <TableCell sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
                   Category
                 </TableCell>
                 <TableCell align="right" sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
-                  Stock
+                  <Tooltip title="Total stock on hand (from running balance)">
+                    <Box display="flex" alignItems="center" justifyContent="flex-end" gap={0.5}>
+                      On Hand
+                      <InfoOutlinedIcon sx={{ fontSize: '0.875rem', color: 'grey.500' }} />
+                    </Box>
+                  </Tooltip>
+                </TableCell>
+                <TableCell align="right" sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
+                  <Tooltip title="Reserved for pending/ongoing programs">
+                    <Box display="flex" alignItems="center" justifyContent="flex-end" gap={0.5}>
+                      Reserved
+                      <InfoOutlinedIcon sx={{ fontSize: '0.875rem', color: 'grey.500' }} />
+                    </Box>
+                  </Tooltip>
+                </TableCell>
+                <TableCell align="right" sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
+                  <Tooltip title="Available for allocation (On Hand - Reserved)">
+                    <Box display="flex" alignItems="center" justifyContent="flex-end" gap={0.5}>
+                      Available
+                      <InfoOutlinedIcon sx={{ fontSize: '0.875rem', color: 'grey.500' }} />
+                    </Box>
+                  </Tooltip>
                 </TableCell>
                 <TableCell align="right" sx={{ py: 1.5, px: 2, fontWeight: 600, fontSize: '0.875rem', color: 'grey.700' }}>
                   Value
@@ -289,10 +368,17 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete, onView, searchTerm
             <TableBody>
               {paginated.length > 0 ? (
                 paginated.map((item) => {
-                  const qty = getAvailableValue(item);
-                  const status = qty === 0 ? 'Out of Stock' : qty < 50 ? 'Low Stock' : 'In Stock';
-                  const statusColor = qty === 0 ? 'error' : qty < 50 ? 'warning' : 'success';
+                  // ✅ UPDATED: Get correct values from API response
+                  const onHand = getOnHandValue(item);
+                  const reserved = getReservedValue(item);
+                  const available = getAvailableValue(item);
+                  const { name: locationName, type: locationType } = getLocationInfo(item);
                   
+                  // Status based on AVAILABLE stock (not on_hand)
+                  const status = available === 0 ? 'Out of Stock' : available < 50 ? 'Low Stock' : 'In Stock';
+                  const statusColor = available === 0 ? 'error' : available < 50 ? 'warning' : 'success';
+                  
+                  // ✅ DEBUG: Log values to console
                   return (
                     <TableRow 
                       key={item.id} 
@@ -306,16 +392,79 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete, onView, searchTerm
                         {item.item_code || '—'}
                       </TableCell>
                       <TableCell sx={{ py: 1.5, px: 2 }}>
-                        <Typography variant="body2" fontWeight="medium" sx={{ fontSize: '0.875rem' }}>
-                          {item.item_name}
-                        </Typography>
+                        <Box display="flex" alignItems="center" gap={1}>
+                          <LocationOnOutlinedIcon sx={{ fontSize: '1rem', color: 'grey.500' }} />
+                          <Box>
+                            <Typography variant="body2" fontWeight="medium" sx={{ fontSize: '0.875rem', color: 'grey.800' }}>
+                              {locationName || '—'}
+                            </Typography>
+                            {locationType && (
+                              <Typography
+                                variant="caption"
+                                sx={{ fontSize: '0.7rem', color: 'grey.500', textTransform: 'capitalize' }}
+                              >
+                                {locationType.replace('_', ' ')}
+                              </Typography>
+                            )}
+                          </Box>
+                        </Box>
+                      </TableCell>
+                      <TableCell sx={{ py: 1.5, px: 2 }}>
+                        <Box>
+                          <Typography variant="body2" fontWeight="medium" sx={{ fontSize: '0.875rem' }}>
+                            {item.item_name}
+                          </Typography>
+                          {/* ✅ DEBUG INFO: Show last stock movement */}
+                          {item.last_stock_date && (
+                            <Typography variant="caption" sx={{ fontSize: '0.7rem', color: 'grey.500' }}>
+                              Last: {item.last_movement_type} on {new Date(item.last_stock_date).toLocaleDateString()}
+                            </Typography>
+                          )}
+                        </Box>
                       </TableCell>
                       <TableCell sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'grey.600', textTransform: 'capitalize' }}>
                         {item.category || '—'}
                       </TableCell>
-                      <TableCell align="right" sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'grey.900' }}>
-                        {formatStockValue(qty, item.unit_of_measure)} {getUnitDisplay(item.unit_of_measure)}
+                      
+                      {/* ✅ ON HAND (Total Stock) */}
+                      <TableCell align="right" sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'grey.900', fontWeight: 600 }}>
+                        {formatStockValue(onHand, item.unit_of_measure)} {getUnitDisplay(item.unit_of_measure)}
                       </TableCell>
+                      
+                      {/* ✅ RESERVED */}
+                      <TableCell align="right" sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'warning.main' }}>
+                        {reserved > 0 ? (
+                          <Chip 
+                            label={`${formatStockValue(reserved, item.unit_of_measure)} ${getUnitDisplay(item.unit_of_measure)}`}
+                            size="small"
+                            sx={{ 
+                              height: '20px',
+                              fontSize: '0.75rem',
+                              backgroundColor: '#fef3c7',
+                              color: '#92400e',
+                              fontWeight: 500
+                            }}
+                          />
+                        ) : (
+                          <Typography variant="body2" color="text.secondary">
+                            —
+                          </Typography>
+                        )}
+                      </TableCell>
+                      
+                      {/* ✅ AVAILABLE (On Hand - Reserved) */}
+                      <TableCell align="right" sx={{ py: 1.5, px: 2, fontSize: '0.875rem' }}>
+                        <Typography 
+                          variant="body2" 
+                          fontWeight="bold"
+                          sx={{
+                            color: available === 0 ? 'error.main' : available < 50 ? 'warning.main' : 'success.main'
+                          }}
+                        >
+                          {formatStockValue(available, item.unit_of_measure)} {getUnitDisplay(item.unit_of_measure)}
+                        </Typography>
+                      </TableCell>
+                      
                       <TableCell align="right" sx={{ py: 1.5, px: 2, fontSize: '0.875rem', color: 'grey.900' }}>
                         {formatCurrencyPeso(item.total_value)}
                       </TableCell>
@@ -385,7 +534,7 @@ const InventoryTable = ({ items: propItems, onEdit, onDelete, onView, searchTerm
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={9} align="center" sx={{ py: 4 }}>
                     <Typography variant="body1" color="text.secondary" gutterBottom>
                       No inventory items found
                     </Typography>

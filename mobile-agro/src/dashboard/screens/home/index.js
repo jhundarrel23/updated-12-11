@@ -50,10 +50,23 @@ const HomeScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) => {
     onNavigate('programs', { selectedProgram: program });
   };
 
-  // Handle beneficiary press
+  // Handle beneficiary press - navigate to item distribution screen
   const handleBeneficiaryPress = (beneficiary) => {
-    // Navigate to beneficiaries screen with selected beneficiary
-    onNavigate('beneficiaries', { selectedBeneficiary: beneficiary });
+    // Find the program for this beneficiary
+    const program = programs.find(p => p.id === beneficiary.programId);
+    
+    if (program && beneficiary.programId) {
+      // Navigate to beneficiary distribution screen
+      onNavigate('beneficiary-distribution', {
+        programId: beneficiary.programId,
+        beneficiary: beneficiary,
+        program: program
+      });
+    } else {
+      // Fallback: if program not found, show error or navigate to beneficiaries
+      console.warn('Program not found for beneficiary:', beneficiary);
+      onNavigate('beneficiaries', { selectedBeneficiary: beneficiary });
+    }
   };
 
   // Handle "See All" for programs
@@ -97,14 +110,14 @@ const HomeScreen = ({ user, onNavigate, onNavigateBack, canGoBack }) => {
           description={`${stats.completedToday || 0} distributions completed today`}
           buttonText="View Details"
           onPress={() => onNavigate('statistics')}
-          icon="📊"
+          icon="chart-bar"
         />
 
         {/* Quick Stats Cards */}
         <QuickStats 
           stats={{
             activePrograms: stats.activePrograms || 0,
-            pendingDistributions: stats.pendingDistributions || 0,
+            pendingEnrollments: stats.pendingEnrollments || 0,
             completedToday: stats.completedToday || 0,
             totalValue: stats.totalValue || 0
           }}

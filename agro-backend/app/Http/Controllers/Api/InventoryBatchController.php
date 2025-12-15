@@ -7,12 +7,13 @@ use App\Models\InventoryBatch;
 use App\Models\Inventory;
 use App\Models\InventoryLocation;
 use App\Models\InventoryStock;
-use App\Models\InventoryAttachment;
+use App\Models\InventoryStockAttachment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
 class InventoryBatchController extends Controller
@@ -24,7 +25,6 @@ class InventoryBatchController extends Controller
     {
         $user = Auth::user();
 
-        // ✅ SECURITY: Check user role
         if (!in_array($user->role, ['admin', 'coordinator'])) {
             Log::warning('Unauthorized batch list access attempt', [
                 'user_id' => $user->id,
@@ -37,8 +37,13 @@ class InventoryBatchController extends Controller
             ], 403);
         }
 
-        // ✅ BOTH admin and coordinator can see ALL batches
-        $query = InventoryBatch::with(['inventory', 'location', 'creator']);
+        // ✅ FIXED: Properly load attachments through inventoryStocks relationship
+        $query = InventoryBatch::with([
+            'inventory', 
+            'location', 
+            'creator',
+            'inventoryStocks.attachments' // Load attachments through stocks
+        ]);
 
         // === FILTERS ===
         if ($request->filled('inventory_id')) {
@@ -67,38 +72,87 @@ class InventoryBatchController extends Controller
 
         $batches = $query->latest()->paginate($request->per_page ?? 15);
 
-        // === ADD ATTACHMENTS, CREATOR INFO, AND MODIFICATION PERMISSION ===
+        // === FORMAT ATTACHMENTS AND ADD METADATA ===
         $batches->getCollection()->transform(function ($batch) use ($user) {
-            $stockIds = InventoryStock::where('inventory_batch_id', $batch->id)->pluck('id')->toArray();
-            $attachments = InventoryAttachment::whereIn('inventory_stock_id', $stockIds)->get();
+            
+            // ✅ FIXED: Properly collect ALL attachments from related stocks
+            $attachments = collect();
+            
+            if ($batch->inventoryStocks) {
+                foreach ($batch->inventoryStocks as $stock) {
+                    if ($stock->attachments) {
+                        foreach ($stock->attachments as $attachment) {
+                            $attachments->push($attachment);
+                        }
+                    }
+                }
+            }
 
-            $batch->attachments = $attachments->map(function ($attachment) {
-                $url = $attachment->url ?: ($attachment->file_path ? Storage::url(str_replace('storage/', '', $attachment->file_path)) : null);
+            // Debug log
+            Log::info('Batch attachments collected', [
+                'batch_id' => $batch->id,
+                'batch_number' => $batch->batch_number,
+                'stocks_count' => $batch->inventoryStocks ? $batch->inventoryStocks->count() : 0,
+                'attachments_collected' => $attachments->count()
+            ]);
+
+            // Format attachments with full URLs
+            $batch->attachments = $attachments->unique('id')->map(function ($attachment) {
+                // Clean the path
+                $cleanPath = $attachment->file_path;
+                if (str_starts_with($cleanPath, 'storage/')) {
+                    $cleanPath = substr($cleanPath, 8);
+                }
+                
+                // Generate proper URL
+                $url = null;
+                if ($attachment->file_path) {
+                    if (str_starts_with($attachment->file_path, 'http')) {
+                        $url = $attachment->file_path;
+                    } else {
+                        $url = url('storage/' . $cleanPath);
+                    }
+                }
+
                 return [
                     'id' => $attachment->id,
                     'file_name' => $attachment->file_name,
                     'file_path' => $attachment->file_path,
                     'file_type' => $attachment->file_type,
                     'url' => $url,
+                    'file_size' => $attachment->file_size ?? null,
+                    'file_size_formatted' => $attachment->file_size_formatted ?? null,
+                    'exists' => $attachment->exists ?? false
                 ];
             })->values()->toArray();
 
-            // ✅ FIX: Changed from ->name to ->full_name
+            // Add creator info
             $batch->created_by_name = $batch->creator ? $batch->creator->full_name : 'Unknown';
 
             $batch->creator_info = $batch->creator ? [
                 'id' => $batch->creator->id,
-                'name' => $batch->creator->full_name, // ✅ Changed
+                'name' => $batch->creator->full_name,
                 'email' => $batch->creator->email,
                 'role' => $batch->creator->role,
             ] : null;
 
-            // ✅ ADD PERMISSION FLAG: Can this user modify this batch?
+            // Add permission flag
             $batch->can_modify = ($user->role === 'admin') || 
                                  ($batch->created_by === $user->id) ||
                                  (InventoryStock::where('inventory_batch_id', $batch->id)
                                      ->where('transacted_by', $user->id)
                                      ->exists());
+
+            // Add reference_number from initial stock transaction
+            $initialStock = InventoryStock::where('inventory_batch_id', $batch->id)
+                ->where('movement_type', 'stock_in')
+                ->orderBy('id', 'asc')
+                ->first();
+            $batch->reference_number = $initialStock->reference_number ?? null;
+            $batch->initial_reference_number = $initialStock->reference_number ?? null;
+
+            // Remove the inventoryStocks from response to keep it clean
+            unset($batch->inventoryStocks);
 
             return $batch;
         });
@@ -119,7 +173,6 @@ class InventoryBatchController extends Controller
     {
         $user = Auth::user();
 
-        // ✅ Allow only admin and coordinator
         if (!in_array($user->role, ['admin', 'coordinator'])) {
             Log::warning('Unauthorized batch creation attempt', [
                 'user_id' => $user->id,
@@ -132,7 +185,6 @@ class InventoryBatchController extends Controller
             ], 403);
         }
 
-        // ✅ Validate input
         $validator = Validator::make($request->all(), [
             'inventory_id' => 'required|exists:inventories,id',
             'inventory_location_id' => 'required|exists:inventory_locations,id',
@@ -143,6 +195,7 @@ class InventoryBatchController extends Controller
             'current_balance' => 'required|numeric|min:0',
             'unit_cost' => 'required|numeric|min:0',
             'remarks' => 'nullable|string',
+            'reference_number' => 'nullable|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -152,46 +205,112 @@ class InventoryBatchController extends Controller
             ], 422);
         }
 
-        $inventory = Inventory::findOrFail($request->inventory_id);
-        $location = InventoryLocation::findOrFail($request->inventory_location_id);
+        DB::beginTransaction();
+        
+        try {
+            // 1️⃣ Create batch FIRST
+            $batch = InventoryBatch::create([
+                'inventory_id' => $request->inventory_id,
+                'inventory_location_id' => $request->inventory_location_id,
+                'batch_number' => $request->batch_number,
+                'date_received' => $request->date_received,
+                'expiry_date' => $request->expiry_date,
+                'source' => $request->source,
+                'current_balance' => $request->current_balance,
+                'unit_cost' => $request->unit_cost,
+                'remarks' => $request->remarks,
+                'is_expired' => $request->expiry_date ? Carbon::parse($request->expiry_date)->isPast() : false,
+                'created_by' => $user->id,
+            ]);
 
-        // ✅ Create batch with created_by
-        $batch = InventoryBatch::create([
-            'inventory_id' => $request->inventory_id,
-            'inventory_location_id' => $request->inventory_location_id,
-            'batch_number' => $request->batch_number,
-            'date_received' => $request->date_received,
-            'expiry_date' => $request->expiry_date,
-            'source' => $request->source,
-            'current_balance' => $request->current_balance,
-            'unit_cost' => $request->unit_cost,
-            'remarks' => $request->remarks,
-            'is_expired' => $request->expiry_date ? Carbon::parse($request->expiry_date)->isPast() : false,
-            'created_by' => $user->id,
-        ]);
+            // 2️⃣ Create stock-in record WITH inventory_batch_id! ✅
+            $stockIn = InventoryStock::create([
+                'inventory_id' => $batch->inventory_id,
+                'inventory_batch_id' => $batch->id,
+                'quantity' => $request->current_balance,
+                'movement_type' => 'stock_in',
+                'transaction_type' => $request->source ? 'grant' : 'purchase',
+                'unit_cost' => $request->unit_cost,
+                'total_value' => $request->current_balance * $request->unit_cost,
+                'running_balance' => $request->current_balance,
+                'source' => $request->source,
+                'reference_number' => $request->reference_number, 
+                'transaction_date' => $request->date_received,
+                'expiry_date' => $request->expiry_date,
+                'remarks' => $request->remarks,
+                'status' => 'approved',
+                'is_verified' => true,
+                'transacted_by' => $user->id,
+                'occurred_at' => now(),
+            ]);
 
-        $batch->load(['inventory', 'location', 'creator']);
+            DB::commit();
 
-        Log::info('Inventory batch created', [
-            'user_id' => $user->id,
-            'batch_id' => $batch->id,
-            'batch_number' => $batch->batch_number
-        ]);
+            // Load relationships with attachments
+            $batch->load([
+                'inventory', 
+                'location', 
+                'creator',
+                'inventoryStocks.attachments'
+            ]);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Inventory batch created successfully',
-            'data' => [
-                'batch' => $batch,
-                'creator_info' => [
-                    'id' => $user->id,
-                    'name' => $user->full_name, // ✅ Changed
-                    'email' => $user->email,
-                    'role' => $user->role,
-                ],
-                'can_modify' => true // Creator always can modify their own batch
-            ]
-        ], 201);
+            // Format attachments
+            $attachments = collect();
+            if ($batch->inventoryStocks) {
+                foreach ($batch->inventoryStocks as $stock) {
+                    if ($stock->attachments) {
+                        foreach ($stock->attachments as $attachment) {
+                            $attachments->push($attachment);
+                        }
+                    }
+                }
+            }
+
+            $batch->attachments = $attachments->unique('id')->map(function ($attachment) {
+                $cleanPath = str_replace('storage/', '', $attachment->file_path ?? '');
+                return [
+                    'id' => $attachment->id,
+                    'file_name' => $attachment->file_name,
+                    'file_path' => $attachment->file_path,
+                    'file_type' => $attachment->file_type,
+                    'url' => $attachment->file_path ? url('storage/' . $cleanPath) : null,
+                ];
+            })->values()->toArray();
+
+            unset($batch->inventoryStocks);
+
+            Log::info('Inventory batch created', [
+                'user_id' => $user->id,
+                'batch_id' => $batch->id,
+                'stock_id' => $stockIn->id
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Inventory batch created successfully',
+                'data' => [
+                    'batch' => $batch,
+                    'stock_id' => $stockIn->id, // ✅ Return stock ID for attachment upload
+                    'creator_info' => [
+                        'id' => $user->id,
+                        'name' => $user->full_name,
+                        'email' => $user->email,
+                        'role' => $user->role,
+                    ],
+                    'can_modify' => true
+                ]
+            ], 201);
+            
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Failed to create batch', ['error' => $e->getMessage()]);
+            
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to create inventory batch',
+                'error' => $e->getMessage()
+            ], 500);
+        }
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -201,7 +320,6 @@ class InventoryBatchController extends Controller
     {
         $user = Auth::user();
 
-        // ✅ Allow only admin or coordinator
         if (!in_array($user->role, ['admin', 'coordinator'])) {
             Log::warning('Unauthorized batch view attempt', [
                 'user_id' => $user->id,
@@ -215,59 +333,57 @@ class InventoryBatchController extends Controller
             ], 403);
         }
 
-        // ✅ Load batch with all relevant relationships
         $batch = InventoryBatch::with([
             'inventory',
             'location',
-            'programBeneficiaryItems',
-            'inventoryStocks',
+            'programItemBatches',
+            'inventoryStocks.attachments',
             'creator'
         ])->findOrFail($id);
 
-        // ✅ Get all attachments related to this batch
-        $stockIds = InventoryStock::where('inventory_batch_id', $batch->id)
-            ->pluck('id')
-            ->toArray();
-
-        $attachments = InventoryAttachment::whereIn('inventory_stock_id', $stockIds)->get();
-
-        $batch->attachments = $attachments->map(function ($attachment) {
-            $url = $attachment->url;
-            if (!$url && $attachment->file_path) {
-                $path = str_replace('storage/', '', $attachment->file_path);
-                $url = Storage::url($path);
+        // Collect attachments
+        $attachments = collect();
+        if ($batch->inventoryStocks) {
+            foreach ($batch->inventoryStocks as $stock) {
+                if ($stock->attachments) {
+                    foreach ($stock->attachments as $attachment) {
+                        $attachments->push($attachment);
+                    }
+                }
             }
+        }
 
+        // Format attachments
+        $batch->attachments = $attachments->unique('id')->map(function ($attachment) {
+            $cleanPath = str_replace('storage/', '', $attachment->file_path ?? '');
             return [
                 'id' => $attachment->id,
                 'file_name' => $attachment->file_name,
                 'file_path' => $attachment->file_path,
                 'file_type' => $attachment->file_type,
-                'url' => $url,
+                'url' => $attachment->file_path ? url('storage/' . $cleanPath) : null,
             ];
         })->values();
 
-        // ✅ FIX: Changed from ->name to ->full_name
         $batch->created_by_name = $batch->creator ? $batch->creator->full_name : 'Unknown';
 
-        // ✅ Add creator info
         $batch->creator_info = $batch->creator ? [
             'id' => $batch->creator->id,
-            'name' => $batch->creator->full_name, // ✅ Changed
+            'name' => $batch->creator->full_name,
             'email' => $batch->creator->email,
             'role' => $batch->creator->role,
         ] : null;
 
-        // ✅ Add modification permission
         $batch->can_modify = ($user->role === 'admin') || 
                              ($batch->created_by === $user->id) ||
                              (InventoryStock::where('inventory_batch_id', $batch->id)
                                  ->where('transacted_by', $user->id)
                                  ->exists());
 
+        unset($batch->inventoryStocks);
+
         Log::info('Batch details viewed', [
             'user_id' => $user->id,
-            'role' => $user->role,
             'batch_id' => $id
         ]);
 
@@ -284,11 +400,9 @@ class InventoryBatchController extends Controller
     {
         $user = Auth::user();
         
-        // Allow admin OR coordinator
         if (!in_array($user->role, ['admin', 'coordinator'])) {
-            Log::warning('Unauthorized batch update attempt (role)', [
+            Log::warning('Unauthorized batch update attempt', [
                 'user_id' => $user->id,
-                'role' => $user->role,
                 'batch_id' => $id
             ]);
             return response()->json([
@@ -299,7 +413,6 @@ class InventoryBatchController extends Controller
 
         $batch = InventoryBatch::findOrFail($id);
 
-        // ✅ If coordinator, check if they created it OR transacted with it
         if ($user->role === 'coordinator') {
             $canModify = ($batch->created_by === $user->id) ||
                          InventoryStock::where('inventory_batch_id', $id)
@@ -307,9 +420,8 @@ class InventoryBatchController extends Controller
                              ->exists();
 
             if (!$canModify) {
-                Log::warning('Unauthorized batch update attempt (not creator/transactor)', [
+                Log::warning('Unauthorized batch update attempt', [
                     'user_id' => $user->id,
-                    'role' => $user->role,
                     'batch_id' => $id
                 ]);
                 return response()->json([
@@ -355,7 +467,38 @@ class InventoryBatchController extends Controller
         }
 
         $batch->update($updateData);
-        $batch->load(['inventory', 'location', 'creator']);
+        
+        $batch->load([
+            'inventory', 
+            'location', 
+            'creator',
+            'inventoryStocks.attachments'
+        ]);
+
+        // Format attachments
+        $attachments = collect();
+        if ($batch->inventoryStocks) {
+            foreach ($batch->inventoryStocks as $stock) {
+                if ($stock->attachments) {
+                    foreach ($stock->attachments as $attachment) {
+                        $attachments->push($attachment);
+                    }
+                }
+            }
+        }
+
+        $batch->attachments = $attachments->unique('id')->map(function ($attachment) {
+            $cleanPath = str_replace('storage/', '', $attachment->file_path ?? '');
+            return [
+                'id' => $attachment->id,
+                'file_name' => $attachment->file_name,
+                'file_path' => $attachment->file_path,
+                'file_type' => $attachment->file_type,
+                'url' => $attachment->file_path ? url('storage/' . $cleanPath) : null,
+            ];
+        })->values()->toArray();
+
+        unset($batch->inventoryStocks);
 
         Log::info('Inventory batch updated', [
             'user_id' => $user->id,
@@ -376,11 +519,9 @@ class InventoryBatchController extends Controller
     {
         $user = Auth::user();
         
-        // Allow admin OR coordinator
         if (!in_array($user->role, ['admin', 'coordinator'])) {
-            Log::warning('Unauthorized batch deletion attempt (role)', [
+            Log::warning('Unauthorized batch deletion attempt', [
                 'user_id' => $user->id,
-                'role' => $user->role,
                 'batch_id' => $id
             ]);
             
@@ -392,7 +533,6 @@ class InventoryBatchController extends Controller
 
         $batch = InventoryBatch::findOrFail($id);
 
-        // ✅ If coordinator, check if they created it OR transacted with it
         if ($user->role === 'coordinator') {
             $canModify = ($batch->created_by === $user->id) ||
                          InventoryStock::where('inventory_batch_id', $id)
@@ -400,9 +540,8 @@ class InventoryBatchController extends Controller
                              ->exists();
 
             if (!$canModify) {
-                Log::warning('Unauthorized batch deletion attempt (not creator/transactor)', [
+                Log::warning('Unauthorized batch deletion attempt', [
                     'user_id' => $user->id,
-                    'role' => $user->role,
                     'batch_id' => $id
                 ]);
                 return response()->json([
@@ -412,8 +551,7 @@ class InventoryBatchController extends Controller
             }
         }
 
-        // Check if batch has been used in distributions
-        if ($batch->programBeneficiaryItems()->exists()) {
+        if ($batch->programItemBatches()->exists()) {
             Log::warning('Attempted to delete batch in use', [
                 'user_id' => $user->id,
                 'batch_id' => $id
@@ -448,7 +586,6 @@ class InventoryBatchController extends Controller
         if (!in_array($user->role, ['admin', 'coordinator'])) {
             Log::warning('Unauthorized batch access attempt', [
                 'user_id' => $user->id,
-                'role' => $user->role,
                 'inventory_id' => $inventoryId
             ]);
             
@@ -458,14 +595,40 @@ class InventoryBatchController extends Controller
             ], 403);
         }
 
-        $batches = InventoryBatch::with(['location', 'creator'])
+        $batches = InventoryBatch::with([
+            'location', 
+            'creator',
+            'inventoryStocks.attachments'
+        ])
             ->where('inventory_id', $inventoryId)
             ->notExpired()
             ->orderBy('expiry_date', 'asc')
             ->get();
 
-        // ✅ FIX: Changed from ->name to ->full_name
         $batches->transform(function($batch) use ($user) {
+            $attachments = collect();
+            
+            if ($batch->inventoryStocks) {
+                foreach ($batch->inventoryStocks as $stock) {
+                    if ($stock->attachments) {
+                        foreach ($stock->attachments as $attachment) {
+                            $attachments->push($attachment);
+                        }
+                    }
+                }
+            }
+
+            $batch->attachments = $attachments->unique('id')->map(function ($attachment) {
+                $cleanPath = str_replace('storage/', '', $attachment->file_path ?? '');
+                return [
+                    'id' => $attachment->id,
+                    'file_name' => $attachment->file_name,
+                    'file_path' => $attachment->file_path,
+                    'file_type' => $attachment->file_type,
+                    'url' => $attachment->file_path ? url('storage/' . $cleanPath) : null,
+                ];
+            })->values()->toArray();
+
             $batch->created_by_name = $batch->creator ? $batch->creator->full_name : 'Unknown';
             
             $batch->can_modify = ($user->role === 'admin') || 
@@ -473,6 +636,9 @@ class InventoryBatchController extends Controller
                                  (InventoryStock::where('inventory_batch_id', $batch->id)
                                      ->where('transacted_by', $user->id)
                                      ->exists());
+            
+            unset($batch->inventoryStocks);
+            
             return $batch;
         });
 
@@ -507,12 +673,39 @@ class InventoryBatchController extends Controller
             ], 403);
         }
 
-        $batches = InventoryBatch::with(['inventory', 'location', 'creator'])
+        $batches = InventoryBatch::with([
+            'inventory', 
+            'location', 
+            'creator',
+            'inventoryStocks.attachments'
+        ])
             ->expired()
             ->get();
 
-        // ✅ FIX: Changed from ->name to ->full_name
         $batches->transform(function($batch) use ($user) {
+            $attachments = collect();
+            
+            if ($batch->inventoryStocks) {
+                foreach ($batch->inventoryStocks as $stock) {
+                    if ($stock->attachments) {
+                        foreach ($stock->attachments as $attachment) {
+                            $attachments->push($attachment);
+                        }
+                    }
+                }
+            }
+
+            $batch->attachments = $attachments->unique('id')->map(function ($attachment) {
+                $cleanPath = str_replace('storage/', '', $attachment->file_path ?? '');
+                return [
+                    'id' => $attachment->id,
+                    'file_name' => $attachment->file_name,
+                    'file_path' => $attachment->file_path,
+                    'file_type' => $attachment->file_type,
+                    'url' => $attachment->file_path ? url('storage/' . $cleanPath) : null,
+                ];
+            })->values()->toArray();
+
             $batch->created_by_name = $batch->creator ? $batch->creator->full_name : 'Unknown';
             
             $batch->can_modify = ($user->role === 'admin') || 
@@ -520,6 +713,9 @@ class InventoryBatchController extends Controller
                                  (InventoryStock::where('inventory_batch_id', $batch->id)
                                      ->where('transacted_by', $user->id)
                                      ->exists());
+            
+            unset($batch->inventoryStocks);
+            
             return $batch;
         });
 
@@ -553,12 +749,39 @@ class InventoryBatchController extends Controller
             ], 403);
         }
 
-        $batches = InventoryBatch::with(['inventory', 'location', 'creator'])
+        $batches = InventoryBatch::with([
+            'inventory', 
+            'location', 
+            'creator',
+            'inventoryStocks.attachments'
+        ])
             ->nearExpiry()
             ->get();
 
-        // ✅ FIX: Changed from ->name to ->full_name
         $batches->transform(function($batch) use ($user) {
+            $attachments = collect();
+            
+            if ($batch->inventoryStocks) {
+                foreach ($batch->inventoryStocks as $stock) {
+                    if ($stock->attachments) {
+                        foreach ($stock->attachments as $attachment) {
+                            $attachments->push($attachment);
+                        }
+                    }
+                }
+            }
+
+            $batch->attachments = $attachments->unique('id')->map(function ($attachment) {
+                $cleanPath = str_replace('storage/', '', $attachment->file_path ?? '');
+                return [
+                    'id' => $attachment->id,
+                    'file_name' => $attachment->file_name,
+                    'file_path' => $attachment->file_path,
+                    'file_type' => $attachment->file_type,
+                    'url' => $attachment->file_path ? url('storage/' . $cleanPath) : null,
+                ];
+            })->values()->toArray();
+
             $batch->created_by_name = $batch->creator ? $batch->creator->full_name : 'Unknown';
             
             $batch->can_modify = ($user->role === 'admin') || 
@@ -566,6 +789,9 @@ class InventoryBatchController extends Controller
                                  (InventoryStock::where('inventory_batch_id', $batch->id)
                                      ->where('transacted_by', $user->id)
                                      ->exists());
+            
+            unset($batch->inventoryStocks);
+            
             return $batch;
         });
 

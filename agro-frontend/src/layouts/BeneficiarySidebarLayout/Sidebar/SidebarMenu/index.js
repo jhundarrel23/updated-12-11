@@ -264,6 +264,7 @@ function SidebarMenu() {
       >
         <SubMenuWrapper>
           <List component="div">
+            {/* Temporarily hidden - Available Programs
             <ListItem component="div">
               <Button
                 disableRipple
@@ -275,6 +276,7 @@ function SidebarMenu() {
                 Available Programs
               </Button>
             </ListItem>
+            */}
             
             <ListItem component="div">
               <Button

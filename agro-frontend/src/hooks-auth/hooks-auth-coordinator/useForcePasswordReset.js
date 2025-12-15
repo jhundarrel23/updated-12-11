@@ -27,7 +27,6 @@ export const useForcePasswordReset = () => {
       const userStr = localStorage.getItem('user') || sessionStorage.getItem('user');
 
       if (!token || !userStr) {
-        console.log('No token or user data found, redirecting to login');
         navigate('/coordinator-login');
         return;
       }
@@ -35,7 +34,6 @@ export const useForcePasswordReset = () => {
       const user = JSON.parse(userStr);
 
       if (!user || user.role !== 'coordinator') {
-        console.log('Invalid user or role, redirecting to login');
         navigate('/coordinator-login');
         return;
       }
@@ -44,12 +42,9 @@ export const useForcePasswordReset = () => {
       const needsPasswordReset = user.must_reset_password;
 
       if (!needsPasswordReset) {
-        console.log('User does not need password reset, redirecting to dashboard');
         navigate('/coordinator/dashboard');
         return;
       }
-
-      console.log('User needs password reset, staying on reset page');
     } catch (error) {
       console.error('Error in auth check:', error);
       navigate('/coordinator-login');
@@ -90,9 +85,6 @@ export const useForcePasswordReset = () => {
           // ✅ Changed to clear must_reset_password to match login hook
           user.must_reset_password = false;
           storageType.setItem('user', JSON.stringify(user));
-          console.log(
-            `Updated ${storageType === localStorage ? 'localStorage' : 'sessionStorage'} user data`
-          );
         } catch (error) {
           console.error(
             `Error updating ${storageType === localStorage ? 'localStorage' : 'sessionStorage'}:`,
@@ -128,16 +120,11 @@ export const useForcePasswordReset = () => {
     setErrors({});
 
     try {
-      console.log('Submitting password reset...');
       const response = await axiosInstance.post(
         'api/coordinator/force-reset-password',
         formData
       );
-
-      console.log('Password reset response:', response);
-
       if ([200, 201].includes(response.status)) {
-        console.log('Password reset successful');
         updateUserLocalStorage();
         setSuccess(true);
 

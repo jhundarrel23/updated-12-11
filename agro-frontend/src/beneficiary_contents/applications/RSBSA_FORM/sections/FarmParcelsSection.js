@@ -288,45 +288,16 @@ const FarmParcelsSection = ({
   }, [commoditiesToUse, getCommoditiesByCategory]);
 
   const handleParcelChange = useCallback((index, field, value) => {
-    if (field !== 'ownership_document_number' && field !== 'remarks') {
-      console.log("=== PARCEL CHANGE ===");
-      console.log("Parcel Change:", { index, field, value });
-      
-      if (field === 'commodities') {
-        console.log("Updated commodities for parcel", index, ":", value);
-        value.forEach((commodity, idx) => {
-          console.log(`  Commodity ${idx}:`, {
-            commodity_id: commodity.commodity_id,
-            size_hectares: commodity.size_hectares,
-            number_of_heads: commodity.number_of_heads,
-            farm_type: commodity.farm_type
-          });
-        });
-      }
-      console.log("=== END PARCEL CHANGE ===");
-    }
-    
     if (typeof updateFarmParcel === 'function') {
       updateFarmParcel(index, field, value);
     }
   }, [updateFarmParcel]);
 
   const handleCommodityChange = useCallback((parcelIndex, commodityIndex, field, value) => {
-    console.log(`=== COMMODITY CHANGE ===`);
-    console.log(`Parcel ${parcelIndex}, Commodity ${commodityIndex}, Field: ${field}, Value:`, value);
-    
     if (field === 'commodity_id') {
       const commodityInfo = getCommodityById(value);
       const categoryName = commodityInfo?.category?.name || '';
       const isFisheries = categoryName.toLowerCase().includes('fisheries');
-      
-      console.log("Commodity Selected:", {
-        commodityId: value,
-        commodityInfo: commodityInfo,
-        categoryName: categoryName,
-        isFisheries: isFisheries
-      });
-      
       const parcel = parcels[parcelIndex];
       const updatedCommodities = [...(parcel?.commodities || [])];
       updatedCommodities[commodityIndex] = { 
@@ -334,7 +305,6 @@ const FarmParcelsSection = ({
         [field]: value,
         farm_type: isFisheries ? '' : updatedCommodities[commodityIndex]?.farm_type || ''
       };
-      console.log("Updated commodity after selection:", updatedCommodities[commodityIndex]);
       handleParcelChange(parcelIndex, 'commodities', updatedCommodities);
     } else {
       const parcel = parcels[parcelIndex];
@@ -342,19 +312,10 @@ const FarmParcelsSection = ({
       updatedCommodities[commodityIndex] = { ...updatedCommodities[commodityIndex], [field]: value };
       
       if (field === 'number_of_heads') {
-        console.log("LIVESTOCK HEADS UPDATE:", {
-          parcelIndex,
-          commodityIndex,
-          oldValue: updatedCommodities[commodityIndex].number_of_heads,
-          newValue: value,
-          parsedValue: parseInt(value) || 0
-        });
+        updatedCommodities[commodityIndex].number_of_heads = parseInt(value, 10) || 0;
       }
-      
-      console.log("Updated commodity:", updatedCommodities[commodityIndex]);
       handleParcelChange(parcelIndex, 'commodities', updatedCommodities);
     }
-    console.log(`=== END COMMODITY CHANGE ===`);
   }, [parcels, getCommodityById, handleParcelChange]);
 
   const addCommodity = useCallback((parcelIndex) => {

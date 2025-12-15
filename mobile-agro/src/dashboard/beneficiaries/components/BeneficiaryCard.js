@@ -1,6 +1,7 @@
 // src/dashboard/beneficiaries/components/BeneficiaryCard.js
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 const BeneficiaryCard = ({ beneficiary }) => {
@@ -72,7 +73,7 @@ const BeneficiaryCard = ({ beneficiary }) => {
       {/* Details Section */}
       <View style={styles.detailsContainer}>
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>📍</Text>
+          <MaterialCommunityIcons name="map-marker" size={18} color="#64748b" style={styles.detailIcon} />
           <View style={styles.detailContent}>
             <Text style={styles.detailLabel}>Barangay</Text>
             <Text style={styles.detailValue}>{barangay}</Text>
@@ -80,7 +81,7 @@ const BeneficiaryCard = ({ beneficiary }) => {
         </View>
 
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>📞</Text>
+          <MaterialCommunityIcons name="phone" size={18} color="#64748b" style={styles.detailIcon} />
           <View style={styles.detailContent}>
             <Text style={styles.detailLabel}>Contact</Text>
             <Text style={styles.detailValue}>{contact}</Text>
@@ -190,9 +191,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   detailIcon: {
-    fontSize: 18,
     marginRight: 12,
     width: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   detailContent: {
     flex: 1,

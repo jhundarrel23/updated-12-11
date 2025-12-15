@@ -151,7 +151,16 @@ function BeneficiaryList({ onDataUpdate, onEditBeneficiary }) {
     if (!confirmToggle) return;
 
     try {
-      const response = await axiosInstance.patch(`/api/admin/users/${beneficiary.id}/toggle-status`);
+      const response = await axiosInstance.patch(
+        `/api/admin/users/${beneficiary.id}/toggle-status`,
+        {}, // Empty body for PATCH request
+        {
+          headers: {
+            'Content-Type': 'application/json',
+          }
+        }
+      );
+      
       if (response.data?.success) {
         setSnackbar({
           open: true,
@@ -163,9 +172,24 @@ function BeneficiaryList({ onDataUpdate, onEditBeneficiary }) {
         throw new Error(response.data?.message || 'Failed to update status');
       }
     } catch (err) {
+      console.error('Error toggling user status:', err);
+      
+      let errorMessage = 'Failed to update user status';
+      
+      if (err.response) {
+        // Server responded with error status
+        errorMessage = err.response.data?.message || `Server error: ${err.response.status}`;
+      } else if (err.request) {
+        // Request was made but no response received
+        errorMessage = 'Network error: No response from server. Please check your connection.';
+      } else {
+        // Error setting up the request
+        errorMessage = err.message || 'An unexpected error occurred';
+      }
+      
       setSnackbar({
         open: true,
-        message: `Failed to update user status: ${err.response?.data?.message || err.message}`,
+        message: errorMessage,
         severity: 'error'
       });
     }

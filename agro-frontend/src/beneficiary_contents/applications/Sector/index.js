@@ -15,7 +15,6 @@ function SectorManagement() {
       try {
         const parsedUser = JSON.parse(storedUser);
         setUser(parsedUser);
-        console.log('Logged-in user:', parsedUser);
       } catch (error) {
         console.error('Failed to parse user from localStorage', error);
       }

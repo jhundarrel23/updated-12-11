@@ -82,7 +82,6 @@ function ServiceEventDetailsModal({
     }
     
     if (!beneficiaryUser) {
-      console.log('Beneficiary data structure:', beneficiary);
       return 'Unknown Beneficiary';
     }
     

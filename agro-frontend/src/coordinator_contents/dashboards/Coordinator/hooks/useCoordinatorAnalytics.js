@@ -13,13 +13,9 @@ export default function useCoordinatorAnalytics() {
       setLoading(true);
       setError(null);
 
-      console.log("[CoordinatorAnalytics] Fetching analytics...");
-
       const response = await axiosInstance.get("/api/coordinator/analytics", {
         signal, // 👈 abort support
       });
-
-      console.log("[CoordinatorAnalytics] API raw response:", response.data);
 
       // ✅ normalize data
       const parsed = {
@@ -42,14 +38,10 @@ export default function useCoordinatorAnalytics() {
       };
 
       setData(parsed);
-      console.log("[CoordinatorAnalytics] Parsed analytics data:", parsed);
     } catch (err) {
-      if (err.name === "CanceledError") {
-        console.warn("[CoordinatorAnalytics] Request cancelled");
-        return;
+      if (err.name !== "CanceledError") {
+        console.error("[CoordinatorAnalytics] Fetch error:", err);
       }
-
-      console.error("[CoordinatorAnalytics] Fetch error:", err);
       setError(
         err.response?.data?.message ||
           err.message ||

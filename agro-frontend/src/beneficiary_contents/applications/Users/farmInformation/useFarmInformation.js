@@ -37,16 +37,9 @@ const useFarmInformation = (userId) => {
     try {
       if (showLoading) setLoading(true);
       setError('');
-
-      console.log(`📡 Fetching farm information for userId: ${effectiveUserId}...`);
-
       const response = await axiosInstance.get(`/api/rsbsa/farm-parcels/user/${effectiveUserId}`);
-
-      console.log('✅ Raw API response:', response.data);
-
       if (response.data?.success) {
         const fetchedData = response.data.data || [];
-        console.log(' Farm parcels fetched:', fetchedData);
         setFarmParcels(Array.isArray(fetchedData) ? fetchedData : []);
       } else {
         const msg = response.data?.message || 'Failed to fetch farm information';
@@ -67,7 +60,6 @@ const useFarmInformation = (userId) => {
   }, [userId]);
 
   const refresh = useCallback(async () => {
-    console.log('🔄 Refreshing farm information...');
     setRefreshing(true);
     await fetchFarmInformation(false);
     setRefreshing(false);

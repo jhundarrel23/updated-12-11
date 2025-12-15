@@ -398,7 +398,8 @@ const BeneficiaryDistributionScreen = ({
                             Damaged
                           </Button>
                           
-                          <Button
+                          {/* Temporarily hidden - Failed button */}
+                          {/* <Button
                             mode="outlined"
                             icon="alert-circle"
                             onPress={() => handleFailedDelivery(item)}
@@ -407,9 +408,10 @@ const BeneficiaryDistributionScreen = ({
                             labelStyle={{ fontSize: 12 }}
                           >
                             Failed
-                          </Button>
+                          </Button> */}
                           
-                          <Button
+                          {/* Temporarily hidden - Reschedule button */}
+                          {/* <Button
                             mode="outlined"
                             icon="calendar-clock"
                             onPress={() => handleReschedule(item)}
@@ -418,7 +420,7 @@ const BeneficiaryDistributionScreen = ({
                             labelStyle={{ fontSize: 12 }}
                           >
                             Reschedule
-                          </Button>
+                          </Button> */}
                         </View>
                       </View>
                     )}

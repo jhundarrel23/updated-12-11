@@ -28,6 +28,7 @@ import {
 
 import PageHeader from './PageHeader';
 import InventoriesList from './InventoriesList';
+import BatchList from './BatchList';
 import StockTransactionsList from './StockTransactionsList';
 import AnalyticsDashboard from './AnalyticsDashboard';
 
@@ -77,14 +78,12 @@ function AdminInventories() {
     const confirmed = window.confirm(`Delete item "${inventory.item_name}"? This cannot be undone.`);
     if (!confirmed) return;
     try {
-      try {
-        await axiosInstance.delete(`/api/inventory/items/${inventory.id}`);
-      } catch (e1) {
-        await axiosInstance.delete(`/api/inventories/${inventory.id}`);
-      }
+      await axiosInstance.delete(`/api/inventory/items/${inventory.id}`);
       setSnackbar({ open: true, message: 'Item deleted', severity: 'success' });
       // Best-effort UI refresh: if currently viewing transactions for this item, clear selection
       if (selectedInventory?.id === inventory.id) setSelectedInventory(null);
+      // Refresh the page to update the inventory list
+      window.location.reload();
     } catch (error) {
       setSnackbar({ open: true, message: (error.response?.data?.message) || 'Failed to delete item', severity: 'error' });
     }
@@ -98,7 +97,7 @@ function AdminInventories() {
   return (
     <>
       <Helmet>
-        <title>Inventory Management - Admin Dashboard</title>
+        <title>Inventory Management by Batch - Admin Dashboard</title>
       </Helmet>
       <PageTitleWrapper>
         <PageHeader />
@@ -233,17 +232,15 @@ function AdminInventories() {
         onStockAdded={() => setSnackbar({ open: true, message: 'Stock transaction submitted for approval', severity: 'success' })}
         onSubmit={async (data) => {
           try {
-            await axiosInstance.post('/api/inventory-stocks', { ...data, inventory_id: data.inventory_id || selectedInventory?.id });
+            await axiosInstance.post('/api/inventory/stocks', { ...data, inventory_id: data.inventory_id || selectedInventory?.id });
             setSnackbar({ open: true, message: 'Stock transaction submitted for approval', severity: 'success' });
             setAddStockOpen(false);
-          } catch (error) {
-            try {
-              await axiosInstance.post('/api/inventory/stocks', { ...data, inventory_id: data.inventory_id || selectedInventory?.id });
-              setSnackbar({ open: true, message: 'Stock transaction submitted for approval', severity: 'success' });
-              setAddStockOpen(false);
-            } catch (e2) {
-              setSnackbar({ open: true, message: (error.response?.data?.message) || 'Failed to submit stock transaction', severity: 'error' });
+            // Refresh transactions if viewing them
+            if (activeTab === 1) {
+              window.location.reload();
             }
+          } catch (error) {
+            setSnackbar({ open: true, message: (error.response?.data?.message) || 'Failed to submit stock transaction', severity: 'error' });
           }
         }}
         userRole="admin"

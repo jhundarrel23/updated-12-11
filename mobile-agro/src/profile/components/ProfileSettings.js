@@ -1,185 +1,191 @@
-// ProfileSettings.js
-import React, { useState } from 'react';
+// ProfileView.js
+import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { 
-  TextInput, 
-  Button, 
-  useTheme,
-  Switch,
-  Divider
+  Avatar,
+  IconButton
 } from 'react-native-paper';
 import { COLORS } from '../../constants/colors';
 import { SPACING, RADIUS } from '../../constants/layout';
 import { TYPOGRAPHY } from '../../constants/typography';
 
-const ProfileSettings = ({ 
-  profileData, 
-  onSave, 
-  onCancel, 
-  loading = false 
+const ProfileView = ({ 
+  profileData
 }) => {
-  const theme = useTheme();
-  
-  const [formData, setFormData] = useState({
-    firstName: profileData?.firstName || '',
-    lastName: profileData?.lastName || '',
-    email: profileData?.email || '',
-    phone: profileData?.phone || '',
-    location: profileData?.location || '',
-    bio: profileData?.bio || '',
-    notifications: profileData?.notifications || true,
-    darkMode: profileData?.darkMode || false,
-    language: profileData?.language || 'en'
-  });
-
-  const handleInputChange = (field, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+  const getInitials = () => {
+    const first = profileData?.fname?.[0] || profileData?.firstName?.[0] || '';
+    const last = profileData?.lname?.[0] || profileData?.lastName?.[0] || '';
+    return (first + last).toUpperCase() || 'U';
   };
 
-  const handleSave = () => {
-    onSave(formData);
+  const getFullName = () => {
+    if (profileData?.full_name) return profileData.full_name;
+    const first = profileData?.fname || profileData?.firstName || '';
+    const middle = profileData?.mname || '';
+    const last = profileData?.lname || profileData?.lastName || '';
+    return `${first} ${middle} ${last}`.replace(/\s+/g, ' ').trim() || 'User';
+  };
+
+  const formatDate = (dateString) => {
+    if (!dateString) return null;
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric' 
+    });
+  };
+
+  const InfoRow = ({ iconName, label, value }) => {
+    if (!value) return null;
+    
+    return (
+      <View style={styles.infoRow}>
+        <View style={styles.iconContainer}>
+          <IconButton 
+            icon={iconName} 
+            size={20} 
+            iconColor={COLORS.primary}
+            style={styles.infoIcon}
+          />
+        </View>
+        <View style={styles.infoContent}>
+          <Text style={styles.infoLabel}>{label}</Text>
+          <Text style={styles.infoValue}>{value}</Text>
+        </View>
+      </View>
+    );
+  };
+
+  const getSectorName = () => {
+    return profileData?.coordinator_detail?.sector?.sector_name || 
+           profileData?.sector?.sector_name || 
+           profileData?.location;
+  };
+
+  const getAssignedDate = () => {
+    const assignedAt = profileData?.coordinator_detail?.assigned_at || 
+                       profileData?.coordinatorDetail?.assigned_at;
+    return formatDate(assignedAt);
   };
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.settingsContainer}>
-        <Text style={styles.settingsTitle}>Profile Settings</Text>
-        
-        {/* Personal Information */}
+    <ScrollView 
+      style={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Header with Avatar */}
+      <View style={styles.header}>
+        <Avatar.Text 
+          size={120} 
+          label={getInitials()}
+          style={styles.avatar}
+        />
+        <Text style={styles.userName}>{getFullName()}</Text>
+        {getSectorName() && (
+          <View style={styles.locationContainer}>
+            <Text style={styles.userLocation}>{getSectorName()}</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.contentContainer}>
+        {/* Contact Information */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Personal Information</Text>
+          <Text style={styles.sectionTitle}>Contact Information</Text>
           
-          <View style={styles.formGroup}>
-            <Text style={styles.formLabel}>First Name</Text>
-            <TextInput
-              style={styles.formInput}
-              value={formData.firstName}
-              onChangeText={(value) => handleInputChange('firstName', value)}
-              placeholder="Enter your first name"
-              mode="outlined"
-            />
+          <InfoRow 
+            iconName="email-outline"
+            label="Email"
+            value={profileData?.email}
+          />
+          
+          <InfoRow 
+            iconName="account-outline"
+            label="Username"
+            value={profileData?.username}
+          />
+          
+          <InfoRow 
+            iconName="briefcase-outline"
+            label="Role"
+            value={profileData?.role}
+          />
+          
+          <InfoRow 
+            iconName="map-marker-outline"
+            label="Sector"
+            value={getSectorName()}
+          />
+        </View>
+
+        {/* Personal Details */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Personal Details</Text>
+          
+          <View style={styles.detailsGrid}>
+            {profileData?.fname && (
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>First Name</Text>
+                <Text style={styles.detailValue}>{profileData.fname}</Text>
+              </View>
+            )}
+            
+            {profileData?.mname && (
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>Middle Name</Text>
+                <Text style={styles.detailValue}>{profileData.mname}</Text>
+              </View>
+            )}
           </View>
-          
-          <View style={styles.formGroup}>
-            <Text style={styles.formLabel}>Last Name</Text>
-            <TextInput
-              style={styles.formInput}
-              value={formData.lastName}
-              onChangeText={(value) => handleInputChange('lastName', value)}
-              placeholder="Enter your last name"
-              mode="outlined"
-            />
-          </View>
-          
-          <View style={styles.formGroup}>
-            <Text style={styles.formLabel}>Email</Text>
-            <TextInput
-              style={styles.formInput}
-              value={formData.email}
-              onChangeText={(value) => handleInputChange('email', value)}
-              placeholder="Enter your email"
-              mode="outlined"
-              keyboardType="email-address"
-            />
-          </View>
-          
-          <View style={styles.formGroup}>
-            <Text style={styles.formLabel}>Phone Number</Text>
-            <TextInput
-              style={styles.formInput}
-              value={formData.phone}
-              onChangeText={(value) => handleInputChange('phone', value)}
-              placeholder="Enter your phone number"
-              mode="outlined"
-              keyboardType="phone-pad"
-            />
-          </View>
-          
-          <View style={styles.formGroup}>
-            <Text style={styles.formLabel}>Location</Text>
-            <TextInput
-              style={styles.formInput}
-              value={formData.location}
-              onChangeText={(value) => handleInputChange('location', value)}
-              placeholder="Enter your location"
-              mode="outlined"
-            />
-          </View>
-          
-          <View style={styles.formGroup}>
-            <Text style={styles.formLabel}>Bio</Text>
-            <TextInput
-              style={styles.formInput}
-              value={formData.bio}
-              onChangeText={(value) => handleInputChange('bio', value)}
-              placeholder="Tell us about yourself"
-              mode="outlined"
-              multiline
-              numberOfLines={3}
-            />
+
+          <View style={styles.detailsGrid}>
+            {profileData?.lname && (
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>Last Name</Text>
+                <Text style={styles.detailValue}>{profileData.lname}</Text>
+              </View>
+            )}
+            
+            {profileData?.extension_name && (
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>Extension</Text>
+                <Text style={styles.detailValue}>{profileData.extension_name}</Text>
+              </View>
+            )}
           </View>
         </View>
 
-        <Divider style={styles.divider} />
-
-        {/* Preferences */}
+        {/* Account Information */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Preferences</Text>
+          <Text style={styles.sectionTitle}>Account Information</Text>
           
-          <View style={styles.preferenceItem}>
-            <View style={styles.preferenceContent}>
-              <Text style={styles.preferenceLabel}>Push Notifications</Text>
-              <Text style={styles.preferenceSubtext}>
-                Receive notifications about programs and updates
-              </Text>
-            </View>
-            <Switch
-              value={formData.notifications}
-              onValueChange={(value) => handleInputChange('notifications', value)}
-              color={theme.colors.primary}
-            />
+          <View style={styles.detailsGrid}>
+            {profileData?.status && (
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>Status</Text>
+                <Text style={[styles.detailValue, styles.statusText]}>
+                  {profileData.status.charAt(0).toUpperCase() + profileData.status.slice(1)}
+                </Text>
+              </View>
+            )}
+            
+            {profileData?.created_at && (
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>Member Since</Text>
+                <Text style={styles.detailValue}>{formatDate(profileData.created_at)}</Text>
+              </View>
+            )}
           </View>
-          
-          <View style={styles.preferenceItem}>
-            <View style={styles.preferenceContent}>
-              <Text style={styles.preferenceLabel}>Dark Mode</Text>
-              <Text style={styles.preferenceSubtext}>
-                Use dark theme for better viewing in low light
-              </Text>
-            </View>
-            <Switch
-              value={formData.darkMode}
-              onValueChange={(value) => handleInputChange('darkMode', value)}
-              color={theme.colors.primary}
-            />
-          </View>
-        </View>
 
-        {/* Action Buttons */}
-        <View style={styles.buttonContainer}>
-          <Button
-            mode="outlined"
-            onPress={onCancel}
-            style={[styles.button, styles.secondaryButton]}
-            labelStyle={styles.secondaryButtonText}
-            disabled={loading}
-          >
-            Cancel
-          </Button>
-          
-          <Button
-            mode="contained"
-            onPress={handleSave}
-            style={[styles.button, styles.primaryButton]}
-            labelStyle={styles.primaryButtonText}
-            loading={loading}
-            disabled={loading}
-          >
-            Save Changes
-          </Button>
+          {getAssignedDate() && (
+            <View style={styles.detailsGrid}>
+              <View style={styles.detailItem}>
+                <Text style={styles.detailLabel}>Assigned Date</Text>
+                <Text style={styles.detailValue}>{getAssignedDate()}</Text>
+              </View>
+            </View>
+          )}
         </View>
       </View>
     </ScrollView>
@@ -189,92 +195,118 @@ const ProfileSettings = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: COLORS.gray50,
   },
-  settingsContainer: {
+  header: {
+    backgroundColor: COLORS.white,
+    paddingTop: SPACING.xl,
+    paddingBottom: SPACING['3xl'],
+    alignItems: 'center',
+    borderBottomLeftRadius: RADIUS['3xl'],
+    borderBottomRightRadius: RADIUS['3xl'],
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  avatar: {
+    backgroundColor: COLORS.primary,
+    marginBottom: SPACING.md,
+  },
+  userName: {
+    ...TYPOGRAPHY.h3,
+    color: COLORS.textPrimary,
+    fontWeight: '700',
+    marginBottom: SPACING.xs,
+  },
+  userLocation: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.textSecondary,
+  },
+  locationContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  contentContainer: {
+    marginTop: -SPACING['2xl'],
+    paddingHorizontal: SPACING.md,
+    paddingBottom: SPACING.lg,
+  },
+  section: {
     backgroundColor: COLORS.white,
     borderRadius: RADIUS['2xl'],
     padding: SPACING.lg,
-    marginHorizontal: SPACING.md,
     marginBottom: SPACING.md,
-    elevation: 8,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-  },
-  settingsTitle: {
-    ...TYPOGRAPHY.h4,
-    color: COLORS.textPrimary,
-    fontWeight: '700',
-    marginBottom: SPACING.lg,
-  },
-  section: {
-    marginBottom: SPACING.lg,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
   },
   sectionTitle: {
     ...TYPOGRAPHY.h5,
     color: COLORS.textPrimary,
-    fontWeight: '600',
+    fontWeight: '700',
     marginBottom: SPACING.md,
   },
-  formGroup: {
-    marginBottom: SPACING.md,
-  },
-  formLabel: {
-    ...TYPOGRAPHY.bodyBold,
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.sm,
-  },
-  formInput: {
-    backgroundColor: COLORS.gray50,
-  },
-  preferenceItem: {
+  infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    paddingVertical: SPACING.sm,
+    marginBottom: SPACING.xs,
   },
-  preferenceContent: {
-    flex: 1,
+  iconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.gray50,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: SPACING.md,
   },
-  preferenceLabel: {
-    ...TYPOGRAPHY.bodyBold,
-    color: COLORS.textPrimary,
-    marginBottom: 2,
+  infoIcon: {
+    margin: 0,
   },
-  preferenceSubtext: {
+  infoContent: {
+    flex: 1,
+  },
+  infoLabel: {
     ...TYPOGRAPHY.small,
     color: COLORS.textSecondary,
+    marginBottom: 2,
+    fontSize: 12,
   },
-  divider: {
-    marginVertical: SPACING.lg,
+  infoValue: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.textPrimary,
+    fontWeight: '500',
   },
-  buttonContainer: {
+  detailsGrid: {
     flexDirection: 'row',
-    gap: SPACING.sm,
-    marginTop: SPACING.lg,
+    gap: SPACING.md,
+    marginBottom: SPACING.md,
   },
-  button: {
+  detailItem: {
     flex: 1,
+    backgroundColor: COLORS.gray50,
+    padding: SPACING.md,
     borderRadius: RADIUS.lg,
   },
-  primaryButton: {
-    backgroundColor: COLORS.primary,
+  detailLabel: {
+    ...TYPOGRAPHY.small,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.xs,
+    fontSize: 12,
   },
-  secondaryButton: {
-    borderColor: COLORS.border,
-  },
-  primaryButtonText: {
-    ...TYPOGRAPHY.bodyBold,
-    color: COLORS.white,
-  },
-  secondaryButtonText: {
-    ...TYPOGRAPHY.bodyBold,
+  detailValue: {
+    ...TYPOGRAPHY.body,
     color: COLORS.textPrimary,
+    fontWeight: '600',
+  },
+  statusText: {
+    textTransform: 'capitalize',
   },
 });
 
-export default ProfileSettings;
+export default ProfileView;

@@ -7,15 +7,18 @@ import {
   StatusBar,
   Dimensions,
   TouchableOpacity,
-  Animated
+  Animated,
+  Text
 } from 'react-native';
 import { 
   Provider as PaperProvider, 
   DefaultTheme,
-  Appbar
+  Appbar,
+  Badge
 } from 'react-native-paper';
 import DrawerNavigation from '../components/DrawerNavigation';
 import useDashboardStats from '../hooks/useDashboardStats';
+import { useNotificationBadge } from '../hooks/useNotificationBadge';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DRAWER_WIDTH = SCREEN_WIDTH * 0.8;
@@ -63,6 +66,9 @@ const DashboardLayout = ({
 
   // Get stats for drawer
   const { stats } = useDashboardStats();
+  
+  // Get notification badge count
+  const { unreadCount } = useNotificationBadge(user?.role || 'coordinator');
 
   // Open drawer animation
   const openDrawer = () => {
@@ -141,11 +147,20 @@ const DashboardLayout = ({
               onPress={() => handleDrawerNavigation('profile')}
               color={theme.colors.onSurfaceVariant}
             />
-            <Appbar.Action 
-              icon="bell-outline" 
-              onPress={() => handleDrawerNavigation('notifications')}
-              color={theme.colors.onSurfaceVariant}
-            />
+            <View style={styles.bellContainer}>
+              <Appbar.Action 
+                icon="bell-outline" 
+                onPress={() => handleDrawerNavigation('notifications')}
+                color={theme.colors.onSurfaceVariant}
+              />
+              {unreadCount > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </Text>
+                </View>
+              )}
+            </View>
           </Appbar.Header>
         )}
 
@@ -241,6 +256,29 @@ const styles = StyleSheet.create({
     },
     shadowOpacity: 0.25,
     shadowRadius: 8,
+  },
+  bellContainer: {
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: '#ef4444',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: theme.colors.surface,
+    zIndex: 1,
+  },
+  badgeText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: 'bold',
   },
 });
 

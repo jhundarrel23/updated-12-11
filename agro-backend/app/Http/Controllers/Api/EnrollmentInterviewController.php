@@ -4,13 +4,18 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\RsbsaEnrollment;
-use Illuminate\Http\Request;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
 class EnrollmentInterviewController extends Controller
 {
+    public function __construct(
+        private readonly NotificationService $notificationService
+    ) {
+    }
     /**
      * List enrollments for interview.
      * - Admins: see all
@@ -97,6 +102,8 @@ class EnrollmentInterviewController extends Controller
 
         $enrollment->load('reviewer');
 
+        $this->notifyAdminsEnrollmentReady($enrollment, $user);
+
         return response()->json([
             'message' => 'Interview completed successfully',
             'data' => $enrollment
@@ -166,6 +173,8 @@ class EnrollmentInterviewController extends Controller
         $enrollment->approved_at = now(); // ✅ only timestamp
         $enrollment->save();
 
+        $this->notifyCoordinatorDecision($enrollment, 'approved');
+
         return response()->json([
             'message' => 'Enrollment approved successfully',
             'data' => $enrollment
@@ -200,8 +209,12 @@ class EnrollmentInterviewController extends Controller
     // ✅ Update status and track who processed the rejection
     $enrollment->application_status = 'rejected';
     $enrollment->rejected_at = now();
-    $enrollment->reviewed_by = $user->id; // 👈 track the interviewer/rejector
+    if (is_null($enrollment->reviewed_by)) {
+        $enrollment->reviewed_by = $user->id; // 👈 track who processed if none yet
+    }
     $enrollment->save();
+
+    $this->notifyCoordinatorDecision($enrollment, 'rejected');
 
     return response()->json([
         'message' => 'Enrollment rejected successfully',
@@ -209,6 +222,79 @@ class EnrollmentInterviewController extends Controller
     ]);
 }
 
+    private function notifyAdminsEnrollmentReady(RsbsaEnrollment $enrollment, $coordinator): void
+    {
+        try {
+            $this->notificationService->notifyAdmins(
+                'rsbsa_ready_for_approval',
+                'Enrollment ready for final approval',
+                sprintf(
+                    '%s completed the interview for %s (%s).',
+                    $this->formatUserName($coordinator?->fname, $coordinator?->lname),
+                    $this->formatUserName($enrollment->user?->fname, $enrollment->user?->lname),
+                    $enrollment->application_reference_code
+                ),
+                [
+                    'enrollment_id' => $enrollment->id,
+                    'application_reference_code' => $enrollment->application_reference_code,
+                    'beneficiary_id' => $enrollment->beneficiary_id,
+                    'reviewed_by' => $coordinator?->id,
+                ],
+                '/management/enrollement-beneficary-management'
+            );
+        } catch (\Throwable $e) {
+            Log::error('Failed to notify admins about enrollment readiness', [
+                'enrollment_id' => $enrollment->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    private function notifyCoordinatorDecision(RsbsaEnrollment $enrollment, string $decision): void
+    {
+        $coordinator = $enrollment->reviewer;
+
+        if (!$coordinator) {
+            return;
+        }
+
+        $title = $decision === 'approved'
+            ? 'RSBSA enrollment approved'
+            : 'RSBSA enrollment rejected';
+
+        $statusMessage = $decision === 'approved' ? 'approved' : 'rejected';
+
+        try {
+            $this->notificationService->create(
+                $coordinator,
+                'rsbsa_finalized',
+                $title,
+                sprintf(
+                    'Admin %s %s (%s).',
+                    $statusMessage,
+                    $this->formatUserName($enrollment->user?->fname, $enrollment->user?->lname),
+                    $enrollment->application_reference_code
+                ),
+                [
+                    'enrollment_id' => $enrollment->id,
+                    'application_status' => $enrollment->application_status,
+                    'application_reference_code' => $enrollment->application_reference_code,
+                ],
+                '/coordinator/interviews'
+            );
+        } catch (\Throwable $e) {
+            Log::error('Failed to notify coordinator about decision', [
+                'enrollment_id' => $enrollment->id,
+                'decision' => $decision,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    private function formatUserName(?string $firstName, ?string $lastName): string
+    {
+        return trim(sprintf('%s %s', $firstName ?? '', $lastName ?? '')) ?: 'Beneficiary';
+    }
 
 
     /**
@@ -285,6 +371,47 @@ public function history(Request $request): JsonResponse
 }
 
     /**
+     * Show enrollment details.
+     */
+    public function show(int $id): JsonResponse
+    {
+        try {
+            $enrollment = RsbsaEnrollment::with([
+                'user',
+                'beneficiaryDetail',
+                'beneficiaryDetail.beneficiaryLivelihoods.livelihoodCategory',
+                'beneficiaryDetail.beneficiaryLivelihoods.farmerActivity',
+                'beneficiaryDetail.beneficiaryLivelihoods.fisherfolkActivity',
+                'beneficiaryDetail.beneficiaryLivelihoods.farmworkerActivity',
+                'beneficiaryDetail.beneficiaryLivelihoods.agriYouthActivity',
+                'farmProfile',
+                'farmProfile.livelihoodCategory',
+                'farmProfile.farmParcels',
+                'farmProfile.farmParcels.parcelCommodities.commodity',
+                'reviewer'
+            ])->findOrFail($id);
+
+            return response()->json([
+                'success' => true,
+                'data' => $enrollment,
+                'message' => 'Enrollment details retrieved successfully'
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('Error fetching enrollment details: ' . $e->getMessage(), [
+                'exception' => $e,
+                'id' => $id
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Enrollment not found',
+                'error' => $e->getMessage()
+            ], 404);
+        }
+    }
+
+    /**
      * Complete an interview for an enrollment.
      */
     public function completeInterview(Request $request, $enrollmentId): JsonResponse
@@ -313,7 +440,9 @@ public function history(Request $request): JsonResponse
             $enrollment->reviewed_by = $user->id;
             $enrollment->save();
 
-            // Log the interview completion
+            // Notify admins and log the interview completion
+            $this->notifyAdminsEnrollmentReady($enrollment, $user);
+
             Log::info('Interview completed', [
                 'enrollment_id' => $enrollmentId,
                 'coordinator_id' => $user->id,

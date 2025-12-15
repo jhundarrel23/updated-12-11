@@ -53,10 +53,10 @@ function InventoriesList({ onViewTransactions, onEdit, onDelete, onAddStock }) {
     try {
       const response = await axiosInstance.get('/api/inventory/items');
       // Handle the Laravel API response structure
-      const inventoryData = response.data || [];
+      const inventoryData = response.data?.data || response.data || [];
       
       if (Array.isArray(inventoryData)) {
-        console.log('Inventory data:', inventoryData); // Debug log to see the data structure
+// Debug log to see the data structure
         setInventories(inventoryData);
       } else {
         throw new Error('Invalid data structure received');
@@ -89,7 +89,7 @@ function InventoriesList({ onViewTransactions, onEdit, onDelete, onAddStock }) {
         item.id?.toString().includes(searchTerm) ||
         item.description?.toLowerCase().includes(searchTerm.toLowerCase());
       
-      const matchesCategory = !categoryFilter || item.assistance_category === categoryFilter;
+      const matchesCategory = !categoryFilter || item.category === categoryFilter;
       const matchesType = !typeFilter || item.item_type === typeFilter;
       
       let matchesStatus = true;
@@ -113,14 +113,20 @@ function InventoriesList({ onViewTransactions, onEdit, onDelete, onAddStock }) {
     const lowStock = inventories.filter(item => 
       (item.available || 0) <= 10 && (item.available || 0) > 0
     ).length;
+    // Calculate total values from total_value field or batches
     const totalOnHand = inventories.reduce((sum, item) => 
-      sum + ((item.on_hand || 0) * (item.unit_value || 0)), 0
+      sum + (parseFloat(item.total_value) || 0), 0
     );
-    const totalReserved = inventories.reduce((sum, item) => 
-      sum + ((item.reserved || 0) * (item.unit_value || 0)), 0
-    );
+    const totalReserved = inventories.reduce((sum, item) => {
+      // Calculate reserved value from batches if available
+      const reservedValue = item.batches?.reduce((batchSum, batch) => {
+        // This is an approximation - actual reserved value would need batch-level calculation
+        return batchSum + 0; // Reserved value calculation would need more complex logic
+      }, 0) || 0;
+      return sum + reservedValue;
+    }, 0);
     const totalAvailable = inventories.reduce((sum, item) => 
-      sum + ((item.available || 0) * (item.unit_value || 0)), 0
+      sum + (parseFloat(item.total_value) || 0), 0
     );
     
     return { 
@@ -349,9 +355,13 @@ function InventoriesList({ onViewTransactions, onEdit, onDelete, onAddStock }) {
                     label="Category"
                   >
                     <MenuItem value="">All Categories</MenuItem>
-                    <MenuItem value="aid">aid</MenuItem>
-                    <MenuItem value="monetary">Monetary</MenuItem>
-                    <MenuItem value="service">Service</MenuItem>
+                    <MenuItem value="seed">Seed</MenuItem>
+                    <MenuItem value="fertilizer">Fertilizer</MenuItem>
+                    <MenuItem value="pesticide">Pesticide</MenuItem>
+                    <MenuItem value="equipment">Equipment</MenuItem>
+                    <MenuItem value="fuel">Fuel</MenuItem>
+                    <MenuItem value="cash">Cash</MenuItem>
+                    <MenuItem value="other">Other</MenuItem>
                   </Select>
                 </FormControl>
               </Grid>

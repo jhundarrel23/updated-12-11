@@ -109,24 +109,13 @@ export const useRSBSAForm = () => {
   // Function to check application status
   const checkApplicationStatus = useCallback(async (userId) => {
     if (!userId) {
-      console.log('[checkApplicationStatus] No userId provided');
       return;
     }
-    
-    console.log('[checkApplicationStatus] Checking status for userId:', userId);
     setApplicationStatus(prev => ({ ...prev, isCheckingStatus: true, statusError: null }));
     
     try {
       const endpoint = `api/rsbsa/enrollments/user/${userId}/application_status`;
-      console.log('[checkApplicationStatus] Fetching from endpoint:', endpoint);
-      
       const response = await axiosInstance.get(endpoint);
-      
-      console.log('[checkApplicationStatus] Response:', {
-        status: response.status,
-        data: response.data
-      });
-      
       if (!isMountedRef.current) return;
       
       if (response.data.success) {
@@ -136,14 +125,12 @@ export const useRSBSAForm = () => {
           statusMessage: response.data.message,
           statusError: null
         });
-        console.log('[checkApplicationStatus] Success - hasActiveEnrollment:', response.data.has_active_enrollment);
       } else {
         setApplicationStatus(prev => ({
           ...prev,
           isCheckingStatus: false,
           statusError: response.data.message || 'Failed to check application status'
         }));
-        console.log('[checkApplicationStatus] Failed:', response.data.message);
       }
     } catch (error) {
       console.error('[checkApplicationStatus] ERROR:', {
@@ -179,35 +166,19 @@ export const useRSBSAForm = () => {
   // NEW: Load existing enrollment data directly from API
   const loadExistingEnrollment = useCallback(async (userId) => {
     if (!userId) {
-      console.log('[loadExistingEnrollment] No userId provided');
       return;
     }
-    
-    console.log('[loadExistingEnrollment] Starting to load enrollment for userId:', userId);
     setIsLoadingExisting(true);
     setBackendErrors({});
     
     try {
       const endpoint = `api/rsbsa/enrollments/user/${userId}`;
-      console.log('[loadExistingEnrollment] Fetching from endpoint:', endpoint);
-      console.log('[loadExistingEnrollment] Full URL:', axiosInstance.defaults.baseURL + '/' + endpoint);
-      
       // Use the getByUserId endpoint from your controller
       const response = await axiosInstance.get(endpoint);
-      
-      console.log('[loadExistingEnrollment] Response received:', {
-        status: response.status,
-        hasData: !!response.data,
-        success: response.data?.success,
-        fullResponse: response.data
-      });
-      
       if (!isMountedRef.current) return;
       
       if (response.data.success && response.data.data) {
         const enrollment = response.data.data;
-        console.log('[loadExistingEnrollment] Enrollment data:', enrollment);
-        
         // Extract beneficiary details
         if (enrollment.beneficiaryDetail) {
           setFormData(prev => ({
@@ -218,7 +189,6 @@ export const useRSBSAForm = () => {
               user_id: userId
             }
           }));
-          console.log('[loadExistingEnrollment] Loaded beneficiary details');
         }
         
         // Extract farm profile (only if exists - optional for farmworkers/agri-youth)
@@ -231,7 +201,6 @@ export const useRSBSAForm = () => {
               user_id: userId
             }
           }));
-          console.log('[loadExistingEnrollment] Loaded farm profile');
         }
         
         // Extract farm parcels (only if exists - optional for farmworkers/agri-youth)
@@ -243,7 +212,6 @@ export const useRSBSAForm = () => {
               commodities: parcel.commodities || []
             }))
           }));
-          console.log('[loadExistingEnrollment] Loaded', enrollment.farmProfile.farmParcels.length, 'farm parcels');
         }
         
         // Extract livelihood activities
@@ -266,16 +234,11 @@ export const useRSBSAForm = () => {
               ? { ...prev.agriYouthActivities, ...livelihoods.find(l => l.agriYouthActivity).agriYouthActivity }
               : prev.agriYouthActivities
           }));
-          console.log('[loadExistingEnrollment] Loaded', livelihoods.length, 'livelihoods');
         }
-        
-        console.log('[loadExistingEnrollment] Existing enrollment loaded successfully');
-        
       } else if (response.data.message === 'No enrollment found for this user') {
         // No existing enrollment found, this is normal for new users
-        console.log('[loadExistingEnrollment] No existing enrollment found for user (normal for new users)');
+        console.info('[loadExistingEnrollment] No enrollment found, continuing with blank form.');
       } else {
-        console.log('[loadExistingEnrollment] Unexpected response:', response.data);
         setBackendErrors(prev => ({ 
           ...prev, 
           loadError: response.data.message || 'Failed to load existing enrollment' 
@@ -295,12 +258,7 @@ export const useRSBSAForm = () => {
       
       // Check if it's a 404 (no enrollment found) - this is normal
       if (error.response?.status === 404) {
-        console.log('[loadExistingEnrollment] 404 - No existing enrollment found for user (normal for new users)');
-        console.log('[loadExistingEnrollment] 404 Details:', {
-          userId: userId,
-          endpoint: error.config?.url,
-          responseMessage: error.response?.data?.message
-        });
+        console.info('[loadExistingEnrollment] 404 received, ignoring as no previous enrollment exists.');
       } else {
         setBackendErrors(prev => ({ 
           ...prev, 
@@ -311,7 +269,6 @@ export const useRSBSAForm = () => {
     } finally {
       if (isMountedRef.current) {
         setIsLoadingExisting(false);
-        console.log('[loadExistingEnrollment] Finished loading (isLoadingExisting set to false)');
       }
     }
   }, []);
@@ -319,23 +276,14 @@ export const useRSBSAForm = () => {
   useEffect(() => {
     try {
       const raw = localStorage.getItem('user');
-      console.log('[useEffect] Raw user data from localStorage:', raw);
-      
       if (!raw) {
-        console.log('[useEffect] No user data in localStorage');
         return;
       }
       
       const user = JSON.parse(raw);
-      console.log('[useEffect] Parsed user:', user);
-      
       if (!user?.id) {
-        console.log('[useEffect] No user ID found');
         return;
       }
-      
-      console.log('[useEffect] User ID found:', user.id);
-      
       setFormData(prev => ({
         ...prev,
         beneficiaryDetails: { ...prev.beneficiaryDetails, user_id: user.id },
@@ -343,15 +291,12 @@ export const useRSBSAForm = () => {
       }));
       
       // Check application status first
-      console.log('[useEffect] Calling checkApplicationStatus...');
       checkApplicationStatus(user.id);
       
       // Load existing enrollment data (API-based)
-      console.log('[useEffect] Calling loadExistingEnrollment...');
       loadExistingEnrollment(user.id);
       
       // Load existing beneficiary details (service-based)
-      console.log('[useEffect] Calling loadExistingBeneficiaryDetails...');
       loadExistingBeneficiaryDetails(user.id);
     } catch (error) {
       console.error('[useEffect] Error:', error);

@@ -16,7 +16,8 @@ function SearchFilter({ searchTerm, setSearchTerm, categoryFilter, setCategoryFi
       }}
     >
       <Grid container spacing={2}>
-        {/* Search Input - 2/3 width (md:col-span-2) */}
+
+        {/* Search Input - 2/3 width */}
         <Grid item xs={12} md={8}>
           <Box sx={{ position: 'relative' }}>
             <SearchIcon 
@@ -50,7 +51,7 @@ function SearchFilter({ searchTerm, setSearchTerm, categoryFilter, setCategoryFi
             />
           </Box>
         </Grid>
-        
+
         {/* Category Select - 1/3 width */}
         <Grid item xs={12} md={4}>
           <Select
@@ -69,11 +70,18 @@ function SearchFilter({ searchTerm, setSearchTerm, categoryFilter, setCategoryFi
             }}
           >
             <MenuItem value="all">All Categories</MenuItem>
-            <MenuItem value="aid">Aid Items</MenuItem>
-            <MenuItem value="monetary">Monetary Assistance</MenuItem>
-            <MenuItem value="service">Service/Support</MenuItem>
+            <MenuItem value="seeds">Seeds</MenuItem>
+            <MenuItem value="fertilizer">Fertilizer</MenuItem>
+            <MenuItem value="pesticide">Pesticide/Herbicide</MenuItem>
+            <MenuItem value="equipment">Equipment</MenuItem>
+            <MenuItem value="machinery">Machinery</MenuItem>
+            <MenuItem value="tools">Tools</MenuItem>
+            <MenuItem value="animal_feeds">Animal Feeds</MenuItem>
+            <MenuItem value="vet_medicine">Veterinary Vaccines/Medicine</MenuItem>
+            <MenuItem value="others">Others</MenuItem>
           </Select>
         </Grid>
+
       </Grid>
     </Box>
   );
@@ -87,4 +95,3 @@ SearchFilter.propTypes = {
 };
 
 export default SearchFilter;
-

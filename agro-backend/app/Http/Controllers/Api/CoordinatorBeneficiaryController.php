@@ -49,6 +49,25 @@ class CoordinatorBeneficiaryController extends Controller
     }
 
     /**
+     * Determine if beneficiary is considered registered with RSBSA.
+     */
+    private function determineRsbsaStatus($enrollment, $beneficiary): string
+    {
+        if (!$beneficiary) {
+            return 'unregistered';
+        }
+
+        $hasOfficialNumber = !empty($beneficiary->rsbsa_number);
+        $applicationStatus = strtolower($enrollment->application_status ?? 'pending');
+
+        if ($hasOfficialNumber || $applicationStatus === self::STATUS_APPROVED) {
+            return 'registered';
+        }
+
+        return 'unregistered';
+    }
+
+    /**
      * Transform beneficiary data (modal or full).
      */
     private function transformBeneficiaryData($enrollment, $assignmentData = null, $mode = 'full', $categoryId = null)
@@ -57,6 +76,9 @@ class CoordinatorBeneficiaryController extends Controller
         $user = $beneficiary?->user;
 
         if (!$beneficiary || !$user) return null;
+
+        $rsbsaStatus = $this->determineRsbsaStatus($enrollment, $beneficiary);
+        $status = strtolower($enrollment->application_status ?? 'pending');
 
         // ✅ NEW: Check user status
         $userStatus = $user->status ?? self::USER_STATUS_ACTIVE;
@@ -69,12 +91,14 @@ class CoordinatorBeneficiaryController extends Controller
                 'enrollment_id'   => $enrollment->id,
                 'reference_code'  => $enrollment->application_reference_code,
                 'rsbsa_number'    => $beneficiary->rsbsa_number ?? self::DEFAULT_VALUE,
+                'rsbsa_status'    => $rsbsaStatus,
                 'name'            => $this->formatFullName($user),
                 'address'         => $beneficiary->barangay ?? self::DEFAULT_VALUE,
                 'contact_number'  => $beneficiary->contact_number ?? $user->phone_number ?? self::DEFAULT_VALUE,
                 'commodities'     => $commodities,
                 'enrollment_year' => $enrollment->enrollment_year,
                 'enrollment_type' => $enrollment->enrollment_type,
+                'application_status' => $status,
                 'user_status'     => $userStatus, // ✅ NEW
                 'is_inactive'     => $isInactive, // ✅ NEW
             ];
@@ -88,6 +112,7 @@ class CoordinatorBeneficiaryController extends Controller
             'assignment_id'     => $assignmentData['assignment_id'] ?? null,
             'rsbsaNumber'       => $beneficiary->rsbsa_number ?? null,
             'systemGeneratedRsbaNumber' => $enrollment->application_reference_code ?? null,
+            'rsbsa_status'      => $rsbsaStatus,
 
             'lastName'          => $user->lname ?? null,
             'firstName'         => $user->fname ?? null,
@@ -108,7 +133,8 @@ class CoordinatorBeneficiaryController extends Controller
             'totalParcelArea'   => $totalFarmArea,
             'farmTypes'         => collect($commodities)->pluck('farm_type')->unique()->filter()->values()->all(),
 
-            'status'            => $enrollment->application_status ?? 'pending',
+            'status'            => $status,
+            'statusLabel'       => ucfirst($status),
             'user_status'       => $userStatus, // ✅ NEW
             'is_inactive'       => $isInactive, // ✅ NEW
             'createdAt'         => $assignmentData['created_at'] ?? $enrollment->created_at,
@@ -562,6 +588,13 @@ class CoordinatorBeneficiaryController extends Controller
                 }
             }
 
+            $validStatusFilters = ['pending', 'approved', 'rejected', 'cancelled'];
+            $statusFilter = $request->query('application_status');
+            $normalizedStatusFilter = in_array($statusFilter, $validStatusFilters, true) ? $statusFilter : null;
+
+            $rsbsaFilter = $request->query('rsbsa_status');
+            $normalizedRsbsaFilter = in_array($rsbsaFilter, ['registered', 'unregistered'], true) ? $rsbsaFilter : null;
+
             $beneficiariesQuery = CoordinatorBeneficiary::with([
                 'enrollment.beneficiaryDetail.user',
                 'enrollment.beneficiaryDetail.farmProfiles.farmParcels.commodities.category',
@@ -578,6 +611,12 @@ class CoordinatorBeneficiaryController extends Controller
                 });
             }
 
+            if ($normalizedStatusFilter) {
+                $beneficiariesQuery->whereHas('enrollment', function($q) use ($normalizedStatusFilter) {
+                    $q->where('application_status', $normalizedStatusFilter);
+                });
+            }
+
             $beneficiaries = $beneficiariesQuery->get();
 
             $flattened = $beneficiaries->map(function ($b) use ($coordinatorCategoryId) {
@@ -590,7 +629,36 @@ class CoordinatorBeneficiaryController extends Controller
                 ], 'full', $coordinatorCategoryId);
             })->filter();
 
-            $statistics = $this->calculateSectorStatistics($flattened);
+            $allRecords = $flattened->values();
+
+            $rsbsaCounts = [
+                'registered' => $allRecords->where('rsbsa_status', 'registered')->count(),
+                'unregistered' => $allRecords->where('rsbsa_status', 'unregistered')->count(),
+            ];
+            $rsbsaCounts['total'] = $allRecords->count();
+
+            $statusCounts = [
+                'pending' => 0,
+                'approved' => 0,
+                'rejected' => 0,
+                'cancelled' => 0,
+            ];
+            foreach (array_keys($statusCounts) as $statusKey) {
+                $statusCounts[$statusKey] = $allRecords->where('status', $statusKey)->count();
+            }
+            $statusCounts['total'] = $allRecords->count();
+
+            $filteredRecords = $allRecords;
+
+            if ($normalizedRsbsaFilter) {
+                $filteredRecords = $filteredRecords
+                    ->filter(fn($item) => ($item['rsbsa_status'] ?? 'unregistered') === $normalizedRsbsaFilter)
+                    ->values();
+            }
+
+            $statistics = $filteredRecords->isEmpty()
+                ? $this->getEmptyStatistics()
+                : $this->calculateSectorStatistics($filteredRecords);
 
             $coordinatorInfo = [
                 'id' => $coordinator->id,
@@ -611,15 +679,38 @@ class CoordinatorBeneficiaryController extends Controller
                 'role' => $coordinator->role ?? 'coordinator'
             ];
 
+            $hasAssignments = $allRecords->isNotEmpty();
+            $hasFilteredData = $filteredRecords->isNotEmpty();
+
+            $message = !$hasAssignments
+                ? 'No beneficiaries assigned yet.'
+                : ($hasFilteredData
+                    ? 'Assigned beneficiaries retrieved successfully'
+                    : 'No beneficiaries matched the selected filters.');
+
             return response()->json([
-                'success' => !$flattened->isEmpty(),
-                'message' => $flattened->isEmpty() 
-                    ? 'No beneficiaries assigned yet.' 
-                    : 'Assigned beneficiaries retrieved successfully',
-                'data' => $flattened->values(),
-                'total_count' => $flattened->count(),
+                'success' => $hasAssignments,
+                'message' => $message,
+                'data' => $filteredRecords->values(),
+                'total_count' => $filteredRecords->count(),
                 'statistics' => $statistics,
-                'coordinator_info' => $coordinatorInfo
+                'coordinator_info' => $coordinatorInfo,
+                'filter_summary' => [
+                    'rsbsa' => [
+                        'registered' => $rsbsaCounts['registered'],
+                        'unregistered' => $rsbsaCounts['unregistered'],
+                        'total' => $rsbsaCounts['total'],
+                        'active' => $normalizedRsbsaFilter ?? 'all'
+                    ],
+                    'application_status' => [
+                        'pending' => $statusCounts['pending'],
+                        'approved' => $statusCounts['approved'],
+                        'rejected' => $statusCounts['rejected'],
+                        'cancelled' => $statusCounts['cancelled'],
+                        'total' => $statusCounts['total'],
+                        'active' => $normalizedStatusFilter ?? 'all'
+                    ]
+                ]
             ]);
 
         } catch (\Exception $e) {
@@ -635,6 +726,151 @@ class CoordinatorBeneficiaryController extends Controller
                 'total_count' => 0,
                 'statistics' => $this->getEmptyStatistics(),
                 'coordinator_info' => null
+            ], 500);
+        }
+    }
+
+    /**
+     * Fetch ALL beneficiaries (regardless of coordinator assignment) with filter support.
+     */
+    public function allBeneficiaries(Request $request)
+    {
+        try {
+            $validStatusFilters = ['pending', 'approved', 'rejected', 'cancelled'];
+            $statusFilter = $request->query('application_status');
+            $normalizedStatusFilter = in_array($statusFilter, $validStatusFilters, true) ? $statusFilter : null;
+
+            $rsbsaFilter = $request->query('rsbsa_status');
+            $normalizedRsbsaFilter = in_array($rsbsaFilter, ['registered', 'unregistered'], true) ? $rsbsaFilter : null;
+
+            $userStatusFilter = $request->query('user_status');
+            $normalizedUserStatus = in_array($userStatusFilter, [self::USER_STATUS_ACTIVE, self::USER_STATUS_INACTIVE], true)
+                ? $userStatusFilter
+                : null;
+
+            $query = RsbsaEnrollment::with([
+                'beneficiaryDetail.user.sector',
+                'beneficiaryDetail.farmProfiles.farmParcels.commodities.category',
+            ])
+            ->whereHas('beneficiaryDetail.user', function ($q) use ($normalizedUserStatus) {
+                $q->where('role', 'beneficiary');
+                if ($normalizedUserStatus) {
+                    $q->where('status', $normalizedUserStatus);
+                }
+            });
+
+            if ($normalizedStatusFilter) {
+                $query->where('application_status', $normalizedStatusFilter);
+            }
+
+            if ($request->filled('barangay')) {
+                $barangay = $request->query('barangay');
+                $query->whereHas('beneficiaryDetail', function ($q) use ($barangay) {
+                    $q->where('barangay', $barangay);
+                });
+            }
+
+            if ($request->filled('search')) {
+                $search = $request->query('search');
+                $query->where(function ($q) use ($search) {
+                    $q->where('application_reference_code', 'like', "%{$search}%")
+                        ->orWhereHas('beneficiaryDetail', function ($b) use ($search) {
+                            $b->where('rsbsa_number', 'like', "%{$search}%")
+                                ->orWhere('barangay', 'like', "%{$search}%");
+                        })
+                        ->orWhereHas('beneficiaryDetail.user', function ($b) use ($search) {
+                            $b->whereRaw(
+                                "CONCAT_WS(' ', fname, mname, lname, extension_name) LIKE ?",
+                                ["%{$search}%"]
+                            );
+                        });
+                });
+            }
+
+            $enrollments = $query->get();
+
+            $flattened = $enrollments->map(function ($enrollment) {
+                return $this->transformBeneficiaryData($enrollment, null, 'full');
+            })->filter();
+
+            $allRecords = $flattened->values();
+
+            $filteredRecords = $allRecords;
+            if ($normalizedRsbsaFilter) {
+                $filteredRecords = $filteredRecords
+                    ->filter(fn ($item) => ($item['rsbsa_status'] ?? 'unregistered') === $normalizedRsbsaFilter)
+                    ->values();
+            }
+
+            $rsbsaCounts = [
+                'registered' => $allRecords->where('rsbsa_status', 'registered')->count(),
+                'unregistered' => $allRecords->where('rsbsa_status', 'unregistered')->count(),
+            ];
+            $rsbsaCounts['total'] = $allRecords->count();
+
+            $statusCounts = [
+                'pending' => 0,
+                'approved' => 0,
+                'rejected' => 0,
+                'cancelled' => 0,
+            ];
+            foreach (array_keys($statusCounts) as $statusKey) {
+                $statusCounts[$statusKey] = $allRecords->where('status', $statusKey)->count();
+            }
+            $statusCounts['total'] = $allRecords->count();
+
+            $statistics = $filteredRecords->isEmpty()
+                ? $this->getEmptyStatistics()
+                : $this->calculateSectorStatistics($filteredRecords);
+
+            $availableBarangays = $allRecords
+                ->pluck('streetPurokBarangay')
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            return response()->json([
+                'success' => true,
+                'message' => $filteredRecords->isEmpty()
+                    ? 'No beneficiaries matched the selected filters.'
+                    : 'Beneficiaries retrieved successfully.',
+                'data' => $filteredRecords->values(),
+                'total_count' => $filteredRecords->count(),
+                'statistics' => $statistics,
+                'filter_summary' => [
+                    'rsbsa' => [
+                        'registered' => $rsbsaCounts['registered'],
+                        'unregistered' => $rsbsaCounts['unregistered'],
+                        'total' => $rsbsaCounts['total'],
+                        'active' => $normalizedRsbsaFilter ?? 'all',
+                    ],
+                    'application_status' => [
+                        'pending' => $statusCounts['pending'],
+                        'approved' => $statusCounts['approved'],
+                        'rejected' => $statusCounts['rejected'],
+                        'cancelled' => $statusCounts['cancelled'],
+                        'total' => $statusCounts['total'],
+                        'active' => $normalizedStatusFilter ?? 'all',
+                    ],
+                    'user_status' => $normalizedUserStatus ?? 'any',
+                ],
+                'barangays' => $availableBarangays,
+            ]);
+        } catch (\Exception $e) {
+            Log::error('Error in allBeneficiaries: ' . $e->getMessage(), [
+                'user_id' => Auth::id(),
+                'request' => $request->all()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'An error occurred while fetching beneficiaries.',
+                'data' => [],
+                'total_count' => 0,
+                'statistics' => $this->getEmptyStatistics(),
+                'filter_summary' => null
             ], 500);
         }
     }

@@ -24,7 +24,7 @@ const initialState = {
   settings: {
     notifications: true,
     darkMode: false,
-    language: 'en'
+    language: 'en'  
   }
 };
 

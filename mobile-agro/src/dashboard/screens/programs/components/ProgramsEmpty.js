@@ -1,29 +1,39 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Text, Button, useTheme } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 const ProgramsEmpty = ({ hasSearch, onClearSearch }) => {
   const theme = useTheme();
 
   return (
     <View style={styles.container}>
-      <Text style={styles.emoji}>📋</Text>
+      <View style={[styles.iconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
+        <MaterialCommunityIcons 
+          name={hasSearch ? "magnify" : "inbox-outline"} 
+          size={48} 
+          color={theme.colors.onSurfaceVariant} 
+        />
+      </View>
+      
       <Text style={[styles.title, { color: theme.colors.onSurface }]}>
-        {hasSearch ? 'No Programs Found' : 'No Programs Available'}
+        {hasSearch ? 'No results found' : 'No programs yet'}
       </Text>
-      <Text style={[styles.message, { color: theme.colors.onSurfaceVariant }]}>
+      
+      <Text style={[styles.description, { color: theme.colors.onSurfaceVariant }]}>
         {hasSearch
-          ? 'Try adjusting your search or filters to find what you\'re looking for.'
-          : 'There are no distribution programs available at the moment. Check back later for updates.'}
+          ? 'Try different keywords or clear your filters'
+          : 'Distribution programs will appear here once available'}
       </Text>
+      
       {hasSearch && onClearSearch && (
         <Button
-          mode="outlined"
+          mode="text"
           onPress={onClearSearch}
-          style={[styles.clearButton, { borderColor: theme.colors.primary }]}
-          textColor={theme.colors.primary}
+          style={styles.actionButton}
+          labelStyle={[styles.actionLabel, { color: theme.colors.primary }]}
         >
-          Clear Search
+          Clear filters
         </Button>
       )}
     </View>
@@ -35,29 +45,41 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 32,
+    padding: 40,
     minHeight: 300,
   },
-  emoji: {
-    fontSize: 64,
-    marginBottom: 16,
+  iconCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
   },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontSize: 18,
+    fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
+    letterSpacing: -0.2,
   },
-  message: {
+  description: {
     fontSize: 14,
     textAlign: 'center',
-    marginBottom: 24,
     lineHeight: 20,
+    maxWidth: 280,
+    marginBottom: 20,
   },
-  clearButton: {
-    marginTop: 8,
+  actionButton: {
+    marginTop: 4,
+  },
+  actionLabel: {
+    fontSize: 14,
+    fontWeight: '500',
   },
 });
 
 export default ProgramsEmpty;
+
+
 

@@ -1,4 +1,4 @@
-// src/dashboard/screens/programs/UnclaimedItemScreen.js - FIXED & ENHANCED
+// src/dashboard/screens/programs/UnclaimedItemScreen.js - MODERN MINIMALIST DESIGN
 import React, { useState, useRef } from 'react';
 import { 
   View, 
@@ -19,13 +19,12 @@ import {
   IconButton, 
   TextInput,
   Divider,
-  Chip,
   ActivityIndicator,
-  ProgressBar
+  Portal,
+  Modal
 } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { LinearGradient } from 'expo-linear-gradient';
 import useDistribution from './hooks/useDistribution';
 
 const UnclaimedItemScreen = ({ 
@@ -44,29 +43,28 @@ const UnclaimedItemScreen = ({
   const [showCamera, setShowCamera] = useState(false);
   const [selectedReason, setSelectedReason] = useState('');
   const [customReason, setCustomReason] = useState('');
-  const [step, setStep] = useState(1); // 1: Reason, 2: Photo, 3: Review
+  const [step, setStep] = useState(1);
+  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   React.useEffect(() => {
     Animated.timing(fadeAnim, {
       toValue: 1,
-      duration: 300,
+      duration: 200,
       useNativeDriver: true,
     }).start();
   }, [step]);
 
-  // ✅ NEW: Status validation
   React.useEffect(() => {
     if (item.status !== 'out_for_delivery') {
       Alert.alert(
         'Invalid Status',
-        `Cannot mark as unclaimed. Item status is "${item.status}". Only items that are out for delivery can be marked as unclaimed.`,
+        `Cannot mark as unclaimed. Item status is "${item.status}".`,
         [{ text: 'Go Back', onPress: onNavigateBack }]
       );
     }
   }, [item.status]);
 
-  // ✅ NEW: If item is not out for delivery, show error screen
   if (item.status !== 'out_for_delivery') {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -75,18 +73,20 @@ const UnclaimedItemScreen = ({
           <Text style={styles.headerTitle}>Mark as Unclaimed</Text>
         </View>
         <View style={styles.centerContainer}>
-          <MaterialCommunityIcons name="alert-circle" size={80} color={theme.colors.error} />
-          <Text variant="headlineSmall" style={{ marginTop: 16, fontWeight: 'bold' }}>
+          <View style={styles.errorIcon}>
+            <MaterialCommunityIcons name="alert-circle-outline" size={64} color="#ef4444" />
+          </View>
+          <Text variant="headlineSmall" style={styles.errorTitle}>
             Cannot Mark as Unclaimed
           </Text>
-          <Text style={{ marginTop: 8, textAlign: 'center', paddingHorizontal: 32, color: theme.colors.onSurfaceVariant }}>
-            Item status is "{item.status}". Only items that are out for delivery can be marked as unclaimed.
+          <Text style={styles.errorSubtitle}>
+            Only items out for delivery can be marked as unclaimed.
           </Text>
           <Button 
             mode="contained" 
             onPress={onNavigateBack} 
-            style={{ marginTop: 24 }}
-            icon="arrow-left"
+            style={styles.errorButton}
+            buttonColor="#18181b"
           >
             Go Back
           </Button>
@@ -97,45 +97,23 @@ const UnclaimedItemScreen = ({
 
   const reasons = [
     {
-      value: 'Beneficiary not home',
-      icon: 'account-off',
-      color: '#f59e0b',
-      gradient: ['#fef3c7', '#fde68a'],
-      description: 'Will attempt delivery later'
+      value: 'Beneficiary not Around',
+      icon: 'home-off-outline',
+      description: 'Nobody available at residence'
     },
     {
-      value: 'Gate locked, nobody present',
-      icon: 'lock',
-      color: '#8b5cf6',
-      gradient: ['#f3e8ff', '#e9d5ff'],
-      description: 'House secured, try again'
-    },
-    {
-      value: 'Beneficiary at work',
-      icon: 'briefcase',
-      color: '#06b6d4',
-      gradient: ['#cffafe', '#a5f3fc'],
-      description: 'Schedule for evening delivery'
+      value: 'Property inaccessible',
+      icon: 'lock-outline',
+      description: 'Gate locked or blocked entrance'
     },
     {
       value: 'Reschedule requested',
-      icon: 'calendar-clock',
-      color: '#10b981',
-      gradient: ['#d1fae5', '#a7f3d0'],
+      icon: 'calendar-clock-outline',
       description: 'Beneficiary asked to reschedule'
     },
     {
-      value: 'Temporary absence',
-      icon: 'map-marker-off',
-      color: '#6366f1',
-      gradient: ['#e0e7ff', '#c7d2fe'],
-      description: 'Out of town, back soon'
-    },
-    {
       value: 'Custom',
-      icon: 'pencil',
-      color: '#64748b',
-      gradient: ['#f1f5f9', '#e2e8f0'],
+      icon: 'pencil-outline',
       description: 'Provide specific reason'
     }
   ];
@@ -180,8 +158,6 @@ const UnclaimedItemScreen = ({
     }
   };
 
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
-
   const handleSubmit = () => {
     setShowConfirmDialog(true);
   };
@@ -196,12 +172,9 @@ const UnclaimedItemScreen = ({
     
     if (result.success) {
       Alert.alert(
-        '✅ Success',
-        'Item marked as unclaimed. Stock remains allocated for redelivery.',
-        [{ 
-          text: 'OK', 
-          onPress: () => onNavigateBack() 
-        }]
+        'Success',
+        'Item marked as unclaimed.',
+        [{ text: 'OK', onPress: () => onNavigateBack() }]
       );
     } else {
       Alert.alert('Error', result.error || 'Failed to update status');
@@ -218,7 +191,7 @@ const UnclaimedItemScreen = ({
             <Text style={styles.headerTitle}>Camera</Text>
           </View>
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
+            <ActivityIndicator size="large" />
           </View>
         </View>
       );
@@ -232,17 +205,24 @@ const UnclaimedItemScreen = ({
             <Text style={styles.headerTitle}>Camera Permission</Text>
           </View>
           <View style={styles.centerContainer}>
-            <MaterialCommunityIcons name="camera-off" size={80} color={theme.colors.error} />
-            <Text style={[styles.errorText, { color: theme.colors.onBackground, marginTop: 16 }]}>
-              Camera access required
+            <View style={styles.permissionIcon}>
+              <MaterialCommunityIcons name="camera-off-outline" size={64} color="#64748b" />
+            </View>
+            <Text variant="headlineSmall" style={styles.permissionTitle}>
+              Camera Access Required
             </Text>
-            <Text style={{ color: theme.colors.onSurfaceVariant, textAlign: 'center', marginTop: 8, paddingHorizontal: 32 }}>
-              We need camera permission to capture proof photo
+            <Text style={styles.permissionSubtitle}>
+              We need permission to capture proof photos
             </Text>
-            <Button mode="contained" onPress={requestPermission} style={{ marginTop: 32, paddingHorizontal: 24 }}>
+            <Button 
+              mode="contained" 
+              onPress={requestPermission} 
+              style={styles.permissionButton}
+              buttonColor="#18181b"
+            >
               Grant Permission
             </Button>
-            <Button mode="text" onPress={() => setShowCamera(false)} style={{ marginTop: 12 }}>
+            <Button mode="text" onPress={() => setShowCamera(false)}>
               Cancel
             </Button>
           </View>
@@ -252,9 +232,9 @@ const UnclaimedItemScreen = ({
 
     return (
       <View style={[styles.container, { backgroundColor: '#000' }]}>
-        <View style={[styles.cameraHeader]}>
+        <View style={styles.cameraHeader}>
           <IconButton icon="close" size={24} iconColor="#fff" onPress={() => setShowCamera(false)} />
-          <Text style={[styles.headerTitle, { color: '#fff', flex: 1 }]}>Capture Proof Photo</Text>
+          <Text style={styles.cameraHeaderTitle}>Capture Photo</Text>
         </View>
         <CameraView ref={cameraRef} style={styles.camera} facing="back">
           <View style={styles.cameraOverlay}>
@@ -262,11 +242,9 @@ const UnclaimedItemScreen = ({
           </View>
         </CameraView>
         <View style={styles.cameraControls}>
-          <View style={styles.cameraButtonContainer}>
-            <TouchableOpacity onPress={handleTakePhoto} style={styles.captureButton}>
-              <View style={styles.captureButtonInner} />
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity onPress={handleTakePhoto} style={styles.captureButton}>
+            <View style={styles.captureButtonInner} />
+          </TouchableOpacity>
           <Text style={styles.cameraHint}>Position proof clearly in frame</Text>
         </View>
       </View>
@@ -277,440 +255,388 @@ const UnclaimedItemScreen = ({
 
   return (
     <KeyboardAvoidingView 
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
+      style={[styles.container, { backgroundColor: '#fafafa' }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
     >
       {/* Header */}
-      <LinearGradient
-        colors={['#f59e0b', '#d97706']}
-        style={styles.gradientHeader}
-      >
-        <View style={styles.headerRow}>
-          <IconButton icon="arrow-left" size={24} iconColor="#fff" onPress={onNavigateBack} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitleWhite}>Mark as Unclaimed</Text>
-            <Text style={styles.headerSubtitle}>Step {step} of 3</Text>
-          </View>
-          <MaterialCommunityIcons name="pause-circle-outline" size={28} color="#fff" />
+      <View style={styles.modernHeader}>
+        <IconButton icon="arrow-left" size={24} onPress={onNavigateBack} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.modernHeaderTitle}>Mark as Unclaimed</Text>
+          <Text style={styles.modernHeaderSubtitle}>Step {step} of 3</Text>
         </View>
-        <ProgressBar progress={progress} color="#fff" style={{ height: 4 }} />
-      </LinearGradient>
+      </View>
+
+      {/* Progress Bar */}
+      <View style={styles.progressContainer}>
+        <View style={styles.progressBar}>
+          <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+        </View>
+      </View>
 
       <ScrollView 
         style={styles.scrollView} 
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Item Info Card */}
-        <Card style={styles.itemCard} elevation={2}>
-          <Card.Content>
-            <View style={styles.itemHeader}>
-              <View style={[styles.iconCircle, { backgroundColor: '#fef3c7' }]}>
-                <MaterialCommunityIcons name="package-variant-closed" size={28} color="#f59e0b" />
-              </View>
-              <View style={{ flex: 1, marginLeft: 16 }}>
-                <Text variant="titleLarge" style={styles.itemName}>
-                  {item.item_name}
-                </Text>
-                <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4 }}>
-                  Quantity: {item.quantity} {item.unit}
-                </Text>
-              </View>
+        {/* Item Info */}
+        <View style={styles.infoCard}>
+          <View style={styles.infoRow}>
+            <View style={styles.infoIcon}>
+              <MaterialCommunityIcons name="package-variant-closed" size={20} color="#18181b" />
             </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="labelSmall" style={styles.infoLabel}>ITEM</Text>
+              <Text variant="titleMedium" style={styles.infoValue}>
+                {item.item_name}
+              </Text>
+              <Text variant="bodySmall" style={styles.infoSecondary}>
+                {item.quantity} {item.unit}
+              </Text>
+            </View>
+          </View>
 
-            {beneficiary && (
-              <>
-                <Divider style={{ marginVertical: 16 }} />
-                <View style={styles.beneficiaryInfo}>
-                  <View style={[styles.iconCircle, { backgroundColor: '#dbeafe' }]}>
-                    <MaterialCommunityIcons name="account" size={24} color="#2563eb" />
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text variant="titleMedium" style={{ fontWeight: '600' }}>
-                      {beneficiary.full_name}
-                    </Text>
-                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }}>
-                      {beneficiary.rsbsa_number || 'No RSBSA'}
-                    </Text>
-                  </View>
+          {beneficiary && (
+            <>
+              <Divider style={{ marginVertical: 16 }} />
+              <View style={styles.infoRow}>
+                <View style={styles.infoIcon}>
+                  <MaterialCommunityIcons name="account-outline" size={20} color="#18181b" />
                 </View>
-              </>
-            )}
-          </Card.Content>
-        </Card>
+                <View style={{ flex: 1 }}>
+                  <Text variant="labelSmall" style={styles.infoLabel}>BENEFICIARY</Text>
+                  <Text variant="titleMedium" style={styles.infoValue}>
+                    {beneficiary.full_name}
+                  </Text>
+                  <Text variant="bodySmall" style={styles.infoSecondary}>
+                    {beneficiary.rsbsa_number || 'No RSBSA'}
+                  </Text>
+                </View>
+              </View>
+            </>
+          )}
+        </View>
 
         <Animated.View style={{ opacity: fadeAnim }}>
           {/* Step 1: Select Reason */}
           {step === 1 && (
-            <Card style={styles.stepCard} elevation={1}>
-              <Card.Content>
-                <View style={styles.stepHeader}>
-                  <View style={[styles.stepBadge, { backgroundColor: '#f59e0b' }]}>
-                    <Text style={styles.stepBadgeText}>1</Text>
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text variant="titleLarge" style={styles.stepTitle}>
-                      Select Reason
-                    </Text>
-                    <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4 }}>
-                      Why is delivery postponed?
-                    </Text>
-                  </View>
+            <View style={styles.stepContainer}>
+              <View style={styles.stepHeader}>
+                <View style={styles.stepBadge}>
+                  <Text style={styles.stepBadgeText}>1</Text>
                 </View>
-
-                <View style={styles.infoBanner}>
-                  <MaterialCommunityIcons name="information" size={20} color="#0369a1" />
-                  <Text style={styles.infoBannerText}>
-                    Stock will remain allocated for redelivery.
+                <View>
+                  <Text variant="titleLarge" style={styles.stepTitle}>
+                    Select Reason
+                  </Text>
+                  <Text variant="bodyMedium" style={styles.stepSubtitle}>
+                    Why is delivery postponed?
                   </Text>
                 </View>
+              </View>
 
-                <View style={styles.reasonsList}>
-                  {reasons.map((reason, index) => {
-                    const isSelected = selectedReason === reason.value;
-                    return (
-                      <TouchableOpacity
-                        key={index}
-                        activeOpacity={0.7}
-                        onPress={() => setSelectedReason(reason.value)}
-                      >
-                        <LinearGradient
-                          colors={isSelected ? ['#fef3c7', '#fde68a'] : ['#f8fafc', '#f8fafc']}
+              <View style={styles.noticeBox}>
+                <MaterialCommunityIcons name="information-outline" size={20} color="#64748b" />
+                <Text style={styles.noticeText}>
+                  Stock will remain allocated for redelivery
+                </Text>
+              </View>
+
+              <View style={styles.reasonsList}>
+                {reasons.map((reason, index) => {
+                  const isSelected = selectedReason === reason.value;
+                  return (
+                    <TouchableOpacity
+                      key={index}
+                      activeOpacity={0.7}
+                      onPress={() => setSelectedReason(reason.value)}
+                      style={[
+                        styles.reasonCard,
+                        isSelected && styles.reasonCardSelected
+                      ]}
+                    >
+                      <View style={styles.reasonIcon}>
+                        <MaterialCommunityIcons 
+                          name={reason.icon} 
+                          size={24} 
+                          color={isSelected ? '#18181b' : '#64748b'} 
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text 
+                          variant="bodyLarge" 
                           style={[
-                            styles.reasonCard,
-                            { 
-                              borderColor: isSelected ? '#f59e0b' : 'transparent',
-                              borderWidth: 2
-                            }
+                            styles.reasonTitle,
+                            isSelected && styles.reasonTitleSelected
                           ]}
                         >
-                          <LinearGradient
-                            colors={reason.gradient}
-                            style={styles.reasonIcon}
-                          >
-                            <MaterialCommunityIcons 
-                              name={reason.icon} 
-                              size={26} 
-                              color={reason.color} 
-                            />
-                          </LinearGradient>
-                          <View style={{ flex: 1 }}>
-                            <Text 
-                              variant="bodyLarge" 
-                              style={{ 
-                                fontWeight: '600',
-                                color: isSelected ? '#78350f' : theme.colors.onSurface
-                              }}
-                            >
-                              {reason.value}
-                            </Text>
-                            <Text 
-                              variant="bodySmall" 
-                              style={{ 
-                                color: isSelected ? '#92400e' : theme.colors.onSurfaceVariant,
-                                marginTop: 4 
-                              }}
-                            >
-                              {reason.description}
-                            </Text>
-                          </View>
-                          <View style={[
-                            styles.checkCircle,
-                            { 
-                              backgroundColor: isSelected ? '#f59e0b' : 'transparent',
-                              borderColor: isSelected ? '#f59e0b' : theme.colors.outline
-                            }
-                          ]}>
-                            {isSelected && (
-                              <MaterialCommunityIcons name="check" size={18} color="#fff" />
-                            )}
-                          </View>
-                        </LinearGradient>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                          {reason.value}
+                        </Text>
+                        <Text 
+                          variant="bodySmall" 
+                          style={styles.reasonDescription}
+                        >
+                          {reason.description}
+                        </Text>
+                      </View>
+                      <View style={[
+                        styles.radioButton,
+                        isSelected && styles.radioButtonSelected
+                      ]}>
+                        {isSelected && <View style={styles.radioButtonInner} />}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
-                {selectedReason === 'Custom' && (
-                  <View style={{ marginTop: 20 }}>
-                    <TextInput
-                      mode="outlined"
-                      label="Custom Reason"
-                      placeholder="Describe the situation..."
-                      value={customReason}
-                      onChangeText={setCustomReason}
-                      multiline
-                      numberOfLines={4}
-                      style={{ backgroundColor: theme.colors.surface }}
-                      outlineColor={theme.colors.outline}
-                      activeOutlineColor="#f59e0b"
-                    />
-                  </View>
-                )}
-              </Card.Content>
-            </Card>
+              {selectedReason === 'Custom' && (
+                <View style={styles.customInputContainer}>
+                  <TextInput
+                    mode="outlined"
+                    label="Describe the situation"
+                    placeholder="Enter custom reason..."
+                    value={customReason}
+                    onChangeText={setCustomReason}
+                    multiline
+                    numberOfLines={4}
+                    style={styles.customInput}
+                    outlineColor="#e5e7eb"
+                    activeOutlineColor="#18181b"
+                    outlineStyle={{ borderRadius: 12 }}
+                  />
+                </View>
+              )}
+            </View>
           )}
 
           {/* Step 2: Capture Photo */}
           {step === 2 && (
-            <Card style={styles.stepCard} elevation={1}>
-              <Card.Content>
-                <View style={styles.stepHeader}>
-                  <View style={[styles.stepBadge, { backgroundColor: '#f59e0b' }]}>
-                    <Text style={styles.stepBadgeText}>2</Text>
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text variant="titleLarge" style={styles.stepTitle}>
-                      Capture Proof Photo
-                    </Text>
-                    <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4 }}>
-                      Document the situation
-                    </Text>
-                  </View>
+            <View style={styles.stepContainer}>
+              <View style={styles.stepHeader}>
+                <View style={styles.stepBadge}>
+                  <Text style={styles.stepBadgeText}>2</Text>
                 </View>
-
-                {capturedPhoto ? (
-                  <View style={styles.photoPreviewContainer}>
-                    <Image source={{ uri: capturedPhoto.uri }} style={styles.photoPreview} />
-                    <View style={styles.photoOverlay}>
-                      <Chip icon="check-circle" style={styles.successChip} textStyle={{ color: '#fff' }}>
-                        Photo Captured
-                      </Chip>
-                    </View>
-                    <View style={styles.photoActions}>
-                      <Button
-                        mode="outlined"
-                        icon="camera-retake"
-                        onPress={() => setShowCamera(true)}
-                        style={{ flex: 1 }}
-                        textColor="#f59e0b"
-                      >
-                        Retake
-                      </Button>
-                      <Button
-                        mode="text"
-                        icon="delete"
-                        onPress={() => setCapturedPhoto(null)}
-                        textColor={theme.colors.error}
-                      >
-                        Remove
-                      </Button>
-                    </View>
-                  </View>
-                ) : (
-                  <TouchableOpacity 
-                    style={[styles.cameraTrigger, { 
-                      backgroundColor: '#fef3c7',
-                      borderColor: '#fde68a'
-                    }]}
-                    activeOpacity={0.8}
-                    onPress={() => setShowCamera(true)}
-                  >
-                    <MaterialCommunityIcons name="camera-plus" size={48} color="#f59e0b" />
-                    <Text variant="titleMedium" style={{ color: '#f59e0b', marginTop: 12, fontWeight: '600' }}>
-                      Tap to Capture Photo
-                    </Text>
-                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4 }}>
-                      Take a clear photo as proof
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </Card.Content>
-            </Card>
-          )}
-
-          {/* Step 3: Review & Confirm */}
-          {step === 3 && (
-            <Card style={styles.stepCard} elevation={1}>
-              <Card.Content>
-                <View style={styles.stepHeader}>
-                  <View style={[styles.stepBadge, { backgroundColor: '#f59e0b' }]}>
-                    <Text style={styles.stepBadgeText}>3</Text>
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text variant="titleLarge" style={styles.stepTitle}>
-                      Review & Confirm
-                    </Text>
-                    <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4 }}>
-                      Verify all information
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.reviewSection}>
-                  <View style={styles.reviewItem}>
-                    <MaterialCommunityIcons name="text-box-check" size={24} color="#10b981" />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                        REASON
-                      </Text>
-                      <Text variant="bodyLarge" style={{ fontWeight: '600', marginTop: 4 }}>
-                        {selectedReason === 'Custom' ? customReason : selectedReason}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Divider style={{ marginVertical: 16 }} />
-
-                  <View style={styles.reviewItem}>
-                    <MaterialCommunityIcons name="camera" size={24} color="#10b981" />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                        PROOF PHOTO
-                      </Text>
-                      <Text variant="bodyLarge" style={{ fontWeight: '600', marginTop: 4 }}>
-                        Photo captured successfully
-                      </Text>
-                    </View>
-                  </View>
-
-                  {capturedPhoto && (
-                    <Image source={{ uri: capturedPhoto.uri }} style={styles.reviewPhoto} />
-                  )}
-                </View>
-
-                <View style={[styles.warningBox, { backgroundColor: '#e0f2fe' }]}>
-                  <MaterialCommunityIcons name="information" size={20} color="#0369a1" />
-                  <Text style={[styles.warningText, { color: '#075985' }]}>
-                    Stock remains allocated for redelivery. You can reattempt later or cancel if needed.
+                <View>
+                  <Text variant="titleLarge" style={styles.stepTitle}>
+                    Capture Photo
+                  </Text>
+                  <Text variant="bodyMedium" style={styles.stepSubtitle}>
+                    Document the situation
                   </Text>
                 </View>
-              </Card.Content>
-            </Card>
+              </View>
+
+              {capturedPhoto ? (
+                <View style={styles.photoContainer}>
+                  <Image source={{ uri: capturedPhoto.uri }} style={styles.photoPreview} />
+                  <View style={styles.photoActions}>
+                    <Button
+                      mode="outlined"
+                      icon="camera-retake-outline"
+                      onPress={() => setShowCamera(true)}
+                      style={{ flex: 1 }}
+                      textColor="#18181b"
+                      contentStyle={{ paddingVertical: 8 }}
+                    >
+                      Retake
+                    </Button>
+                    <Button
+                      mode="text"
+                      icon="delete-outline"
+                      onPress={() => setCapturedPhoto(null)}
+                      textColor="#ef4444"
+                    >
+                      Remove
+                    </Button>
+                  </View>
+                </View>
+              ) : (
+                <TouchableOpacity 
+                  style={styles.photoTrigger}
+                  activeOpacity={0.7}
+                  onPress={() => setShowCamera(true)}
+                >
+                  <MaterialCommunityIcons name="camera-outline" size={48} color="#64748b" />
+                  <Text variant="titleMedium" style={styles.photoTriggerText}>
+                    Tap to Capture Photo
+                  </Text>
+                  <Text variant="bodySmall" style={styles.photoTriggerHint}>
+                    Clear photo as proof of situation
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          {/* Step 3: Review */}
+          {step === 3 && (
+            <View style={styles.stepContainer}>
+              <View style={styles.stepHeader}>
+                <View style={styles.stepBadge}>
+                  <Text style={styles.stepBadgeText}>3</Text>
+                </View>
+                <View>
+                  <Text variant="titleLarge" style={styles.stepTitle}>
+                    Review & Confirm
+                  </Text>
+                  <Text variant="bodyMedium" style={styles.stepSubtitle}>
+                    Verify all information
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.reviewCard}>
+                <View style={styles.reviewItem}>
+                  <MaterialCommunityIcons name="text-box-check-outline" size={20} color="#18181b" />
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text variant="labelSmall" style={styles.reviewLabel}>
+                      REASON
+                    </Text>
+                    <Text variant="bodyLarge" style={styles.reviewValue}>
+                      {selectedReason === 'Custom' ? customReason : selectedReason}
+                    </Text>
+                  </View>
+                </View>
+
+                <Divider style={{ marginVertical: 16 }} />
+
+                <View style={styles.reviewItem}>
+                  <MaterialCommunityIcons name="camera-outline" size={20} color="#18181b" />
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text variant="labelSmall" style={styles.reviewLabel}>
+                      PROOF PHOTO
+                    </Text>
+                    <Text variant="bodyLarge" style={styles.reviewValue}>
+                      Photo captured
+                    </Text>
+                  </View>
+                </View>
+
+                {capturedPhoto && (
+                  <Image source={{ uri: capturedPhoto.uri }} style={styles.reviewPhoto} />
+                )}
+              </View>
+
+              <View style={styles.finalNotice}>
+                <MaterialCommunityIcons name="information-outline" size={18} color="#64748b" />
+                <Text style={styles.finalNoticeText}>
+                  Stock remains allocated. Reattempt delivery or cancel if needed.
+                </Text>
+              </View>
+            </View>
           )}
         </Animated.View>
       </ScrollView>
 
       {/* Bottom Actions */}
-      <View style={styles.bottomActions}>
-        <View style={styles.actionRow}>
-          {step > 1 && (
-            <Button
-              mode="outlined"
-              onPress={() => setStep(step - 1)}
-              disabled={submitting}
-              style={{ flex: 1, marginRight: 8 }}
-              icon="arrow-left"
-              textColor="#f59e0b"
-            >
-              Back
-            </Button>
-          )}
-          
-          {step < 3 ? (
-            <Button
-              mode="contained"
-              onPress={handleNextStep}
-              style={{ flex: 1 }}
-              buttonColor="#f59e0b"
-              icon="arrow-right"
-              contentStyle={{ flexDirection: 'row-reverse' }}
-            >
-              Next Step
-            </Button>
-          ) : (
-            <Button
-              mode="contained"
-              onPress={handleSubmit}
-              disabled={submitting}
-              loading={submitting}
-              style={{ flex: 1 }}
-              buttonColor="#d97706"
-              icon="pause-circle"
-            >
-              {submitting ? 'Processing...' : 'Mark as Unclaimed'}
-            </Button>
-          )}
-        </View>
+      <View style={styles.bottomBar}>
+        {step > 1 && (
+          <Button
+            mode="outlined"
+            onPress={() => setStep(step - 1)}
+            disabled={submitting}
+            style={{ flex: 1, marginRight: 8 }}
+            textColor="#18181b"
+            contentStyle={{ paddingVertical: 8 }}
+          >
+            Back
+          </Button>
+        )}
+        
+        {step < 3 ? (
+          <Button
+            mode="contained"
+            onPress={handleNextStep}
+            style={{ flex: 1 }}
+            buttonColor="#18181b"
+            contentStyle={{ paddingVertical: 8 }}
+          >
+            Continue
+          </Button>
+        ) : (
+          <Button
+            mode="contained"
+            onPress={handleSubmit}
+            disabled={submitting}
+            loading={submitting}
+            style={{ flex: 1 }}
+            buttonColor="#18181b"
+            contentStyle={{ paddingVertical: 8 }}
+          >
+            {submitting ? 'Processing...' : 'Confirm'}
+          </Button>
+        )}
       </View>
 
-      {/* Custom Confirmation Dialog */}
-      {showConfirmDialog && (
-        <View style={styles.dialogOverlay}>
-          <TouchableOpacity 
-            style={styles.dialogBackdrop} 
-            activeOpacity={1} 
-            onPress={() => setShowConfirmDialog(false)}
-          />
-          <View style={styles.dialogContainer}>
-            <Card style={styles.dialogCard} elevation={8}>
-              <Card.Content>
-                {/* Header */}
-                <View style={styles.dialogHeader}>
-                  <View style={[styles.dialogIcon, { backgroundColor: '#fef3c7' }]}>
-                    <MaterialCommunityIcons name="pause-circle" size={32} color="#f59e0b" />
-                  </View>
-                  <Text variant="headlineSmall" style={styles.dialogTitle}>
-                    Mark as Unclaimed?
-                  </Text>
-                  <Text variant="bodyMedium" style={[styles.dialogSubtitle, { color: theme.colors.onSurfaceVariant }]}>
-                    Please confirm this action
-                  </Text>
-                </View>
+      {/* Confirmation Modal */}
+      <Portal>
+        <Modal
+          visible={showConfirmDialog}
+          onDismiss={() => setShowConfirmDialog(false)}
+          contentContainerStyle={styles.modal}
+        >
+          <View style={styles.modalContent}>
+            <View style={styles.modalIcon}>
+              <MaterialCommunityIcons name="pause-circle-outline" size={40} color="#18181b" />
+            </View>
+            
+            <Text variant="headlineSmall" style={styles.modalTitle}>
+              Mark as Unclaimed?
+            </Text>
+            
+            <Text variant="bodyMedium" style={styles.modalSubtitle}>
+              Please confirm this action
+            </Text>
 
-                <Divider style={{ marginVertical: 16 }} />
+            <View style={styles.modalDivider} />
 
-                {/* Details */}
-                <View style={styles.dialogDetails}>
-                  <View style={styles.dialogRow}>
-                    <MaterialCommunityIcons name="package-variant" size={20} color="#64748b" />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                        ITEM
-                      </Text>
-                      <Text variant="bodyLarge" style={{ fontWeight: '600', marginTop: 2 }}>
-                        {item.item_name}
-                      </Text>
-                    </View>
-                  </View>
+            <View style={styles.modalDetails}>
+              <View style={styles.modalRow}>
+                <Text variant="labelSmall" style={styles.modalLabel}>ITEM</Text>
+                <Text variant="bodyLarge" style={styles.modalValue}>
+                  {item.item_name}
+                </Text>
+              </View>
 
-                  <View style={[styles.dialogRow, { marginTop: 12 }]}>
-                    <MaterialCommunityIcons name="text-box-check" size={20} color="#64748b" />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                        REASON
-                      </Text>
-                      <Text variant="bodyLarge" style={{ fontWeight: '600', marginTop: 2 }}>
-                        {selectedReason === 'Custom' ? customReason : selectedReason}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
+              <View style={[styles.modalRow, { marginTop: 12 }]}>
+                <Text variant="labelSmall" style={styles.modalLabel}>REASON</Text>
+                <Text variant="bodyLarge" style={styles.modalValue}>
+                  {selectedReason === 'Custom' ? customReason : selectedReason}
+                </Text>
+              </View>
+            </View>
 
-                {/* Info Box */}
-                <View style={[styles.dialogInfoBox, { backgroundColor: '#fef3c7' }]}>
-                  <MaterialCommunityIcons name="information-outline" size={20} color="#f59e0b" />
-                  <Text style={[styles.dialogInfoText, { color: '#92400e' }]}>
-                    Stock will remain allocated. You can reattempt delivery later.
-                  </Text>
-                </View>
+            <View style={styles.modalNotice}>
+              <MaterialCommunityIcons name="information-outline" size={18} color="#64748b" />
+              <Text style={styles.modalNoticeText}>
+                Stock will remain allocated for redelivery
+              </Text>
+            </View>
 
-                {/* Actions */}
-                <View style={styles.dialogActions}>
-                  <Button
-                    mode="outlined"
-                    onPress={() => setShowConfirmDialog(false)}
-                    style={{ flex: 1, marginRight: 8 }}
-                    textColor="#64748b"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    mode="contained"
-                    onPress={confirmSubmit}
-                    style={{ flex: 1 }}
-                    buttonColor="#f59e0b"
-                    icon="check"
-                  >
-                    Confirm
-                  </Button>
-                </View>
-              </Card.Content>
-            </Card>
+            <View style={styles.modalActions}>
+              <Button
+                mode="outlined"
+                onPress={() => setShowConfirmDialog(false)}
+                style={{ flex: 1, marginRight: 8 }}
+                textColor="#64748b"
+                contentStyle={{ paddingVertical: 8 }}
+              >
+                Cancel
+              </Button>
+              <Button
+                mode="contained"
+                onPress={confirmSubmit}
+                style={{ flex: 1 }}
+                buttonColor="#18181b"
+                contentStyle={{ paddingVertical: 8 }}
+              >
+                Confirm
+              </Button>
+            </View>
           </View>
-        </View>
-      )}
+        </Modal>
+      </Portal>
     </KeyboardAvoidingView>
   );
 };
@@ -719,60 +645,86 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  gradientHeader: {
-    paddingTop: Platform.OS === 'ios' ? 50 : 12,
-    paddingBottom: 8,
-    elevation: 4,
-  },
-  headerRow: {
+  modernHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingTop: Platform.OS === 'ios' ? 50 : 12,
+    paddingBottom: 8,
     paddingHorizontal: 8,
-    paddingBottom: 12,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
   },
-  headerTitleWhite: {
+  modernHeaderTitle: {
     fontSize: 20,
-    fontWeight: 'bold',
-    color: '#fff',
+    fontWeight: '600',
+    color: '#18181b',
   },
-  headerSubtitle: {
+  modernHeaderSubtitle: {
     fontSize: 13,
-    color: '#fef3c7',
+    color: '#71717a',
     marginTop: 2,
+  },
+  progressContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#fff',
+  },
+  progressBar: {
+    height: 3,
+    backgroundColor: '#f3f4f6',
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#18181b',
+    borderRadius: 3,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 140,
+    paddingBottom: 120,
   },
-  itemCard: {
-    margin: 16,
-    marginBottom: 12,
+  infoCard: {
+    backgroundColor: '#fff',
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 16,
+    padding: 20,
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#f3f4f6',
   },
-  itemHeader: {
+  infoRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
-  iconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  infoIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#f9fafb',
     justifyContent: 'center',
     alignItems: 'center',
+    marginRight: 12,
   },
-  itemName: {
-    fontWeight: '700',
+  infoLabel: {
+    color: '#71717a',
+    marginBottom: 4,
+    letterSpacing: 0.5,
   },
-  beneficiaryInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  infoValue: {
+    fontWeight: '600',
+    color: '#18181b',
   },
-  stepCard: {
-    marginHorizontal: 16,
-    marginBottom: 16,
-    borderRadius: 16,
+  infoSecondary: {
+    color: '#a1a1aa',
+    marginTop: 2,
+  },
+  stepContainer: {
+    paddingHorizontal: 16,
   },
   stepHeader: {
     flexDirection: 'row',
@@ -783,29 +735,36 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
+    backgroundColor: '#18181b',
     justifyContent: 'center',
     alignItems: 'center',
+    marginRight: 16,
   },
   stepBadgeText: {
     color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontSize: 16,
+    fontWeight: '600',
   },
   stepTitle: {
-    fontWeight: '700',
+    fontWeight: '600',
+    color: '#18181b',
   },
-  infoBanner: {
+  stepSubtitle: {
+    color: '#71717a',
+    marginTop: 2,
+  },
+  noticeBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#e0f2fe',
-    padding: 12,
+    backgroundColor: '#f9fafb',
+    padding: 14,
     borderRadius: 12,
-    marginBottom: 16,
+    marginBottom: 20,
     gap: 12,
   },
-  infoBannerText: {
+  noticeText: {
     flex: 1,
-    color: '#075985',
+    color: '#52525b',
     fontSize: 13,
     lineHeight: 18,
   },
@@ -816,84 +775,137 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    borderRadius: 16,
-    gap: 12,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: '#e5e7eb',
+  },
+  reasonCardSelected: {
+    borderColor: '#18181b',
+    backgroundColor: '#fafafa',
   },
   reasonIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#f9fafb',
     justifyContent: 'center',
     alignItems: 'center',
+    marginRight: 12,
   },
-  checkCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  reasonTitle: {
+    fontWeight: '500',
+    color: '#52525b',
+  },
+  reasonTitleSelected: {
+    color: '#18181b',
+    fontWeight: '600',
+  },
+  reasonDescription: {
+    color: '#a1a1aa',
+    marginTop: 2,
+  },
+  radioButton: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: 2,
+    borderColor: '#d4d4d8',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  cameraTrigger: {
-    borderRadius: 16,
+  radioButtonSelected: {
+    borderColor: '#18181b',
+  },
+  radioButtonInner: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#18181b',
+  },
+  customInputContainer: {
+    marginTop: 20,
+  },
+  customInput: {
+    backgroundColor: '#fff',
+  },
+  photoTrigger: {
+    borderRadius: 12,
     padding: 48,
     alignItems: 'center',
     borderWidth: 2,
     borderStyle: 'dashed',
-    marginTop: 16,
+    borderColor: '#d4d4d8',
+    backgroundColor: '#fff',
+    marginTop: 8,
   },
-  photoPreviewContainer: {
-    marginTop: 16,
+  photoTriggerText: {
+    color: '#18181b',
+    marginTop: 12,
+    fontWeight: '500',
+  },
+  photoTriggerHint: {
+    color: '#a1a1aa',
+    marginTop: 4,
+  },
+  photoContainer: {
+    marginTop: 8,
   },
   photoPreview: {
     width: '100%',
-    height: 250,
-    borderRadius: 16,
+    height: 240,
+    borderRadius: 12,
     backgroundColor: '#f3f4f6',
-  },
-  photoOverlay: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-  },
-  successChip: {
-    backgroundColor: '#10b981',
   },
   photoActions: {
     flexDirection: 'row',
     gap: 8,
     marginTop: 12,
   },
-  reviewSection: {
-    marginTop: 16,
-    padding: 16,
-    backgroundColor: '#f9fafb',
+  reviewCard: {
+    backgroundColor: '#fff',
+    padding: 20,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#f3f4f6',
+    marginTop: 8,
   },
   reviewItem: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+  },
+  reviewLabel: {
+    color: '#71717a',
+    marginBottom: 4,
+    letterSpacing: 0.5,
+  },
+  reviewValue: {
+    fontWeight: '500',
+    color: '#18181b',
   },
   reviewPhoto: {
     width: '100%',
-    height: 150,
-    borderRadius: 12,
+    height: 160,
+    borderRadius: 8,
     marginTop: 16,
+    backgroundColor: '#f3f4f6',
   },
-  warningBox: {
+  finalNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
+    backgroundColor: '#f9fafb',
+    padding: 14,
     borderRadius: 12,
     marginTop: 16,
-    gap: 12,
+    gap: 10,
   },
-  warningText: {
+  finalNoticeText: {
     flex: 1,
+    color: '#52525b',
     fontSize: 13,
     lineHeight: 18,
   },
-  bottomActions: {
+  bottomBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
@@ -901,48 +913,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 24,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 16,
     borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-  },
-  actionRow: {
+    borderTopColor: '#f3f4f6',
     flexDirection: 'row',
     gap: 8,
   },
+  // Camera Styles
   cameraHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingTop: Platform.OS === 'ios' ? 50 : 12,
     paddingHorizontal: 8,
     paddingBottom: 12,
-    backgroundColor: 'rgba(0,0,0,0.8)',
+    backgroundColor: 'rgba(0,0,0,0.9)',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 12,
-    elevation: 2,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    flex: 1,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  errorText: {
+  cameraHeaderTitle: {
     fontSize: 18,
     fontWeight: '600',
+    color: '#fff',
+    flex: 1,
   },
   camera: {
     flex: 1,
@@ -955,113 +945,174 @@ const styles = StyleSheet.create({
   cameraFrame: {
     width: 280,
     height: 280,
-    borderWidth: 3,
+    borderWidth: 2,
     borderColor: '#fff',
-    borderRadius: 16,
-    backgroundColor: 'transparent',
+    borderRadius: 12,
   },
   cameraControls: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    padding: 32,
-    backgroundColor: 'rgba(0,0,0,0.8)',
-    alignItems: 'center',
-  },
-  cameraButtonContainer: {
+    padding: 40,
+    backgroundColor: 'rgba(0,0,0,0.9)',
     alignItems: 'center',
   },
   captureButton: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     backgroundColor: '#fff',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 4,
-    borderColor: '#f59e0b',
   },
   captureButtonInner: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#f59e0b',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#18181b',
   },
   cameraHint: {
     color: '#fff',
     marginTop: 16,
     fontSize: 14,
   },
-  // Dialog Styles
-  dialogOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+  // Error State
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingTop: Platform.OS === 'ios' ? 50 : 12,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    flex: 1,
+    color: '#18181b',
+  },
+  centerContainer: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 1000,
+    padding: 32,
   },
-  dialogBackdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-  },
-  dialogContainer: {
-    width: '90%',
-    maxWidth: 400,
-  },
-  dialogCard: {
-    borderRadius: 20,
-  },
-  dialogHeader: {
+  errorIcon: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#fef2f2',
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 8,
+    marginBottom: 20,
   },
-  dialogIcon: {
+  errorTitle: {
+    fontWeight: '600',
+    color: '#18181b',
+    marginTop: 8,
+  },
+  errorSubtitle: {
+    textAlign: 'center',
+    color: '#71717a',
+    marginTop: 8,
+    lineHeight: 20,
+  },
+  errorButton: {
+    marginTop: 24,
+    paddingHorizontal: 24,
+  },
+  permissionIcon: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#f9fafb',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  permissionTitle: {
+    fontWeight: '600',
+    color: '#18181b',
+    marginTop: 8,
+  },
+  permissionSubtitle: {
+    textAlign: 'center',
+    color: '#71717a',
+    marginTop: 8,
+    lineHeight: 20,
+  },
+  permissionButton: {
+    marginTop: 24,
+    paddingHorizontal: 24,
+    marginBottom: 12,
+  },
+  // Modal Styles
+  modal: {
+    marginHorizontal: 20,
+  },
+  modalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 24,
+  },
+  modalIcon: {
     width: 72,
     height: 72,
     borderRadius: 36,
+    backgroundColor: '#f9fafb',
     justifyContent: 'center',
     alignItems: 'center',
+    alignSelf: 'center',
     marginBottom: 16,
   },
-  dialogTitle: {
-    fontWeight: '700',
+  modalTitle: {
+    fontWeight: '600',
     textAlign: 'center',
+    color: '#18181b',
   },
-  dialogSubtitle: {
+  modalSubtitle: {
     textAlign: 'center',
+    color: '#71717a',
     marginTop: 4,
   },
-  dialogDetails: {
-    marginVertical: 8,
+  modalDivider: {
+    height: 1,
+    backgroundColor: '#f3f4f6',
+    marginVertical: 20,
   },
-  dialogRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+  modalDetails: {
+    marginBottom: 16,
   },
-  dialogInfoBox: {
+  modalRow: {
+    gap: 4,
+  },
+  modalLabel: {
+    color: '#71717a',
+    letterSpacing: 0.5,
+  },
+  modalValue: {
+    fontWeight: '500',
+    color: '#18181b',
+  },
+  modalNotice: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#f9fafb',
     padding: 12,
-    borderRadius: 12,
-    marginTop: 16,
+    borderRadius: 10,
+    marginBottom: 20,
     gap: 10,
   },
-  dialogInfoText: {
+  modalNoticeText: {
     flex: 1,
+    color: '#52525b',
     fontSize: 13,
     lineHeight: 18,
   },
-  dialogActions: {
+  modalActions: {
     flexDirection: 'row',
-    marginTop: 20,
     gap: 8,
   },
 });

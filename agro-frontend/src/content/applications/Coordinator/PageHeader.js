@@ -34,8 +34,7 @@ function PageHeader() {
     fetchSectors();
   }, []);
 
-  const handleAddCoordinator = (formData) => {
-    console.log('Coordinator Created:', formData);
+  const handleAddCoordinator = () => {
     // Refresh list or show a snackbar if needed
   };
 

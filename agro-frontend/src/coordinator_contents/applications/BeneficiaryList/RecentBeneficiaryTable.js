@@ -37,6 +37,8 @@ import {
   Tooltip,
   Chip
 } from '@mui/material';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Snackbar from '@mui/material/Snackbar';
 import Alert from '@mui/material/Alert';
 
@@ -255,7 +257,14 @@ function BulkActions({ selectedCount = 0, onBulkAction }) {
 BulkActions.propTypes = { selectedCount: PropTypes.number, onBulkAction: PropTypes.func };
 
 /* ----------------- Main Table Component ------------------ */
-export default function RecentBeneficiaryTable({ beneficiaries = [], statistics = null, coordinatorInfo = null }) {
+export default function RecentBeneficiaryTable({ 
+  beneficiaries = [], 
+  statistics = null, 
+  coordinatorInfo = null,
+  filters = { rsbsa_status: 'all', application_status: 'all' },
+  filterSummary = null,
+  onFilterChange = null
+}) {
   const [selected, setSelected] = useState([]);
   const [list, setList] = useState(beneficiaries);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
@@ -268,6 +277,8 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
   const [selectedBeneficiary, setSelectedBeneficiary] = useState(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedBeneficiaryForDetails, setSelectedBeneficiaryForDetails] = useState(null);
+
+  const registrationSummary = filterSummary?.rsbsa || null;
 
   useEffect(() => { setList(beneficiaries); }, [beneficiaries]);
 
@@ -289,6 +300,19 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
 
   const paginatedData = filteredData.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
   const barangays = [...new Set(list.map(b => b.streetPurokBarangay).filter(Boolean))].sort();
+
+  const formatToggleLabel = (label, count) => 
+    typeof count === 'number' ? `${label} (${count})` : label;
+
+  const getStatusChipStyles = (status) => {
+    const palette = {
+      approved: { color: '#047857', background: 'rgba(16, 185, 129, 0.15)' },
+      pending: { color: '#b45309', background: 'rgba(245, 158, 11, 0.15)' },
+      rejected: { color: '#b91c1c', background: 'rgba(239, 68, 68, 0.15)' },
+      cancelled: { color: '#475569', background: 'rgba(148, 163, 184, 0.2)' }
+    };
+    return palette[status] || palette.pending;
+  };
 
   const getSectorIcon = (sectorKey) => {
     const icons = {
@@ -526,89 +550,91 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
               />
             </Box>
             
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-              <TextField
-                size="small"
-                placeholder="Search by name, RSBSA, barangay..."
-                value={searchQuery}
-                onChange={handleSearchChange}
-                sx={{ 
-                  minWidth: 280,
-                  '& .MuiOutlinedInput-root': {
-                    background: 'white',
-                    borderRadius: 2,
-                    '&:hover': {
-                      '& .MuiOutlinedInput-notchedOutline': {
-                        borderColor: '#667eea',
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, width: '100%' }}>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+                <TextField
+                  size="small"
+                  placeholder="Search by name, RSBSA, barangay..."
+                  value={searchQuery}
+                  onChange={handleSearchChange}
+                  sx={{ 
+                    minWidth: 280,
+                    '& .MuiOutlinedInput-root': {
+                      background: 'white',
+                      borderRadius: 2,
+                      '&:hover': {
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          borderColor: '#667eea',
+                        }
                       }
                     }
-                  }
-                }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon fontSize="small" sx={{ color: '#94a3b8' }} />
-                    </InputAdornment>
-                  ),
-                  endAdornment: searchQuery && (
-                    <InputAdornment position="end">
-                      <IconButton size="small" onClick={handleClearSearch}>
-                        <ClearIcon fontSize="small" />
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                }}
-              />
-              <FormControl size="small" sx={{ minWidth: 160 }}>
-                <InputLabel>Barangay</InputLabel>
-                <Select 
-                  value={barangayFilter} 
-                  label="Barangay" 
-                  onChange={handleBarangayFilterChange}
-                  sx={{
-                    background: 'white',
-                    borderRadius: 2,
                   }}
-                >
-                  <MenuItem value="">All Barangays</MenuItem>
-                  {barangays.map(barangay => <MenuItem key={barangay} value={barangay}>{barangay}</MenuItem>)}
-                </Select>
-              </FormControl>
-              
-              <Tooltip title="Print All">
-                <IconButton 
-                  size="small" 
-                  onClick={handlePrintAll}
-                  sx={{ 
-                    background: 'white',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 2,
-                    '&:hover': { 
-                      background: '#f8fafc',
-                      borderColor: '#667eea'
-                    }
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon fontSize="small" sx={{ color: '#94a3b8' }} />
+                      </InputAdornment>
+                    ),
+                    endAdornment: searchQuery && (
+                      <InputAdornment position="end">
+                        <IconButton size="small" onClick={handleClearSearch}>
+                          <ClearIcon fontSize="small" />
+                        </IconButton>
+                      </InputAdornment>
+                    ),
                   }}
-                >
-                  <PrintTwoToneIcon />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="Export PDF">
-                <IconButton 
-                  size="small" 
-                  onClick={handleExportAllToPDF}
-                  sx={{ 
-                    background: 'white',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 2,
-                    '&:hover': { 
-                      background: '#f8fafc',
-                      borderColor: '#f5576c'
-                    }
-                  }}
-                >
-                  <PictureAsPdfTwoToneIcon sx={{ color: '#f5576c' }} />
-                </IconButton>
-              </Tooltip>
+                />
+                <FormControl size="small" sx={{ minWidth: 160 }}>
+                  <InputLabel>Barangay</InputLabel>
+                  <Select 
+                    value={barangayFilter} 
+                    label="Barangay" 
+                    onChange={handleBarangayFilterChange}
+                    sx={{
+                      background: 'white',
+                      borderRadius: 2,
+                    }}
+                  >
+                    <MenuItem value="">All Barangays</MenuItem>
+                    {barangays.map(barangay => <MenuItem key={barangay} value={barangay}>{barangay}</MenuItem>)}
+                  </Select>
+                </FormControl>
+                
+                <Tooltip title="Print All">
+                  <IconButton 
+                    size="small" 
+                    onClick={handlePrintAll}
+                    sx={{ 
+                      background: 'white',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 2,
+                      '&:hover': { 
+                        background: '#f8fafc',
+                        borderColor: '#667eea'
+                      }
+                    }}
+                  >
+                    <PrintTwoToneIcon />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Export PDF">
+                  <IconButton 
+                    size="small" 
+                    onClick={handleExportAllToPDF}
+                    sx={{ 
+                      background: 'white',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 2,
+                      '&:hover': { 
+                        background: '#f8fafc',
+                        borderColor: '#f5576c'
+                      }
+                    }}
+                  >
+                    <PictureAsPdfTwoToneIcon sx={{ color: '#f5576c' }} />
+                  </IconButton>
+                </Tooltip>
+              </Box>
             </Box>
           </Box>
         </Box>
@@ -633,6 +659,7 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
                 </TableCell>
                 <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Reference Code</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>RSBSA Number</TableCell>
+                <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Enrollment Status</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Name</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Address</TableCell>
                 <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sex</TableCell>
@@ -645,7 +672,11 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
             </TableHead>
             <TableBody>
               {paginatedData.length > 0 ? (
-                paginatedData.map(b => (
+                paginatedData.map(b => {
+                  const statusValue = (b.status || 'pending').toLowerCase();
+                  const statusStyle = getStatusChipStyles(statusValue);
+
+                  return (
                   <TableRow 
                     key={b.id} 
                     hover 
@@ -694,10 +725,30 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
                           }}
                         />
                       ) : (
-                        <Typography variant="caption" sx={{ color: '#94a3b8', fontStyle: 'italic' }}>
-                          Not Set
-                        </Typography>
+                        <Chip 
+                          label="NOT SET"
+                          size="small"
+                          sx={{ 
+                            fontFamily: 'sans-serif', 
+                            fontSize: '0.75rem',
+                            background: 'rgba(245, 158, 11, 0.15)',
+                            color: '#b45309',
+                            fontWeight: 600
+                          }}
+                        />
                       )}
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        label={b.statusLabel || b.status || 'Pending'}
+                        size="small"
+                        sx={{ 
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          background: statusStyle.background,
+                          color: statusStyle.color
+                        }}
+                      />
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2" sx={{ fontWeight: 600, color: '#1e293b' }}>
@@ -803,7 +854,8 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
                       </Box>
                     </TableCell>
                   </TableRow>
-                ))
+                  );
+                })
               ) : (
                 <TableRow>
                   <TableCell colSpan={11} align="center" sx={{ py: 8 }}>
@@ -896,5 +948,11 @@ export default function RecentBeneficiaryTable({ beneficiaries = [], statistics 
 RecentBeneficiaryTable.propTypes = { 
   beneficiaries: PropTypes.array,
   statistics: PropTypes.object,
-  coordinatorInfo: PropTypes.object
+  coordinatorInfo: PropTypes.object,
+  filters: PropTypes.shape({
+    rsbsa_status: PropTypes.string,
+    application_status: PropTypes.string
+  }),
+  filterSummary: PropTypes.object,
+  onFilterChange: PropTypes.func
 };

@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class BeneficiaryController extends Controller
 {
@@ -155,33 +156,53 @@ class BeneficiaryController extends Controller
         ]);
     }
 
-    public function toggleStatus(string $userId)
+    public function toggleStatus(Request $request, string $userId): JsonResponse
     {
-        $user = User::findOrFail($userId);
-        
-        if ($user->role === 'admin') {
+        try {
+            $user = User::findOrFail($userId);
+            
+            if ($user->role === 'admin') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cannot change admin user status'
+                ], 403);
+            }
+
+            $currentStatus = $user->status;
+            $newStatus = $currentStatus === 'active' ? 'inactive' : 'active';
+            
+            $user->status = $newStatus;
+            $user->save();
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'user_id' => $user->id,
+                    'username' => $user->username,
+                    'full_name' => trim($user->fname . ' ' . $user->lname),
+                    'old_status' => $currentStatus,
+                    'new_status' => $newStatus
+                ],
+                'message' => "User account {$newStatus} successfully"
+            ]);
+
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Cannot change admin user status'
-            ], 403);
+                'message' => 'User not found'
+            ], 404);
+        } catch (\Exception $e) {
+            \Log::error('Error toggling user status: ' . $e->getMessage(), [
+                'user_id' => $userId,
+                'exception' => $e,
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to update user status: ' . $e->getMessage()
+            ], 500);
         }
-
-        $currentStatus = $user->status;
-        $newStatus = $currentStatus === 'active' ? 'inactive' : 'active';
-        
-        $user->update(['status' => $newStatus]);
-
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'user_id' => $user->id,
-                'username' => $user->username,
-                'full_name' => trim($user->fname . ' ' . $user->lname),
-                'old_status' => $currentStatus,
-                'new_status' => $newStatus
-            ],
-            'message' => "User account {$newStatus} successfully"
-        ]);
     }
 
     public function getStats()

@@ -34,9 +34,8 @@ function AdminDashboard() {
     }
   }, [navigate]);
 
-  const handleRefreshProgram = (programId) => {
+  const handleRefreshProgram = () => {
     // Individual program refresh - could be implemented later
-    console.log('Refreshing program:', programId);
     refreshData();
   };
 

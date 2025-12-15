@@ -21,10 +21,8 @@ import {
   useTheme,
   CardHeader,
   TextField,
-  InputAdornment,
-  Button
+  InputAdornment
 } from '@mui/material';
-import { SwapHoriz } from '@mui/icons-material';
 
 import Label from 'src/components/Label';
 import EditTwoToneIcon from '@mui/icons-material/EditTwoTone';
@@ -56,7 +54,7 @@ const applyPagination = (items, page, limit) => {
   return items.slice(page * limit, page * limit + limit);
 };
 
-const CoordinatorTable = ({ coordinators, onEdit, onDelete, onTransfer }) => {
+const CoordinatorTable = ({ coordinators, onEdit, onDelete }) => {
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(5);
   const [filters, setFilters] = useState({ status: null });
@@ -94,7 +92,7 @@ const CoordinatorTable = ({ coordinators, onEdit, onDelete, onTransfer }) => {
     if (onEdit) {
       onEdit(coordinator);
     } else {
-      console.log('Edit coordinator:', coordinator);
+      console.debug('Edit requested but no onEdit handler provided.', coordinator);
     }
   };
 
@@ -102,17 +100,11 @@ const CoordinatorTable = ({ coordinators, onEdit, onDelete, onTransfer }) => {
     if (onDelete) {
       onDelete(coordinator);
     } else {
-      console.log('Delete coordinator:', coordinator);
+      console.debug('Delete requested but no onDelete handler provided.', coordinator);
     }
   };
 
-  const handleTransfer = () => {
-    if (onTransfer) {
-      onTransfer();
-    } else {
-      console.log('Transfer beneficiaries');
-    }
-  };
+  // Transfer handler removed because transfer UI is temporarily hidden
 
   // Apply filters + search + pagination
   const filtered = applyFilters(coordinators, filters, search);
@@ -124,7 +116,7 @@ const CoordinatorTable = ({ coordinators, onEdit, onDelete, onTransfer }) => {
         title="Coordinator List"
         action={
           <Box display="flex" alignItems="center" gap={2}>
-            {/* Transfer Button */}
+            {/* Transfer Button (temporarily hidden)
             <Button
               variant="contained"
               color="primary"
@@ -134,6 +126,7 @@ const CoordinatorTable = ({ coordinators, onEdit, onDelete, onTransfer }) => {
             >
               Transfer Beneficiaries
             </Button>
+            */}
 
             {/* Search Field */}
             <TextField
@@ -309,14 +302,12 @@ CoordinatorTable.propTypes = {
   coordinators: PropTypes.array.isRequired,
   onEdit: PropTypes.func,
   onDelete: PropTypes.func,
-  onTransfer: PropTypes.func
 };
 
 CoordinatorTable.defaultProps = {
   coordinators: [],
   onEdit: null,
   onDelete: null,
-  onTransfer: null
 };
 
 export default CoordinatorTable;

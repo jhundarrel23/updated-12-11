@@ -2,12 +2,20 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class InventoryBatch extends Model
 {
     use HasFactory;
+
+    /**
+     * Cache for computed locked quantity so we don't run duplicate queries
+     * within the same request lifecycle.
+     */
+    protected ?float $lockedQuantityCache = null;
 
     protected $fillable = [
         'inventory_id',
@@ -19,8 +27,8 @@ class InventoryBatch extends Model
         'current_balance',
         'unit_cost',
         'is_expired',
-        'created_by',
         'remarks',
+        'created_by',
     ];
 
     protected $casts = [
@@ -31,7 +39,15 @@ class InventoryBatch extends Model
         'is_expired' => 'boolean',
     ];
 
-    // === RELATIONSHIPS ===
+    protected $appends = [
+        'locked_quantity',
+        'available_quantity',
+        'is_locked',
+        'is_near_expiry',
+    ];
+
+    // ── Relationships ────────────────────────────────────────────
+
     public function inventory()
     {
         return $this->belongsTo(Inventory::class);
@@ -40,6 +56,11 @@ class InventoryBatch extends Model
     public function location()
     {
         return $this->belongsTo(InventoryLocation::class, 'inventory_location_id');
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     public function inventoryStocks()
@@ -52,56 +73,94 @@ class InventoryBatch extends Model
         return $this->hasMany(ProgramItemBatch::class, 'inventory_batch_id');
     }
 
-    // ✅ NEW: Track who created the batch
-    public function creator()
+    // ── Scopes ───────────────────────────────────────────────────
+
+    public function scopeActive($query)
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $query->where('current_balance', '>', 0);
     }
 
-    // === SCOPES ===
     public function scopeExpired($query)
     {
-        return $query->where('is_expired', true);
+        return $query->where(function ($q) {
+            $q->where('is_expired', true)
+              ->orWhere(function ($inner) {
+                  $inner->whereNotNull('expiry_date')
+                        ->whereDate('expiry_date', '<', now());
+              });
+        });
     }
 
     public function scopeNotExpired($query)
     {
-        return $query->where('is_expired', false);
-    }
-
-    public function scopeNearExpiry($query)
-    {
         return $query->where(function ($q) {
-                $q->whereNull('is_expired')->orWhere('is_expired', false);
+            $q->where('is_expired', false)
+              ->orWhereNull('expiry_date')
+              ->orWhereDate('expiry_date', '>=', now());
+        });
+    }
+
+    public function scopeNearExpiry($query, int $days = 30)
+    {
+        $start = Carbon::now();
+        $end = Carbon::now()->addDays($days);
+
+        return $query->whereNotNull('expiry_date')
+            ->whereBetween('expiry_date', [$start, $end])
+            ->where('is_expired', false);
+    }
+
+    // ── Accessors ────────────────────────────────────────────────
+
+    public function getLockedQuantityAttribute(): float
+    {
+        if ($this->lockedQuantityCache !== null) {
+            return $this->lockedQuantityCache;
+        }
+
+        $locked = DB::table('program_item_batches as pib')
+            ->join('program_beneficiary_items as items', 'pib.program_beneficiary_item_id', '=', 'items.id')
+            ->where('pib.inventory_batch_id', $this->id)
+            ->whereNull('pib.deleted_at')
+            ->whereIn('items.status', ['cancelled', 'damaged'])
+            ->whereExists(function ($query) {
+                $query->select(DB::raw(1))
+                    ->from('inventory_stocks as stock')
+                    ->whereColumn('stock.program_item_batch_id', 'pib.id')
+                    ->where('stock.movement_status', 'returning_to_stock_room')
+                    ->where('stock.status', 'pending');
             })
-            ->whereNotNull('expiry_date')
-            ->whereBetween('expiry_date', [now(), now()->addDays(30)]);
+            ->sum('pib.quantity');
+
+        return $this->lockedQuantityCache = (float) $locked;
     }
 
-    public function scopeAvailable($query)
+    public function getAvailableQuantityAttribute(): float
     {
-        return $query->where('current_balance', '>', 0)
-                     ->where('is_expired', false);
+        $balance = (float) ($this->current_balance ?? 0);
+        return max(0, $balance - $this->locked_quantity);
     }
 
-    // === ACCESSORS ===
-    public function getRemainingAttribute()
+    public function getIsLockedAttribute(): bool
     {
-        return $this->current_balance;
+        return $this->locked_quantity > 0;
     }
 
-    public function canFulfill(float $quantity): bool
+    public function getIsNearExpiryAttribute(): bool
     {
-        return !$this->is_expired && $this->current_balance >= $quantity;
-    }
+        if (!$this->expiry_date) {
+            return false;
+        }
 
-    public function getAllocatedQuantityAttribute()
-    {
-        return $this->programItemBatches()->sum('quantity') ?? 0.0;
-    }
+        $expiry = $this->expiry_date instanceof Carbon
+            ? $this->expiry_date
+            : Carbon::parse($this->expiry_date);
 
-    public function getAvailableQuantityAttribute()
-    {
-        return max(0, $this->current_balance - $this->allocated_quantity);
+        if ($expiry->isPast()) {
+            return true;
+        }
+
+        return $expiry->diffInDays(Carbon::now()) <= 30;
     }
 }
+

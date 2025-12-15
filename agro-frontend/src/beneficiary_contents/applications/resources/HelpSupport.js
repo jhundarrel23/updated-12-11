@@ -19,7 +19,8 @@ import {
   List,
   ListItem,
   ListItemIcon,
-  ListItemText
+  ListItemText,
+  Alert
 } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
@@ -52,11 +53,12 @@ const faqs = [
 export default function HelpSupport() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [message, setMessage] = useState('');
+  const [feedback, setFeedback] = useState('');
 
   const handleOpenDialog = () => setDialogOpen(true);
   const handleCloseDialog = () => setDialogOpen(false);
   const handleSendMessage = () => {
-    alert(`Message sent: ${message}`);
+    setFeedback(`Message sent: ${message}`);
     setMessage('');
     handleCloseDialog();
   };
@@ -70,6 +72,11 @@ export default function HelpSupport() {
           subheader="Get help, ask questions, or contact support"
         />
         <CardContent>
+          {feedback && (
+            <Alert severity="success" sx={{ mb: 2 }}>
+              {feedback}
+            </Alert>
+          )}
           <Grid container spacing={3}>
             {/* FAQ Section */}
             <Grid item xs={12} md={6}>

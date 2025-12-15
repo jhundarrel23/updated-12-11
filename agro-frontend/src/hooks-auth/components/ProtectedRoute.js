@@ -21,17 +21,8 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
     );
   }
 
-  console.log('ProtectedRoute - Debug:', {
-    currentPath: location.pathname,
-    isAuthenticated,
-    userRole: user?.role,
-    allowedRoles
-  });
-
   // Not logged in - redirect to appropriate login page
   if (!isAuthenticated || !user?.role) {
-    console.log('ProtectedRoute - No auth, redirecting to login');
-    
     // Determine login page based on current URL path
     let loginRoute = '/beneficiary-login'; // default fallback
     
@@ -42,15 +33,11 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
     } else if (location.pathname.includes('/beneficiary')) {
       loginRoute = '/beneficiary-login';
     }
-    
-    console.log('ProtectedRoute - Redirecting to:', loginRoute);
     return <Navigate to={loginRoute} replace state={{ from: location }} />;
   }
 
   // Role not allowed for this route
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    console.log('ProtectedRoute - Role not allowed:', user.role, 'allowed:', allowedRoles);
-    
     // Redirect to appropriate dashboard based on user's actual role
     const dashboardRoute = (() => {
       switch (user.role) {
@@ -61,16 +48,13 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
         case 'admin':
           return '/dashboards/Admin'; // Based on your router config
         default:
-          console.warn('Unknown user role:', user.role);
           return '/status/404';
       }
     })();
 
-    console.log('ProtectedRoute - Redirecting to dashboard:', dashboardRoute);
     return <Navigate to={dashboardRoute} replace />;
   }
 
-  console.log('ProtectedRoute - Access granted for:', user.role);
   // User is authenticated and has correct role
   return children;
 };

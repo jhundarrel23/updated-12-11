@@ -3,7 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { Card, Title, Paragraph, useTheme } from 'react-native-paper';
 
 const QuickStats = ({ stats = {} }) => {
-  const { activePrograms = 0, pendingDistributions = 0 } = stats;
+  const { activePrograms = 0, pendingEnrollments = 0 } = stats;
   const theme = useTheme();
 
   return (
@@ -22,10 +22,10 @@ const QuickStats = ({ stats = {} }) => {
         <Card style={[styles.card, { backgroundColor: theme.colors.secondaryContainer }]}>
           <Card.Content style={styles.cardContent}>
             <Paragraph style={[styles.label, { color: theme.colors.secondary }]}>
-              Pending
+              Pending Enrollments
             </Paragraph>
             <Title style={[styles.value, { color: theme.colors.secondary }]}>
-              {pendingDistributions}
+              {pendingEnrollments}
             </Title>
           </Card.Content>
         </Card>

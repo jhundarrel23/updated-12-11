@@ -1,41 +1,32 @@
 /* eslint-disable no-unused-vars */
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
+import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from './PageHeader';
 import PageTitleWrapper from 'src/components/PageTitleWrapper';
-import { Grid, Container, Box, Typography, Card, CardContent, Button } from '@mui/material';
+import { Grid, Container, Box, Typography, Button } from '@mui/material';
 import Footer from 'src/components/Footer';
-import AnalyticsIcon from '@mui/icons-material/Analytics';
 
 import Dashboard from './Dashboard';
 import ItemList from './ItemList';
-import BatchList from './BatchList';
 import TransactionHistoryTable from './TransactionHistoryTable';
 import useHistoryList from './useHistoryList';
+import StockRoomVerification from './stock-room-verification';
+import SummaryReports from './reports/SummaryReports';
 
-// Reports & Analytics component placeholder
-const ReportsAnalytics = () => (
-  <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
-    <Card sx={{ maxWidth: 600, textAlign: 'center' }}>
-      <CardContent sx={{ py: 6 }}>
-        <Box sx={{ mb: 3 }}>
-          <AnalyticsIcon sx={{ fontSize: 64, color: '#4285f4', opacity: 0.7 }} />
-        </Box>
-        <Typography variant="h4" component="h2" sx={{ mb: 2, fontWeight: 500 }}>
-          Reports & Analytics
-        </Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-          Generate comprehensive reports and gain insights into inventory trends, usage patterns, and distribution metrics.
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          This feature will be available in a future update.
-        </Typography>
-      </CardContent>
-    </Card>
-  </Box>
-);
+const TAB_VIEW_MAP = {
+  0: 'dashboard',
+  1: 'items',
+  2: 'history',
+  3: 'verification',
+  4: 'reports'
+};
 
-// Transaction History component with hook integration
+const VIEW_TAB_MAP = Object.entries(TAB_VIEW_MAP).reduce((acc, [tab, view]) => {
+  acc[view] = Number(tab);
+  return acc;
+}, {});
+
 const TransactionHistory = () => {
   const { historyData, loading, error, refreshHistory } = useHistoryList();
 
@@ -65,22 +56,38 @@ const TransactionHistory = () => {
 };
 
 function InventoryManagement() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState(0);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const view = params.get('view');
+    const derivedTab = VIEW_TAB_MAP[view] ?? 0;
+    setActiveTab(derivedTab);
+  }, [location.search]);
+
+  const handleTabChange = (tabIndex) => {
+    setActiveTab(tabIndex);
+    const params = new URLSearchParams(location.search);
+    params.set('view', TAB_VIEW_MAP[tabIndex] ?? 'dashboard');
+    navigate(`/coordinator/inventory-management?${params.toString()}`, { replace: true });
+  };
 
   const renderTabContent = () => {
     switch (activeTab) {
       case 0:
-        return <Dashboard onTabChange={setActiveTab} />;
+        return <Dashboard onTabChange={handleTabChange} />;
       case 1:
         return <ItemList />;
       case 2:
-        return <BatchList />;
-      case 3:
         return <TransactionHistory />;
+      case 3:
+        return <StockRoomVerification />;
       case 4:
-        return <ReportsAnalytics />;
+        return <SummaryReports />;
       default:
-        return <Dashboard onTabChange={setActiveTab} />;
+        return <Dashboard onTabChange={handleTabChange} />;
     }
   };
 
@@ -90,9 +97,9 @@ function InventoryManagement() {
         <title>Agricultural Inventory Management</title>
       </Helmet>
       <PageTitleWrapper>
-        <PageHeader activeTab={activeTab} onTabChange={setActiveTab} />
+        <PageHeader activeTab={activeTab} onTabChange={handleTabChange} />
       </PageTitleWrapper>
-      <Container maxWidth="lg">
+      <Container maxWidth={activeTab === 4 ? "xl" : "lg"}>
         <Grid container spacing={3}>
           <Grid item xs={12}>
             {renderTabContent()}

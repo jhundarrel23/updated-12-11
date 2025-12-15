@@ -8,19 +8,12 @@ import {
   Button,
   Typography,
   Grid,
-  Divider,
   Card,
   CardContent,
   Box,
   Chip,
-  Avatar,
-  Stack,
   IconButton,
   Collapse,
-  List,
-  ListItem,
-  ListItemText,
-  ListItemIcon,
   useTheme,
   alpha,
   Table,
@@ -29,7 +22,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Paper,
 } from '@mui/material';
 import {
   User,
@@ -37,16 +29,12 @@ import {
   FileText,
   ChevronDown,
   ChevronUp,
-  Package,
   CheckCircle,
   Clock,
   X,
   Calendar,
-  Users,
-  Award,
-  Sprout,
-  TreePine,
-  Building2,
+  Package,
+  Phone,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -65,7 +53,6 @@ function ProgramDetailsModal({
   // Professional color palette
   const primaryDark = '#1e293b';
   const primaryBlue = '#2563eb';
-  const secondaryBlue = '#3b82f6';
   const accentGreen = '#10b981';
   const neutralGray = '#64748b';
   const lightGray = '#f1f5f9';
@@ -84,7 +71,7 @@ function ProgramDetailsModal({
         color: '#3b82f6',
         bgColor: '#dbeafe',
         textColor: '#1e40af',
-        icon: <Sprout size={14} />
+        icon: <Package size={14} />
       },
       completed: { 
         color: '#10b981',
@@ -174,38 +161,8 @@ function ProgramDetailsModal({
     return value ? `₱${parseFloat(value).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—';
   };
 
-  const groupedBeneficiaries = program.beneficiaries?.reduce((acc, programBeneficiary) => {
-    const rsbsaNumber = programBeneficiary.beneficiary?.system_generated_rsbsa_number || 
-                       programBeneficiary.beneficiary?.manual_rsbsa_number;
-    
-    const beneficiaryKey = rsbsaNumber || 
-                          programBeneficiary.beneficiary?.user?.id || 
-                          `temp-${programBeneficiary.id}`;
-    
-    if (!acc[beneficiaryKey]) {
-      acc[beneficiaryKey] = {
-        beneficiary: programBeneficiary.beneficiary,
-        items: [],
-        rsbsaNumber: rsbsaNumber
-      };
-    }
-    
-    if (programBeneficiary.items && programBeneficiary.items.length > 0) {
-      programBeneficiary.items.forEach(item => {
-        const itemExists = acc[beneficiaryKey].items.some(existingItem => 
-          existingItem.id === item.id || 
-          (existingItem.inventory?.id === item.inventory?.id && existingItem.quantity === item.quantity)
-        );
-        
-        if (!itemExists) {
-          acc[beneficiaryKey].items.push(item);
-        }
-      });
-    }
-    
-    return acc;
-  }, {}) || {};
-
+  // ✅ FIXED: Backend returns program.beneficiaries with flattened structure
+  const beneficiaries = program.beneficiaries || [];
   const canApprove = user?.role === 'admin' && program.approval_status === 'pending';
   const canCancel = (user?.role === 'admin' || user?.role === 'coordinator') && 
                    program.status === 'pending' && 
@@ -280,6 +237,9 @@ function ProgramDetailsModal({
                 {program.title}
               </Typography>
               <Typography variant="body2" color="text.secondary">
+                {program.description || 'No description provided'}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" display="block" mt={1}>
                 Created on {formatDate(program.created_at)}
               </Typography>
             </Box>
@@ -287,125 +247,106 @@ function ProgramDetailsModal({
             <Grid container spacing={3}>
               {/* Left Column */}
               <Grid item xs={12} md={6}>
-                <Stack spacing={2}>
-                  {/* Coordinator */}
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
-                      COORDINATOR
-                    </Typography>
-                    <Box display="flex" alignItems="center" gap={1.5}>
-                      <Box
-                        sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: '50%',
-                          bgcolor: alpha(primaryBlue, 0.1),
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <User size={16} color={primaryBlue} />
-                      </Box>
+                <Box mb={2}>
+                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                    COORDINATOR
+                  </Typography>
+                  <Box display="flex" alignItems="center" gap={1.5}>
+                    <Box
+                      sx={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: '50%',
+                        bgcolor: alpha(primaryBlue, 0.1),
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <User size={16} color={primaryBlue} />
+                    </Box>
+                    <Box>
                       <Typography variant="body2" fontWeight={500} color={primaryDark}>
                         {program.creator
-                          ? `${program.creator.fname} ${program.creator.lname}`
+                          ? `${program.creator.fname || ''} ${program.creator.mname || ''} ${program.creator.lname || ''}`.trim() || 'Unknown'
                           : '—'}
                       </Typography>
+                      {program.creator && (
+                        <Typography variant="caption" color="text.secondary">
+                          {program.creator.role || 'Coordinator'}
+                        </Typography>
+                      )}
                     </Box>
                   </Box>
+                </Box>
 
-                  {/* Sector */}
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
-                      SECTOR
-                    </Typography>
-                    <Box display="flex" alignItems="center" gap={1.5}>
-                      <Box
-                        sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: '50%',
-                          bgcolor: alpha(accentGreen, 0.1),
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Building2 size={16} color={accentGreen} />
-                      </Box>
+                <Box mb={2}>
+                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                    BARANGAY
+                  </Typography>
+                  <Box display="flex" alignItems="center" gap={1.5}>
+                    <Box
+                      sx={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: '50%',
+                        bgcolor: alpha(neutralGray, 0.1),
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <MapPin size={16} color={neutralGray} />
+                    </Box>
+                    <Box>
                       <Typography variant="body2" fontWeight={500} color={primaryDark}>
-                        {program.creator?.sector?.sector_name || '—'}
+                        {program.barangay || program.creator?.sector?.sector_name || '—'}
                       </Typography>
+                      {program.creator?.sector?.sector_name && program.barangay !== program.creator.sector.sector_name && (
+                        <Typography variant="caption" color="text.secondary">
+                          Sector: {program.creator.sector.sector_name}
+                        </Typography>
+                      )}
                     </Box>
                   </Box>
-
-                  {/* Barangay */}
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
-                      BARANGAY
-                    </Typography>
-                    <Box display="flex" alignItems="center" gap={1.5}>
-                      <Box
-                        sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: '50%',
-                          bgcolor: alpha(neutralGray, 0.1),
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <MapPin size={16} color={neutralGray} />
-                      </Box>
-                      <Typography variant="body2" fontWeight={500} color={primaryDark}>
-                        {program.barangay || '—'}
-                      </Typography>
-                    </Box>
-                  </Box>
-                </Stack>
+                </Box>
               </Grid>
 
               {/* Right Column */}
               <Grid item xs={12} md={6}>
-                <Stack spacing={2}>
-                  {/* Status */}
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
-                      STATUS
-                    </Typography>
-                    <Stack direction="row" spacing={1}>
-                      {renderApprovalChip(program.approval_status)}
-                      {renderStatusChip(program.status)}
-                    </Stack>
+                <Box mb={2}>
+                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                    STATUS
+                  </Typography>
+                  <Box display="flex" gap={1}>
+                    {renderApprovalChip(program.approval_status)}
+                    {renderStatusChip(program.status)}
                   </Box>
+                </Box>
 
-                  {/* Duration */}
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
-                      DURATION
-                    </Typography>
-                    <Box display="flex" alignItems="center" gap={1.5}>
-                      <Box
-                        sx={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: '50%',
-                          bgcolor: alpha(primaryBlue, 0.1),
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Calendar size={16} color={primaryBlue} />
-                      </Box>
-                      <Typography variant="body2" fontWeight={500} color={primaryDark}>
-                        {formatDate(program.start_date)} — {formatDate(program.end_date)}
-                      </Typography>
+                <Box mb={2}>
+                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 1, display: 'block' }}>
+                    DURATION
+                  </Typography>
+                  <Box display="flex" alignItems="center" gap={1.5}>
+                    <Box
+                      sx={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: '50%',
+                        bgcolor: alpha(primaryBlue, 0.1),
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Calendar size={16} color={primaryBlue} />
                     </Box>
+                    <Typography variant="body2" fontWeight={500} color={primaryDark}>
+                      {formatDate(program.start_date)} — {formatDate(program.end_date)}
+                    </Typography>
                   </Box>
-                </Stack>
+                </Box>
               </Grid>
             </Grid>
           </CardContent>
@@ -424,7 +365,7 @@ function ProgramDetailsModal({
                 Beneficiaries
               </Typography>
               <Chip 
-                label={Object.keys(groupedBeneficiaries).length} 
+                label={beneficiaries.length} 
                 size="small"
                 sx={{
                   fontWeight: 600,
@@ -437,21 +378,22 @@ function ProgramDetailsModal({
             </Box>
           </Box>
 
-          {Object.keys(groupedBeneficiaries).length > 0 ? (
-            <Stack spacing={2}>
-              {Object.entries(groupedBeneficiaries).map(([beneficiaryId, data]) => {
-                const { beneficiary, items } = data;
-                const isExpanded = expandedBeneficiary === beneficiaryId;
+          {beneficiaries.length > 0 ? (
+            <Box>
+              {beneficiaries.map((beneficiary) => {
+                const isExpanded = expandedBeneficiary === beneficiary.id;
+                const items = beneficiary.items || [];
+                
                 const totalValue = items.reduce((sum, item) => {
-                  const itemValue = item.quantity * (item.inventory?.unit_value || 0);
-                  return sum + itemValue;
+                  return sum + (parseFloat(item.total_value) || 0);
                 }, 0);
 
                 return (
                   <Card 
-                    key={beneficiaryId} 
+                    key={beneficiary.id} 
                     elevation={0}
                     sx={{ 
+                      mb: 2,
                       border: '1px solid',
                       borderColor: 'divider',
                       transition: 'all 0.2s',
@@ -461,14 +403,14 @@ function ProgramDetailsModal({
                       }
                     }}
                   >
-                    <CardContent sx={{ p: 2.5, '&:last-child': { pb: isExpanded ? 2.5 : 2.5 } }}>
+                    <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
                       {/* Beneficiary Header */}
                       <Box 
                         display="flex" 
                         alignItems="center" 
                         justifyContent="space-between"
                         sx={{ cursor: 'pointer' }}
-                        onClick={() => handleExpandBeneficiary(beneficiaryId)}
+                        onClick={() => handleExpandBeneficiary(beneficiary.id)}
                       >
                         <Box display="flex" alignItems="center" gap={2} flex={1}>
                           <Box
@@ -487,26 +429,36 @@ function ProgramDetailsModal({
                           
                           <Box flex={1}>
                             <Typography variant="body1" fontWeight={600} color={primaryDark}>
-                              {beneficiary?.user 
-                                ? `${beneficiary.user.fname} ${beneficiary.user.lname}`
-                                : 'Unknown Beneficiary'}
+                              {beneficiary.full_name || 'Unknown Beneficiary'}
                             </Typography>
                             
-                            <Box display="flex" alignItems="center" gap={2} mt={0.5}>
-                              <Box display="flex" alignItems="center" gap={0.5}>
-                                <MapPin size={14} color={neutralGray} />
-                                <Typography variant="caption" color="text.secondary" fontWeight={500}>
-                                  {beneficiary?.barangay || '—'}
-                                </Typography>
-                              </Box>
+                            <Box display="flex" alignItems="center" gap={2} mt={0.5} flexWrap="wrap">
+                              {beneficiary.barangay && (
+                                <Box display="flex" alignItems="center" gap={0.5}>
+                                  <MapPin size={14} color={neutralGray} />
+                                  <Typography variant="caption" color="text.secondary" fontWeight={500}>
+                                    {beneficiary.barangay}
+                                    {beneficiary.municipality && `, ${beneficiary.municipality}`}
+                                  </Typography>
+                                </Box>
+                              )}
                               
-                              <Box display="flex" alignItems="center" gap={0.5}>
-                                <Award size={14} color={neutralGray} />
-                                <Typography variant="caption" color="text.secondary" fontWeight={500}>
-                                  {beneficiary?.system_generated_rsbsa_number || 
-                                   beneficiary?.manual_rsbsa_number || '—'}
-                                </Typography>
-                              </Box>
+                              {beneficiary.rsbsa_number && beneficiary.rsbsa_number !== 'N/A' && (
+                                <Box display="flex" alignItems="center" gap={0.5}>
+                                  <Typography variant="caption" color="text.secondary" fontWeight={500}>
+                                    RSBSA: {beneficiary.rsbsa_number}
+                                  </Typography>
+                                </Box>
+                              )}
+
+                              {beneficiary.contact_number && (
+                                <Box display="flex" alignItems="center" gap={0.5}>
+                                  <Phone size={14} color={neutralGray} />
+                                  <Typography variant="caption" color="text.secondary" fontWeight={500}>
+                                    {beneficiary.contact_number}
+                                  </Typography>
+                                </Box>
+                              )}
                             </Box>
                           </Box>
                         </Box>
@@ -552,8 +504,8 @@ function ProgramDetailsModal({
                                     <TableCell align="right" sx={{ fontWeight: 600, fontSize: '0.75rem', color: 'text.secondary' }}>
                                       Quantity
                                     </TableCell>
-                                    <TableCell align="right" sx={{ fontWeight: 600, fontSize: '0.75rem', color: 'text.secondary' }}>
-                                      Unit Value
+                                    <TableCell align="center" sx={{ fontWeight: 600, fontSize: '0.75rem', color: 'text.secondary' }}>
+                                      Status
                                     </TableCell>
                                     <TableCell align="right" sx={{ fontWeight: 600, fontSize: '0.75rem', color: 'text.secondary' }}>
                                       Total Value
@@ -571,22 +523,20 @@ function ProgramDetailsModal({
                                     >
                                       <TableCell>
                                         <Typography variant="body2" fontWeight={500}>
-                                          {item.inventory?.item_name || 'Unknown Item'}
+                                          {item.item_name || item.display_item_name || 'Unknown Item'}
                                         </Typography>
                                       </TableCell>
                                       <TableCell align="right">
                                         <Typography variant="body2" color="text.secondary">
-                                          {item.quantity} {item.inventory?.unit || 'pcs'}
+                                          {item.quantity} {item.unit || item.display_unit || 'pcs'}
                                         </Typography>
                                       </TableCell>
-                                      <TableCell align="right">
-                                        <Typography variant="body2" color="text.secondary">
-                                          {item.inventory?.unit_value ? formatCurrency(item.inventory.unit_value) : '—'}
-                                        </Typography>
+                                      <TableCell align="center">
+                                        {renderStatusChip(item.status)}
                                       </TableCell>
                                       <TableCell align="right">
                                         <Typography variant="body2" fontWeight={600} color={accentGreen}>
-                                          {item.inventory?.unit_value ? formatCurrency(item.quantity * item.inventory.unit_value) : '—'}
+                                          {formatCurrency(item.total_value)}
                                         </Typography>
                                       </TableCell>
                                     </TableRow>
@@ -605,7 +555,7 @@ function ProgramDetailsModal({
                   </Card>
                 );
               })}
-            </Stack>
+            </Box>
           ) : (
             <Card 
               elevation={0} 
@@ -617,7 +567,7 @@ function ProgramDetailsModal({
                 borderColor: 'divider',
               }}
             >
-              <Users size={40} color={neutralGray} style={{ marginBottom: 12, opacity: 0.5 }} />
+              <User size={40} color={neutralGray} style={{ marginBottom: 12, opacity: 0.5 }} />
               <Typography variant="subtitle1" color="text.secondary" gutterBottom fontWeight={600}>
                 No Beneficiaries Assigned
               </Typography>

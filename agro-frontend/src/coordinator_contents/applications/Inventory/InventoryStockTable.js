@@ -42,6 +42,20 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import BulkActions from './BulkActions';
 
+const resolveUrl = (pathOrUrl = '') => {
+  if (!pathOrUrl) return '';
+  if (typeof pathOrUrl === 'object') {
+    pathOrUrl = pathOrUrl.url || pathOrUrl.file_path || '';
+  }
+  if (/^https?:\/\//i.test(pathOrUrl)) {
+    return pathOrUrl;
+  }
+  const baseUrl = process.env.REACT_APP_API_URL || window.location.origin;
+  const cleaned = pathOrUrl.replace(/^\/+/, '');
+  const prefixed = cleaned.startsWith('storage/') ? cleaned : `storage/${cleaned}`;
+  return `${baseUrl}/${prefixed}`;
+};
+
 const formatQuantityValue = (value, unit) => {
   if (value === null || value === undefined) return '0';
 
@@ -282,55 +296,53 @@ const StockViewModal = ({ open, onClose, stock }) => {
             <Box>
               <Typography variant="caption" color="text.secondary">Attachments</Typography>
               <Box sx={{ mt: 1, display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                {stock.attachments.map((file, idx) => (
-                  <Box key={idx} sx={{ width: 140 }}>
-                    {(() => {
-                      let fileUrl = file.url || file.file_path;
-                      // Fix URL if it uses localhost
-                      if (fileUrl && fileUrl.includes('localhost') && !fileUrl.includes('192.168.254.101')) {
-                        fileUrl = fileUrl.replace(/http:\/\/localhost:8000/g, 'http://192.168.254.101:8000');
-                      }
-                      // If relative path, make absolute
-                      if (fileUrl && !fileUrl.startsWith('http')) {
-                        fileUrl = `http://192.168.254.101:8000/${fileUrl.replace(/^\//, '')}`;
-                      }
-                      
-                      return (
-                        <a href={fileUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
-                          <Box sx={{
-                            width: 140,
-                            height: 90,
-                            borderRadius: 1,
-                            border: '1px solid',
-                            borderColor: 'grey.300',
-                            overflow: 'hidden',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            backgroundColor: 'grey.50'
-                          }}>
-                            {String(file.file_type || '').startsWith('image/') ? (
-                              <img 
-                                src={fileUrl} 
-                                alt={file.file_name || 'attachment'} 
-                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                onError={(e) => {
-                                  console.error('Failed to load image:', fileUrl);
-                                  e.target.style.display = 'none';
-                                }}
-                              />
-                            ) : (
-                              <Typography variant="caption">{file.file_name || 'Document'}</Typography>
-                            )}
-                          </Box>
-                        </a>
-                      );
-                    })()}
-                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }} noWrap>
-                      {file.file_name || 'Attachment'}
-                    </Typography>
-                  </Box>
-                ))}
+                {stock.attachments.map((file, idx) => {
+                  const fileUrl = resolveUrl(file);
+                  if (!fileUrl) return null;
+
+                  const isImage = String(file.file_type || '').startsWith('image/');
+
+                  return (
+                    <Box key={idx} sx={{ width: 140 }}>
+                      <a
+                        href={fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ textDecoration: 'none', color: 'inherit' }}
+                      >
+                        <Box sx={{
+                          width: 140,
+                          height: 90,
+                          borderRadius: 1,
+                          border: '1px solid',
+                          borderColor: 'grey.300',
+                          overflow: 'hidden',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: 'grey.50'
+                        }}>
+                          {isImage ? (
+                            <img 
+                              src={fileUrl} 
+                              alt={file.file_name || 'attachment'} 
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              onError={(e) => {
+                                console.error('Failed to load image:', fileUrl);
+                                e.target.style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <Typography variant="caption">{file.file_name || 'Document'}</Typography>
+                          )}
+                        </Box>
+                      </a>
+                      <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }} noWrap>
+                        {file.file_name || 'Attachment'}
+                      </Typography>
+                    </Box>
+                  );
+                })}
               </Box>
             </Box>
           )}

@@ -13,27 +13,14 @@ const useSubsidy = () => {
       if (showLoading) setLoading(true);
       setError('');
       setNotRegistered(false);
-
-      console.log('🔄 Fetching subsidy programs...');
       const response = await axiosInstance.get('/api/subsidy-programs/my-programs');
-      
-      console.log('✅ API Response:', response);
-      console.log('📦 Response Data:', response.data);
-      
-      // Handle successful response
-      const programs = response.data.programs?.data || response.data.programs || [];
-      
-      console.log('📋 Extracted Programs:', programs);
-      console.log('📊 Total Programs:', programs.length);
-      
+      // Handle successful response - backend returns {success: true, data: programs}
+      const programs = response.data?.data || response.data.programs?.data || response.data.programs || [];
       // Log each program's structure
       if (programs.length > 0) {
-        console.log('🔍 First Program Structure:', programs[0]);
-        console.log('🏘️ First Program Barangay:', programs[0]?.barangay);
-        
         // Log all barangays
         const barangays = programs.map(p => p.barangay).filter(Boolean);
-        console.log('📍 All Barangays:', barangays);
+        console.debug('[useSubsidy] Loaded programs:', programs.length, 'Barangays:', barangays);
       }
       
       setSubsidyPrograms(programs);
@@ -64,7 +51,6 @@ const useSubsidy = () => {
   }, []);
 
   const refresh = useCallback(async () => {
-    console.log('🔃 Refreshing subsidy programs...');
     setRefreshing(true);
     await fetchSubsidyPrograms(false);
     setRefreshing(false);
@@ -72,13 +58,10 @@ const useSubsidy = () => {
 
   const fetchProgramDetails = useCallback(async (programId) => {
     try {
-      console.log(`🔍 Fetching program details for ID: ${programId}`);
       const response = await axiosInstance.get(`/api/subsidy-programs/my-programs/${programId}`);
-      
-      console.log('✅ Program Details Response:', response.data);
-      console.log('🏘️ Program Barangay:', response.data?.program?.barangay);
-      
-      return response.data;
+      // Backend returns {success: true, data: {...}}, so access response.data.data
+      const programData = response.data?.data || response.data;
+      return programData;
     } catch (err) {
       console.error('❌ Error fetching program details:', err);
       
@@ -91,15 +74,13 @@ const useSubsidy = () => {
   }, []);
 
   useEffect(() => {
-    console.log('🎯 useSubsidy Hook Mounted - Initial Fetch');
     fetchSubsidyPrograms();
   }, [fetchSubsidyPrograms]);
 
   // Log state changes
   useEffect(() => {
-    console.log('📊 Subsidy Programs State Updated:', {
-      totalPrograms: subsidyPrograms.length,
-      programs: subsidyPrograms,
+    console.debug('[useSubsidy] State update:', {
+      totalPrograms,
       loading,
       error,
       notRegistered
@@ -122,7 +103,6 @@ const useSubsidy = () => {
     refetch: fetchSubsidyPrograms, // Alias for refetch
     fetchProgramDetails,
     clearError: () => {
-      console.log('🧹 Clearing errors');
       setError('');
       setNotRegistered(false);
     }

@@ -41,9 +41,6 @@ const useLogin = (role = '') => {
         password,
         role,
       });
-
-      console.log('Login response:', response.data);
-
       const { access_token: accessToken, user } = response.data;
 
       if (accessToken && user) {

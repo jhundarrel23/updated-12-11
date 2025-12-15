@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Typography, Button, Grid } from '@mui/material';
+import PropTypes from 'prop-types';
+import { Typography, Button, Grid, Box } from '@mui/material';
 import AddTwoToneIcon from '@mui/icons-material/AddTwoTone';
+import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import AddBeneficiaryModal from './AddBeneficiaryModal';
 
-function PageHeader({ onAdd }) {
+function PageHeader({ onAdd, onViewAll }) {
   const [openModal, setOpenModal] = useState(false);
   const user = { name: 'User' };
 
@@ -19,14 +21,24 @@ function PageHeader({ onAdd }) {
           </Typography>
         </Grid>
         <Grid item>
-          <Button
-            sx={{ mt: { xs: 2, md: 0 } }}
-            variant="contained"
-            startIcon={<AddTwoToneIcon fontSize="small" />}
-            onClick={() => setOpenModal(true)}
-          >
-            Add Beneficiary on Your List
-          </Button>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            <Button
+              variant="outlined"
+              startIcon={<GroupOutlinedIcon fontSize="small" />}
+              onClick={onViewAll}
+              disabled={!onViewAll}
+            >
+              View Users List
+            </Button>
+            <Button
+              sx={{ mt: { xs: 1, md: 0 } }}
+              variant="contained"
+              startIcon={<AddTwoToneIcon fontSize="small" />}
+              onClick={() => setOpenModal(true)}
+            >
+              Add Beneficiary on Your List
+            </Button>
+          </Box>
         </Grid>
       </Grid>
 
@@ -38,5 +50,10 @@ function PageHeader({ onAdd }) {
     </>
   );
 }
+
+PageHeader.propTypes = {
+  onAdd: PropTypes.func,
+  onViewAll: PropTypes.func
+};
 
 export default PageHeader;

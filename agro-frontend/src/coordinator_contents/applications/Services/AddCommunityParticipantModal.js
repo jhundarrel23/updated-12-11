@@ -333,9 +333,6 @@ const AddWalkInParticipantModal = ({
           remarks: item.remarks || null
         }))
       };
-
-      console.log('📤 Submitting walk-in participant with multiple items:', participantData);
-
       await onAdd(participantData);
       
       handleClose();

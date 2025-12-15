@@ -744,26 +744,26 @@ class AdminAnalyticsController extends Controller
         ];
     }
 
-    private function getRepeatBeneficiaries($period)
-    {
-        return ProgramBeneficiary::join('subsidy_programs', 'program_beneficiaries.subsidy_program_id', '=', 'subsidy_programs.id')
-            ->where('subsidy_programs.created_at', '>=', Carbon::now()->subDays($period))
-            ->selectRaw('beneficiary_id, COUNT(DISTINCT subsidy_program_id) as program_count')
-            ->groupBy('beneficiary_id')
-            ->having('program_count', '>', 1)
-            ->with('beneficiary:id,fname,mname,lname')
-            ->get()
-            ->map(function ($item) {
-                $beneficiary = $item->beneficiary ?? null;
-                return [
-                    'beneficiary_id' => $item->beneficiary_id,
-                    'beneficiary_name' => $beneficiary 
-                        ? trim(($beneficiary->fname ?? '') . ' ' . ($beneficiary->mname ?? '') . ' ' . ($beneficiary->lname ?? ''))
-                        : 'Unknown',
-                    'program_count' => $item->program_count
-                ];
-            });
-    }
+   private function getRepeatBeneficiaries($period)
+{
+    return ProgramBeneficiary::join('subsidy_programs', 'program_beneficiaries.subsidy_program_id', '=', 'subsidy_programs.id')
+        ->where('subsidy_programs.created_at', '>=', Carbon::now()->subDays($period))
+        ->selectRaw('beneficiary_id, COUNT(DISTINCT subsidy_program_id) as program_count')
+        ->groupBy('beneficiary_id')
+        ->having('program_count', '>', 1)
+        ->with('beneficiary.user:id,fname,mname,lname')  // Load through the user relationship
+        ->get()
+        ->map(function ($item) {
+            $user = $item->beneficiary->user ?? null;
+            return [
+                'beneficiary_id' => $item->beneficiary_id,
+                'beneficiary_name' => $user 
+                    ? trim(($user->fname ?? '') . ' ' . ($user->mname ?? '') . ' ' . ($user->lname ?? ''))
+                    : 'Unknown',
+                'program_count' => $item->program_count
+            ];
+        });
+}
 
     private function getBeneficiaryValueDistribution($period)
     {

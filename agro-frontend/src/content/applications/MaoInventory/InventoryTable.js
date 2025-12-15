@@ -17,21 +17,20 @@ import {
   Chip,
   useTheme,
   TableSortLabel,
-  Collapse,
   Paper,
   Stack,
   LinearProgress,
   alpha
 } from '@mui/material';
 import {
-  ExpandMore,
-  ExpandLess,
   Warning,
   CheckCircle,
   Error as ErrorIcon,
   Inventory,
-  BookmarkBorder
+  BookmarkBorder,
+  Visibility
 } from '@mui/icons-material';
+import InventoryItemModal from './InventoryItemModal';
 
 // Updated functions to use the correct API field names
 const getStockStatusColor = (onHand, reserved, available) => {
@@ -53,12 +52,29 @@ const getStockLevel = (available) => {
 };
 
 const getCategoryLabel = (category) => {
+  if (!category) {
+    return (
+      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+        —
+      </Typography>
+    );
+  }
+  
   const categoryMap = {
-    aid: 'Aid',
-    monetary: 'Monetary',
-    service: 'Service'
+    seed: 'Seed',
+    seeds: 'Seed',
+    fertilizer: 'Fertilizer',
+    pesticides: 'Pesticide',
+    pesticide: 'Pesticide',
+    equipment: 'Equipment',
+    fuel: 'Fuel',
+    cash: 'Cash',
+    other: 'Other'
   };
-  const text = categoryMap[category] || 'Unknown';
+  
+  const normalizedCategory = category.toLowerCase().trim();
+  const text = categoryMap[normalizedCategory] || category;
+  
   return (
     <Chip
       label={text}
@@ -73,16 +89,29 @@ const getCategoryLabel = (category) => {
 };
 
 const getTypeLabel = (type) => {
+  if (!type) {
+    return (
+      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+        —
+      </Typography>
+    );
+  }
+  
   const typeMap = {
     seed: 'Seed',
+    seeds: 'Seed',
     fertilizer: 'Fertilizer',
+    pesticides: 'Pesticide',
     pesticide: 'Pesticide',
     equipment: 'Equipment',
     fuel: 'Fuel',
     cash: 'Cash',
     other: 'Other'
   };
-  const text = typeMap[type] || 'Unknown';
+  
+  const normalizedType = type.toLowerCase().trim();
+  const text = typeMap[normalizedType] || type;
+  
   return (
     <Chip
       label={text}
@@ -117,7 +146,8 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [orderBy, setOrderBy] = useState('item_name');
   const [order, setOrder] = useState('asc');
-  const [expandedRows, setExpandedRows] = useState(new Set());
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
 
   const handleRequestSort = (property) => {
     const isAsc = orderBy === property && order === 'asc';
@@ -134,21 +164,22 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
     setPage(0);
   };
 
-  const handleExpandRow = (itemId) => {
-    const newExpanded = new Set(expandedRows);
-    if (newExpanded.has(itemId)) {
-      newExpanded.delete(itemId);
-    } else {
-      newExpanded.add(itemId);
-    }
-    setExpandedRows(newExpanded);
+  const handleViewBatches = (item, e) => {
+    e?.stopPropagation();
+    setSelectedItem(item);
+    setModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setModalOpen(false);
+    setSelectedItem(null);
   };
 
   const sortedInventories = inventories.slice().sort((a, b) => {
     let aVal = a[orderBy];
     let bVal = b[orderBy];
 
-    if (['on_hand', 'reserved', 'available', 'unit_value'].includes(orderBy)) {
+    if (['on_hand', 'reserved', 'available', 'total_value'].includes(orderBy)) {
       aVal = parseFloat(aVal) || 0;
       bVal = parseFloat(bVal) || 0;
     }
@@ -253,9 +284,9 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
               </TableCell>
               <TableCell sx={{ fontWeight: 600, bgcolor: 'grey.50', minWidth: 120 }}>
                 <TableSortLabel
-                  active={orderBy === 'assistance_category'}
-                  direction={orderBy === 'assistance_category' ? order : 'asc'}
-                  onClick={() => handleRequestSort('assistance_category')}
+                  active={orderBy === 'category'}
+                  direction={orderBy === 'category' ? order : 'asc'}
+                  onClick={() => handleRequestSort('category')}
                 >
                   Category
                 </TableSortLabel>
@@ -288,19 +319,10 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
                 </TableSortLabel>
               </TableCell>
               <TableCell align="right" sx={{ fontWeight: 600, bgcolor: 'grey.50', minWidth: 120 }}>
-                <TableSortLabel
-                  active={orderBy === 'unit_value'}
-                  direction={orderBy === 'unit_value' ? order : 'asc'}
-                  onClick={() => handleRequestSort('unit_value')}
-                >
-                  Unit Price
-                </TableSortLabel>
+                Unit Price
               </TableCell>
               <TableCell align="right" sx={{ fontWeight: 600, bgcolor: 'grey.50', minWidth: 140 }}>
                 Total Value
-              </TableCell>
-              <TableCell align="center" sx={{ fontWeight: 600, bgcolor: 'grey.50' }}>
-                Trackable
               </TableCell>
             </TableRow>
           </TableHead>
@@ -313,16 +335,21 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
                     '&:hover': {
                       backgroundColor: 'action.hover'
                     },
-                    cursor: 'pointer',
-                    borderBottom: expandedRows.has(item.id) ? 'none' : undefined
+                    cursor: 'pointer'
                   }}
-                  onClick={() => handleExpandRow(item.id)}
+                  onClick={(e) => handleViewBatches(item, e)}
                 >
-                  {/* Expand Icon */}
+                  {/* Expand Icon / View Batches */}
                   <TableCell>
-                    <IconButton size="small" sx={{ color: 'text.secondary' }}>
-                      {expandedRows.has(item.id) ? <ExpandLess /> : <ExpandMore />}
-                    </IconButton>
+                    <Tooltip title="View Batches">
+                      <IconButton 
+                        size="small" 
+                        color="primary"
+                        onClick={(e) => handleViewBatches(item, e)}
+                      >
+                        <Visibility />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
 
                   {/* Item ID */}
@@ -338,20 +365,27 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
                       <Typography variant="body1" sx={{ fontWeight: 600 }}>
                         {item.item_name}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {item.description || 'No description'}
-                      </Typography>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        {item.item_code && (
+                          <Typography variant="caption" sx={{ fontFamily: 'monospace', color: 'primary.main', fontWeight: 500 }}>
+                            Code: {item.item_code}
+                          </Typography>
+                        )}
+                        <Typography variant="caption" color="text.secondary" noWrap>
+                          {item.description || 'No description'}
+                        </Typography>
+                      </Stack>
                     </Stack>
                   </TableCell>
 
                   {/* Type */}
                   <TableCell>
-                    {getTypeLabel(item.item_type)}
+                    {getTypeLabel(item.item_type || item.category)}
                   </TableCell>
 
                   {/* Category */}
                   <TableCell>
-                    {getCategoryLabel(item.assistance_category)}
+                    {getCategoryLabel(item.category || item.item_type)}
                   </TableCell>
 
                   {/* On Hand */}
@@ -364,7 +398,7 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
                           sx={{ fontWeight: 600 }}
                           color={`${getStockStatusColor(item.on_hand, item.reserved, item.available)}.main`}
                         >
-                          {formatQuantity(item.on_hand)} {item.unit || ''}
+                          {formatQuantity(item.on_hand)} {item.unit_of_measure || ''}
                         </Typography>
                       </Stack>
                       <Box sx={{ width: 80 }}>
@@ -388,7 +422,7 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
                           sx={{ fontWeight: 600 }}
                           color={item.reserved > 0 ? 'warning.main' : 'text.secondary'}
                         >
-                          {formatQuantity(item.reserved)} {item.unit || ''}
+                          {formatQuantity(item.reserved)} {item.unit_of_measure || ''}
                         </Typography>
                       </Stack>
                     </Stack>
@@ -402,7 +436,7 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
                         sx={{ fontWeight: 600 }}
                         color={item.available > 0 ? 'success.main' : 'error.main'}
                       >
-                        {formatQuantity(item.available)} {item.unit || ''}
+                        {formatQuantity(item.available)} {item.unit_of_measure || ''}
                       </Typography>
                     </Stack>
                   </TableCell>
@@ -411,10 +445,12 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
                   <TableCell align="right">
                     <Stack spacing={0.5} alignItems="flex-end">
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {formatCurrency(item.unit_value)}
+                        {item.batches && item.batches.length > 0 
+                          ? formatCurrency(item.batches[0].unit_cost || 0)
+                          : formatCurrency(0)}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        per {item.unit || 'unit'}
+                        per {item.unit_of_measure || 'unit'}
                       </Typography>
                     </Stack>
                   </TableCell>
@@ -422,142 +458,11 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
                   {/* Total Value */}
                   <TableCell align="right">
                     <Typography variant="body1" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                      {formatCurrency((parseFloat(item.on_hand) || 0) * (parseFloat(item.unit_value) || 0))}
+                      {formatCurrency(item.total_value || 0)}
                     </Typography>
                   </TableCell>
-
-                  {/* Trackable */}
-                  <TableCell align="center">
-                    <Chip
-                      label={item.is_trackable_stock ? 'Yes' : 'No'}
-                      color={item.is_trackable_stock ? 'success' : 'default'}
-                      size="small"
-                      variant={item.is_trackable_stock ? 'filled' : 'outlined'}
-                      sx={{ fontWeight: 500 }}
-                    />
-                  </TableCell>
                 </TableRow>
 
-                {/* Expanded Row */}
-                <TableRow>
-                  <TableCell sx={{ py: 0 }} colSpan={11}>
-                    <Collapse in={expandedRows.has(item.id)} timeout="auto" unmountOnExit>
-                      <Box sx={{ p: 3, bgcolor: 'grey.50', borderRadius: 1, m: 1 }}>
-                        <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
-                          Detailed Information
-                        </Typography>
-                        
-                        <Box display="flex" flexWrap="wrap" gap={4}>
-                          {/* Description */}
-                          {item.description && (
-                            <Box sx={{ minWidth: 200, maxWidth: 400 }}>
-                              <Typography variant="subtitle2" color="text.primary" sx={{ fontWeight: 600, mb: 1 }}>
-                                Description
-                              </Typography>
-                              <Paper 
-                                variant="outlined"
-                                sx={{ p: 2, bgcolor: 'white', borderRadius: 1 }}
-                              >
-                                <Typography variant="body2">
-                                  {item.description}
-                                </Typography>
-                              </Paper>
-                            </Box>
-                          )}
-
-                          {/* Stock Analysis */}
-                          <Box>
-                            <Typography variant="subtitle2" color="text.primary" sx={{ fontWeight: 600, mb: 1 }}>
-                              Stock Analysis
-                            </Typography>
-                            <Stack spacing={1}>
-                              <Box display="flex" alignItems="center" gap={1}>
-                                {item.on_hand === 0 ? (
-                                  <>
-                                    <ErrorIcon color="error" fontSize="small" />
-                                    <Typography variant="body2" color="error.main" sx={{ fontWeight: 500 }}>
-                                      Out of Stock
-                                    </Typography>
-                                  </>
-                                ) : item.available <= 10 ? (
-                                  <>
-                                    <Warning color="warning" fontSize="small" />
-                                    <Typography variant="body2" color="warning.main" sx={{ fontWeight: 500 }}>
-                                      Low Available Stock
-                                    </Typography>
-                                  </>
-                                ) : (
-                                  <>
-                                    <CheckCircle color="success" fontSize="small" />
-                                    <Typography variant="body2" color="success.main" sx={{ fontWeight: 500 }}>
-                                      Stock Level Good
-                                    </Typography>
-                                  </>
-                                )}
-                              </Box>
-                              <Typography variant="body2" color="text.secondary">
-                                On Hand: {formatQuantity(item.on_hand)} {item.unit || 'units'}
-                              </Typography>
-                              <Typography variant="body2" color="text.secondary">
-                                Reserved: {formatQuantity(item.reserved)} {item.unit || 'units'}
-                              </Typography>
-                              <Typography variant="body2" color="text.secondary">
-                                Available: {formatQuantity(item.available)} {item.unit || 'units'}
-                              </Typography>
-                              {item.reserved > 0 && (
-                                <Typography variant="body2" color="warning.main">
-                                  {formatQuantity(item.reserved)} units are reserved for pending programs
-                                </Typography>
-                              )}
-                            </Stack>
-                          </Box>
-
-                          {/* Financial Info */}
-                          <Box>
-                            <Typography variant="subtitle2" color="text.primary" sx={{ fontWeight: 600, mb: 1 }}>
-                              Financial Summary
-                            </Typography>
-                            <Stack spacing={1}>
-                              <Typography variant="body2">
-                                Unit Value: {formatCurrency(item.unit_value)}
-                              </Typography>
-                              <Typography variant="body2">
-                                Total On Hand Value: {formatCurrency((item.on_hand || 0) * (item.unit_value || 0))}
-                              </Typography>
-                              <Typography variant="body2">
-                                Reserved Value: {formatCurrency((item.reserved || 0) * (item.unit_value || 0))}
-                              </Typography>
-                              <Typography variant="body2" color="success.main" sx={{ fontWeight: 600 }}>
-                                Available Value: {formatCurrency((item.available || 0) * (item.unit_value || 0))}
-                              </Typography>
-                            </Stack>
-                          </Box>
-
-                          {/* Operational Info */}
-                          <Box>
-                            <Typography variant="subtitle2" color="text.primary" sx={{ fontWeight: 600, mb: 1 }}>
-                              Operational Details
-                            </Typography>
-                            <Stack spacing={1}>
-                              <Typography variant="body2">
-                                Tracking: {item.is_trackable_stock ? 'Enabled' : 'Disabled'}
-                              </Typography>
-                              <Typography variant="body2">
-                                Unit: {item.unit || 'Not specified'}
-                              </Typography>
-                              <Typography variant="body2">
-                                Category: {item.assistance_category || 'Not specified'}
-                              </Typography>
-                              <Typography variant="body2">
-                                Type: {item.item_type || 'Not specified'}
-                              </Typography>
-                            </Stack>
-                          </Box>
-                        </Box>
-                      </Box>
-                    </Collapse>
-                  </TableCell>
-                </TableRow>
               </React.Fragment>
             ))}
           </TableBody>
@@ -580,6 +485,21 @@ function InventoryTable({ inventories, onEdit, onDelete, onViewTransactions, onA
           bgcolor: 'grey.50'
         }}
       />
+
+      {/* Inventory Item Modal with Batches */}
+      {selectedItem && (
+        <InventoryItemModal
+          open={modalOpen}
+          onClose={handleCloseModal}
+          item={selectedItem}
+          onRefresh={() => {
+            // Optionally refresh the inventory list
+            if (onViewTransactions) {
+              // Trigger refresh if needed
+            }
+          }}
+        />
+      )}
     </Card>
   );
 }

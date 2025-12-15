@@ -109,9 +109,30 @@ const useSubsidy = () => {
 		const parseDate = (d) => (d ? new Date(d) : null);
 
 		return subsidyPrograms
-			.map((p) => ({ ...p, _date: parseDate(p.expectedRelease ?? p.release_date ?? p.distribution_date) }))
-			.filter((p) => p._date && p._date.toString() !== 'Invalid Date' && p._date >= startOfToday)
-			.sort((a, b) => a._date - b._date);
+			.map((p) => {
+				// For upcoming programs, prioritize start_date if available (for programs that haven't started)
+				// Otherwise use expectedRelease, release_date, distribution_date, or end_date
+				const dateStr = p.start_date ?? p.expectedRelease ?? p.release_date ?? p.distribution_date ?? p.end_date;
+				return { ...p, _date: parseDate(dateStr) };
+			})
+			.filter((p) => {
+				// Include programs that:
+				// 1. Have a valid date in the future, OR
+				// 2. Have status 'pending' or 'ongoing' (even if date is missing)
+				if (!p._date || p._date.toString() === 'Invalid Date') {
+					// If no valid date, include if status is pending/ongoing
+					return ['pending', 'ongoing', 'approved', 'under_review'].includes(p.status);
+				}
+				// Include if date is today or in the future
+				return p._date >= startOfToday;
+			})
+			.sort((a, b) => {
+				// Sort by date if both have dates, otherwise put programs with dates first
+				if (a._date && b._date) return a._date - b._date;
+				if (a._date && !b._date) return -1;
+				if (!a._date && b._date) return 1;
+				return 0;
+			});
 	}, [subsidyPrograms]);
 
 	return {

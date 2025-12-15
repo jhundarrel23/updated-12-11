@@ -26,7 +26,7 @@ class SubsidyAnalyticsController extends Controller
             'approver:id,fname,lname,role',
             'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
             'beneficiaries.beneficiary.user:id,fname,lname',
-            'beneficiaries.items.inventory:id,item_name,unit'
+            'beneficiaries.items.inventory:id,item_name,unit_of_measure'
         ])->findOrFail($id);
 
         // Role-based access control
@@ -75,7 +75,7 @@ class SubsidyAnalyticsController extends Controller
             'creator.sector:id,sector_name',
             'beneficiaries.beneficiary:id,user_id,barangay,rsbsa_number',
             'beneficiaries.beneficiary.user:id,fname,lname',
-            'beneficiaries.items.inventory:id,item_name,unit'
+            'beneficiaries.items.inventory:id,item_name,unit_of_measure'
         ])->whereIn('status', ['ongoing', 'completed', 'pending'])
           ->where('approval_status', 'approved');
 
@@ -205,7 +205,7 @@ class SubsidyAnalyticsController extends Controller
         $program = SubsidyProgram::with([
             'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
             'beneficiaries.beneficiary.user:id,fname,lname',
-            'beneficiaries.items.inventory:id,item_name,unit',
+            'beneficiaries.items.inventory:id,item_name,unit_of_measure',
             'beneficiaries.items.distributedBy:id,fname,lname',
             'beneficiaries.items.cancelledBy:id,fname,lname'
         ])->findOrFail($id);
@@ -321,7 +321,7 @@ class SubsidyAnalyticsController extends Controller
             'beneficiaries.beneficiary:id,rsbsa_number,barangay,user_id',
             'beneficiaries.beneficiary.user:id,fname,lname',
             'beneficiaries.items' => function($query) {
-                $query->where('status', 'unclaimed')->with('inventory:id,item_name,unit');
+                $query->where('status', 'unclaimed')->with('inventory:id,item_name,unit_of_measure');
             }
         ])->where('status', 'completed')->findOrFail($id);
 

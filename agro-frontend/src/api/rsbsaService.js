@@ -419,9 +419,6 @@ export const referenceDataService = {
 export const rsbsaFormService = {
   async submitCompleteForm(formData, userId) {
     try {
-      console.log('[submitCompleteForm] Starting submission for userId:', userId);
-      console.log('[submitCompleteForm] Livelihood Category ID:', formData.farmProfile?.livelihood_category_id);
-      
       const formValidation = this.validateFormSubmission(formData);
       if (formValidation.hasErrors) {
         console.error('[submitCompleteForm] Validation errors:', formValidation.errors);
@@ -500,8 +497,6 @@ export const rsbsaFormService = {
       // Step 3: Farm parcels (only if livelihood requires it)
       const livelihoodId = formData.farmProfile?.livelihood_category_id;
       const needsFarmData = requiresFarmData(livelihoodId);
-      console.log('[submitCompleteForm] Livelihood ID:', livelihoodId, '| Needs Farm Data:', needsFarmData);
-
       let parcelsResult = createResponse(true, []);
       
       if (needsFarmData) {
@@ -526,15 +521,12 @@ export const rsbsaFormService = {
             remarks: c.remarks || null
           }))
         }));
-
-        console.log('[submitCompleteForm] Creating farm parcels:', parcelsData.length);
-
         if (parcelsData.length > 0) {
           parcelsResult = await farmParcelsService.createMultipleParcels(parcelsData);
           if (!parcelsResult.success) return parcelsResult;
         }
       } else {
-        console.log('[submitCompleteForm] Skipping farm parcels - not required for this livelihood type');
+        console.info('[submitCompleteForm] Skipping farm parcel creation; not required for this livelihood type.');
       }
 
       // Step 4: Livelihoods + activities
@@ -552,9 +544,6 @@ export const rsbsaFormService = {
       };
       const enrollmentResult = await this.createEnrollment(enrollmentData);
       if (!enrollmentResult.success) return enrollmentResult;
-
-      console.log('[submitCompleteForm] Submission successful!');
-
       return createResponse(true, {
         enrollment: enrollmentResult.data,
         beneficiaryDetails: beneficiaryResult.data,
@@ -649,9 +638,6 @@ export const rsbsaFormService = {
   },
 
   validateFormSubmission(formData) {
-    console.log('[validateFormSubmission] Starting validation');
-    console.log('[validateFormSubmission] Livelihood Category:', formData.farmProfile?.livelihood_category_id);
-    
     const errors = {};
     let hasErrors = false;
 
@@ -661,7 +647,6 @@ export const rsbsaFormService = {
       if (res.hasErrors) { 
         errors.beneficiaryDetails = res.errors; 
         hasErrors = true; 
-        console.log('[validateFormSubmission] Beneficiary details errors:', res.errors);
       }
     } else {
       errors.beneficiaryDetails = { general: ['Beneficiary details are required'] };
@@ -674,7 +659,6 @@ export const rsbsaFormService = {
       if (res.hasErrors) { 
         errors.farmProfile = res.errors; 
         hasErrors = true;
-        console.log('[validateFormSubmission] Farm profile errors:', res.errors);
       }
     } else {
       errors.farmProfile = { general: ['Farm profile is required'] };
@@ -685,9 +669,6 @@ export const rsbsaFormService = {
     // Farm Workers (2) and Agri-Youth (4) don't need farm parcels
     const livelihoodId = formData.farmProfile?.livelihood_category_id;
     const needsFarmData = requiresFarmData(livelihoodId);
-    
-    console.log('[validateFormSubmission] Needs farm data:', needsFarmData);
-
     if (needsFarmData) {
       // Only validate parcels if required for this livelihood type
       if (formData.farmParcels && formData.farmParcels.length > 0) {
@@ -722,16 +703,14 @@ export const rsbsaFormService = {
         });
         if (Object.keys(parcelErrors).length > 0) {
           Object.assign(errors, parcelErrors);
-          console.log('[validateFormSubmission] Parcel errors:', parcelErrors);
         }
       } else {
         // Farm parcels required but none provided
         errors.farmParcels = { general: ['At least one farm parcel is required for this livelihood type'] };
         hasErrors = true;
-        console.log('[validateFormSubmission] No farm parcels provided, but required for livelihood:', livelihoodId);
       }
     } else {
-      console.log('[validateFormSubmission] Farm parcels not required for livelihood:', livelihoodId);
+      console.info('[validateFormSubmission] Farm parcels not required for this livelihood type.');
     }
 
     // Validate livelihoods
@@ -741,10 +720,8 @@ export const rsbsaFormService = {
       errors.livelihoods = { general: ['At least one livelihood must be selected'] };
       hasErrors = true;
     }
-
-    console.log('[validateFormSubmission] Validation complete. Has errors:', hasErrors);
     if (hasErrors) {
-      console.log('[validateFormSubmission] All errors:', errors);
+      console.warn('[validateFormSubmission] Detected validation errors:', errors);
     }
 
     return { errors, hasErrors };

@@ -86,6 +86,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Frontend URL
+    |--------------------------------------------------------------------------
+    |
+    | This URL is used when generating links that should point to the public
+    | facing frontend (React/Expo/etc). Configure APP_FRONTEND_URL or
+    | FRONTEND_URL in your .env so emails never fall back to localhost.
+    |
+    */
+
+    'frontend_url' => env('APP_FRONTEND_URL', env('FRONTEND_URL', env('APP_URL'))),
+
+    /*
+    |--------------------------------------------------------------------------
     | Encryption Key
     |--------------------------------------------------------------------------
     |

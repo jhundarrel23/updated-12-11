@@ -1,3 +1,4 @@
+
 /* eslint-disable no-alert */
 /* eslint-disable eqeqeq */
 /* eslint-disable no-unused-vars */
@@ -50,10 +51,13 @@ import {
   Error,
   ExpandMore,
   ExpandLess,
-  Delete as Trash2
+  Delete as Trash2,
+  CalendarToday,
+  Schedule,
+  EventAvailable
 } from '@mui/icons-material';
 import axiosInstance from '../../../api/axiosInstance';
-import { useBeneficiaries } from "../Program/useBeneficiaries"; // Adjust path as needed
+import { useBeneficiaries } from "../Program/useBeneficiaries";
 
 // Custom Step Icon Component
 const CustomStepIcon = ({ active, completed, icon }) => {
@@ -128,7 +132,7 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
     reference: '',
     source: '',
     destination: '',
-    beneficiary_id: '', // Added for beneficiary tracking
+    beneficiary_id: '',
     date_received: new Date(),
     transaction_date: new Date(),
     batch_number: '',
@@ -142,14 +146,13 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
   const [itemStocks, setItemStocks] = useState({});
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
-  const [attachments, setAttachments] = useState([]); // files/images to upload
+  const [attachments, setAttachments] = useState([]);
   const [attachmentPreviews, setAttachmentPreviews] = useState([]);
   const [calculatedValues, setCalculatedValues] = useState({
     total_value: 0,
     running_balance: 0
   });
 
-  // Beneficiaries hook
   const {
     beneficiaryOptions,
     beneficiariesLoading,
@@ -158,10 +161,8 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
     resetBeneficiariesState
   } = useBeneficiaries();
 
-  // State for optional donation values
   const [showOptionalValues, setShowOptionalValues] = useState(false);
 
-  // Stock validation state
   const [stockValidation, setStockValidation] = useState({
     currentStock: 0,
     isChecking: false,
@@ -169,14 +170,12 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
     errorMessage: ''
   });
 
-  // Simplified workflow steps
   const steps = [
     { label: 'Item & Transaction', icon: <Inventory fontSize="small" /> },
     { label: 'Details & Dates', icon: <Assignment fontSize="small" /> },
     { label: 'Review & Submit', icon: <Receipt fontSize="small" /> }
   ];
 
-  // Movement types
   const movementTypes = [
     { value: 'stock_in', label: 'Stock In', desc: 'Items coming into inventory' },
     { value: 'stock_out', label: 'Stock Out', desc: 'Items leaving inventory' },
@@ -185,15 +184,10 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
     { value: 'distribution', label: 'Distribution', desc: 'Items distributed to beneficiaries' }
   ];
 
-  // Transaction types mapped to movement types
   const transactionTypes = {
     stock_in: [
       { value: 'purchase', label: 'Purchase', requiresCost: true, requiresSource: true },
       { value: 'grant', label: 'Grant', requiresCost: false, requiresSource: true, allowsOptionalCost: true },
-      { value: 'return', label: 'Return', requiresCost: false, requiresSource: false },
-      { value: 'transfer_in', label: 'Transfer In', requiresCost: false, requiresSource: true },
-      { value: 'adjustment', label: 'Stock Adjustment (+)', requiresCost: false, requiresSource: false },
-      { value: 'initial_stock', label: 'Initial Stock', requiresCost: true, requiresSource: false }
     ],
     stock_out: [
       { value: 'distribution', label: 'Distribution', requiresDestination: true },
@@ -214,19 +208,17 @@ const AddStockModal = ({ open, onClose, onSubmit, onStockAdded, userRole = 'coor
     ]
   };
 
-  // Source/Destination suggestions
-const commonSources = [
-  'DA Regional Field Office 10 (CDO)',    
-  'Provincial Agriculture Office - Misamis Oriental',
-  'City Agriculture Office - Cagayan de Oro', 
-  'BFAR 10 Provincial Fishery Office',       
-  'PhilRice Agusan Station (via DA RFO 10)', 
-  'ATI Regional Training Center 10',        
-  'Local Agri Supply Store / Accredited Supplier', 
-  'Farmer Cooperative or Association Partner',     
-  'Returned / Recovered Stock (LGU Inventory)',  
-];
-
+  const commonSources = [
+    'DA Regional Field Office 10 (CDO)',    
+    'Provincial Agriculture Office - Misamis Oriental',
+    'City Agriculture Office - Cagayan de Oro', 
+    'BFAR 10 Provincial Fishery Office',       
+    'PhilRice Agusan Station (via DA RFO 10)', 
+    'ATI Regional Training Center 10',        
+    'Local Agri Supply Store / Accredited Supplier', 
+    'Farmer Cooperative or Association Partner',     
+    'Returned / Recovered Stock (LGU Inventory)',  
+  ];
 
   const commonDestinations = [
     'Distribution Center',
@@ -238,17 +230,12 @@ const commonSources = [
     'Disposal Area'
   ];
 
-  // Common reference patterns
   const referencePatterns = {
     purchase: 'PO-YYYY-###',
     grant: 'DON-YYYY-###',
     distribution: 'DIST-YYYY-###',
-    transfer_in: 'TIN-YYYY-###',
-    transfer_out: 'TOUT-YYYY-###',
-    adjustment: 'ADJ-YYYY-###'
   };
 
-  // Helper function to check if transaction reduces stock
   const isStockReductionTransaction = (movementType, transactionType) => {
     const reductionMovements = ['stock_out', 'distribution'];
     const reductionTransactions = ['distribution', 'damage', 'expired', 'transfer_out'];
@@ -257,13 +244,11 @@ const commonSources = [
            reductionTransactions.includes(transactionType);
   };
 
-  // Helper function to check if current transaction allows optional cost
   const allowsOptionalCost = () => {
     const currentTransactionType = getCurrentTransactionType();
     return currentTransactionType?.allowsOptionalCost === true;
   };
 
-  // Enhanced function to get item stock
   const getItemStock = (item) => {
     if (!item) return 0;
     
@@ -285,7 +270,6 @@ const commonSources = [
            0;
   };
 
-  // Function to fetch individual item stock
   const fetchItemStock = async (itemId) => {
     try {
       const response = await axiosInstance.get('/api/inventory/items');
@@ -309,7 +293,6 @@ const commonSources = [
     }
   };
 
-  // Function to check stock availability
   const checkStockAvailability = async (inventoryId, requestedQuantity) => {
     if (!inventoryId || !requestedQuantity || requestedQuantity <= 0) {
       setStockValidation({
@@ -414,10 +397,10 @@ const commonSources = [
   useEffect(() => {
     if (open) {
       fetchInventoryItems();
-      fetchBeneficiaries(); // Fetch beneficiaries when modal opens
+      fetchBeneficiaries();
       resetForm();
     } else {
-      resetBeneficiariesState(); // Clean up when modal closes
+      resetBeneficiariesState();
     }
   }, [open]);
 
@@ -547,13 +530,12 @@ const commonSources = [
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
     
-    // Validate file types and sizes
     const validFiles = [];
     const invalidFiles = [];
     
     files.forEach(file => {
       const isValidType = file.type.startsWith('image/') || file.type === 'application/pdf';
-      const isValidSize = file.size <= 5 * 1024 * 1024; // 5MB limit
+      const isValidSize = file.size <= 5 * 1024 * 1024;
       
       if (isValidType && isValidSize) {
         validFiles.push(file);
@@ -581,12 +563,10 @@ const commonSources = [
       setAttachmentPreviews((prev) => [...prev, ...newPreviews]);
     }
     
-    // Reset the input
     e.target.value = '';
   };
 
   const removeAttachmentAt = (idx) => {
-    // Clean up object URL to prevent memory leaks
     const preview = attachmentPreviews[idx];
     if (preview && preview.url) {
       URL.revokeObjectURL(preview.url);
@@ -596,7 +576,6 @@ const commonSources = [
     setAttachmentPreviews((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // Cleanup object URLs on component unmount
   useEffect(() => {
     return () => {
       attachmentPreviews.forEach(preview => {
@@ -698,7 +677,7 @@ const commonSources = [
       const submitData = {
         ...formData,
         total_value: calculatedValues.total_value,
-        beneficiary_id: formData.beneficiary_id || null, // Include beneficiary_id
+        beneficiary_id: formData.beneficiary_id || null,
         date_received: formData.date_received ? new Date(formData.date_received).toISOString().split('T')[0] : null,
         transaction_date: new Date(formData.transaction_date).toISOString().split('T')[0],
         expiry_date: formData.expiry_date ? new Date(formData.expiry_date).toISOString().split('T')[0] : null,
@@ -712,10 +691,8 @@ const commonSources = [
       };
 
       const postWithOptionalFiles = async () => {
-        // If there are attachments, send multipart/form-data
         if (attachments.length > 0) {
           const form = new FormData();
-          // Map keys to backend expectations where needed
           const mapped = {
             inventory_id: submitData.inventory_id,
             inventory_batch_id: submitData.inventory_batch_id || null,
@@ -740,21 +717,16 @@ const commonSources = [
             }
           });
           attachments.forEach((file) => form.append('attachments[]', file));
-          
-          console.log('Sending form data with attachments:', attachments.length, 'files');
-          
           try {
             const response = await axiosInstance.post('/api/inventory/stocks', form, { 
               headers: { 'Content-Type': 'multipart/form-data' } 
             });
-            console.log('Successfully created stock with attachments:', response.data);
             return response.data;
           } catch (err) {
             console.error('Error creating stock with attachments:', err);
             throw err;
           }
         }
-        // Otherwise, send JSON
         try {
           const jsonData = {
             inventory_id: submitData.inventory_id,
@@ -775,7 +747,6 @@ const commonSources = [
             transacted_by: submitData.transacted_by
           };
           const response = await axiosInstance.post('/api/inventory/stocks', jsonData);
-          console.log('Successfully created stock without attachments:', response.data);
           return response.data;
         } catch (error) {
           console.error('Error creating stock:', error);
@@ -1184,7 +1155,6 @@ const commonSources = [
               </Grid>
             )}
 
-            {/* Beneficiary Selection - Only show for distribution */}
             {formData.movement_type === 'distribution' && (
               <Grid item xs={12}>
                 <Autocomplete
@@ -1194,7 +1164,6 @@ const commonSources = [
                   value={beneficiaryOptions.find(b => b.id === formData.beneficiary_id) || null}
                   onChange={(event, newValue) => {
                     handleChange('beneficiary_id')(newValue ? newValue.id : '');
-                    // Auto-populate destination with beneficiary info
                     if (newValue) {
                       handleChange('destination')(
                         `${newValue.full_name} - ${newValue.barangay}`
@@ -1304,43 +1273,168 @@ const commonSources = [
               </Button>
             </Grid>
 
-            <Grid item xs={12} md={6}>
-              <DatePicker
-                label="Transaction Date"
-                value={formData.transaction_date}
-                onChange={handleDateChange('transaction_date')}
-                renderInput={(params) => (
-                  <TextField 
-                    {...params} 
-                    fullWidth 
-                    error={!!errors.transaction_date}
-                    helperText={errors.transaction_date}
-                    required
-                  />
-                )}
-                maxDate={new Date()}
-              />
-            </Grid>
+            {/* REDESIGNED DATE SECTION */}
+            <Grid item xs={12}>
+              <Paper 
+                elevation={0} 
+                sx={{ 
+                  p: 2.5, 
+                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                  borderRadius: 3,
+                  position: 'relative',
+                  overflow: 'hidden',
+                  '&::before': {
+                    content: '""',
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: 'rgba(255, 255, 255, 0.1)',
+                    backdropFilter: 'blur(10px)'
+                  }
+                }}
+              >
+                <Box sx={{ position: 'relative', zIndex: 1 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2.5 }}>
+                    <Box sx={{ 
+                      p: 1, 
+                      borderRadius: 2, 
+                      backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}>
+                      <CalendarToday sx={{ color: 'white', fontSize: 24 }} />
+                    </Box>
+                    <Box>
+                      <Typography variant="h6" fontWeight={700} sx={{ color: 'white' }}>
+                        Important Dates
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: 'rgba(255, 255, 255, 0.9)' }}>
+                        When did these transactions occur?
+                      </Typography>
+                    </Box>
+                  </Box>
+                  
+                  <Grid container spacing={2}>
+                    <Grid item xs={12} md={formData.movement_type === 'stock_in' ? 6 : 12}>
+                      <DatePicker
+                        label="Transaction Date"
+                        value={formData.transaction_date}
+                        onChange={handleDateChange('transaction_date')}
+                        maxDate={new Date()}
+                        renderInput={(params) => (
+                          <TextField
+                            {...params}
+                            fullWidth
+                            required
+                            error={!!errors.transaction_date}
+                            helperText={errors.transaction_date || 'When did this transaction occur?'}
+                            sx={{
+                              '& .MuiOutlinedInput-root': {
+                                backgroundColor: 'white',
+                                borderRadius: 2,
+                                '& fieldset': {
+                                  borderColor: 'rgba(255, 255, 255, 0.3)',
+                                  borderWidth: 2
+                                },
+                                '&:hover fieldset': {
+                                  borderColor: 'rgba(255, 255, 255, 0.5)'
+                                },
+                                '&.Mui-focused fieldset': {
+                                  borderColor: 'white',
+                                  borderWidth: 2
+                                }
+                              },
+                              '& .MuiFormLabel-root': {
+                                fontWeight: 600
+                              },
+                              '& .MuiFormHelperText-root': {
+                                backgroundColor: 'transparent',
+                                color: 'rgba(255, 255, 255, 0.95)',
+                                fontWeight: 500,
+                                marginLeft: 0,
+                                marginTop: 1
+                              }
+                            }}
+                            InputProps={{
+                              ...params.InputProps,
+                              startAdornment: (
+                                <>
+                                  <InputAdornment position="start">
+                                    <Schedule sx={{ color: 'primary.main', fontSize: 22 }} />
+                                  </InputAdornment>
+                                  {params.InputProps?.startAdornment}
+                                </>
+                              )
+                            }}
+                          />
+                        )}
+                      />
+                    </Grid>
 
-            {formData.movement_type === 'stock_in' && (
-              <Grid item xs={12} md={6}>
-                <DatePicker
-                  label="Date Received"
-                  value={formData.date_received}
-                  onChange={handleDateChange('date_received')}
-                  renderInput={(params) => (
-                    <TextField 
-                      {...params} 
-                      fullWidth 
-                      error={!!errors.date_received}
-                      helperText={errors.date_received}
-                      required
-                    />
-                  )}
-                  maxDate={new Date()}
-                />
-              </Grid>
-            )}
+                    {formData.movement_type === 'stock_in' && (
+                      <Grid item xs={12} md={6}>
+                        <DatePicker
+                          label="Date Received"
+                          value={formData.date_received}
+                          onChange={handleDateChange('date_received')}
+                          maxDate={new Date()}
+                          renderInput={(params) => (
+                            <TextField
+                              {...params}
+                              fullWidth
+                              required
+                              error={!!errors.date_received}
+                              helperText={errors.date_received || 'When were items physically received?'}
+                              sx={{
+                                '& .MuiOutlinedInput-root': {
+                                  backgroundColor: 'white',
+                                  borderRadius: 2,
+                                  '& fieldset': {
+                                    borderColor: 'rgba(255, 255, 255, 0.3)',
+                                    borderWidth: 2
+                                  },
+                                  '&:hover fieldset': {
+                                    borderColor: 'rgba(255, 255, 255, 0.5)'
+                                  },
+                                  '&.Mui-focused fieldset': {
+                                    borderColor: 'white',
+                                    borderWidth: 2
+                                  }
+                                },
+                                '& .MuiFormLabel-root': {
+                                  fontWeight: 600
+                                },
+                                '& .MuiFormHelperText-root': {
+                                  backgroundColor: 'transparent',
+                                  color: 'rgba(255, 255, 255, 0.95)',
+                                  fontWeight: 500,
+                                  marginLeft: 0,
+                                  marginTop: 1
+                                }
+                              }}
+                              InputProps={{
+                                ...params.InputProps,
+                                startAdornment: (
+                                  <>
+                                    <InputAdornment position="start">
+                                      <EventAvailable sx={{ color: 'success.main', fontSize: 22 }} />
+                                    </InputAdornment>
+                                    {params.InputProps?.startAdornment}
+                                  </>
+                                )
+                              }}
+                            />
+                          )}
+                        />
+                      </Grid>
+                    )}
+                  </Grid>
+                </Box>
+              </Paper>
+            </Grid>
 
             <Grid item xs={12} md={6}>
               <TextField
@@ -1355,17 +1449,36 @@ const commonSources = [
 
             <Grid item xs={12} md={6}>
               <DatePicker
-                label="Expiry Date"
+                label="Expiry Date (Optional)"
                 value={formData.expiry_date}
                 onChange={handleDateChange('expiry_date')}
+                minDate={new Date()}
                 renderInput={(params) => (
-                  <TextField 
-                    {...params} 
-                    fullWidth 
-                    helperText="When do these items expire? (optional)"
+                  <TextField
+                    {...params}
+                    fullWidth
+                    helperText="When do these items expire?"
+                    sx={{
+                      '& .MuiOutlinedInput-root': {
+                        backgroundColor: 'background.paper',
+                        '&:hover': {
+                          backgroundColor: 'grey.50'
+                        }
+                      }
+                    }}
+                    InputProps={{
+                      ...params.InputProps,
+                      startAdornment: (
+                        <>
+                          <InputAdornment position="start">
+                            <Warning sx={{ color: 'warning.main', fontSize: 20 }} />
+                          </InputAdornment>
+                          {params.InputProps?.startAdornment}
+                        </>
+                      )
+                    }}
                   />
                 )}
-                minDate={new Date()}
               />
             </Grid>
 
@@ -1504,97 +1617,6 @@ const commonSources = [
                     <Grid item xs={6}>
                       <Typography variant="subtitle2" color="text.secondary">Item:</Typography>
                       <Typography fontWeight={500}>
-                        {getItemDisplayName(inventoryItems.find(i => i.id === formData.inventory_id))}
-                      </Typography>
-                    </Grid>
-                    <Grid item xs={6}>
-                      <Typography variant="subtitle2" color="text.secondary">Quantity:</Typography>
-                      <Typography fontWeight={500}>
-                        {formData.quantity} {getItemUnit(inventoryItems.find(i => i.id === formData.inventory_id))}
-                      </Typography>
-                    </Grid>
-                    <Grid item xs={6}>
-                      <Typography variant="subtitle2" color="text.secondary">Movement:</Typography>
-                      <Chip 
-                        size="small"
-                        label={movementTypes.find(m => m.value === formData.movement_type)?.label}
-                        sx={{ 
-                          backgroundColor: 'grey.100', 
-                          color: 'text.primary',
-                          fontWeight: 500
-                        }}
-                      />
-                    </Grid>
-                    <Grid item xs={6}>
-                      <Typography variant="subtitle2" color="text.secondary">Transaction Type:</Typography>
-                      <Typography fontWeight={500}>{getCurrentTransactionType()?.label}</Typography>
-                    </Grid>
-                    
-                    {selectedBeneficiary && (
-                      <>
-                        <Grid item xs={12}>
-                          <Divider sx={{ my: 1 }} />
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Typography variant="subtitle2" color="text.secondary">Beneficiary:</Typography>
-                          <Box sx={{ mt: 1, p: 2, backgroundColor: 'grey.50', borderRadius: 1 }}>
-                            <Typography fontWeight={600}>{selectedBeneficiary.full_name}</Typography>
-                            <Typography variant="body2" color="text.secondary">
-                              RSBSA: {selectedBeneficiary.rsbsa_number}
-                            </Typography>
-                            <Typography variant="body2" color="text.secondary">
-                              Address: {selectedBeneficiary.address}
-                            </Typography>
-                            {selectedBeneficiary.hectar > 0 && (
-                              <Typography variant="body2" color="text.secondary">
-                                Farm Area: {selectedBeneficiary.hectar} hectares
-                              </Typography>
-                            )}
-                          </Box>
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Divider sx={{ my: 1 }} />
-                        </Grid>
-                      </>
-                    )}
-                    
-                    {(formData.unit_cost || (allowsOptionalCost() && showOptionalValues)) && (
-                      <>
-                        <Grid item xs={6}>
-                          <Typography variant="subtitle2" color="text.secondary">Unit Value:</Typography>
-                          <Typography fontWeight={500}>
-                            {formData.unit_cost ? `₱${parseFloat(formData.unit_cost).toFixed(2)}` : 'Not specified'}
-                          </Typography>
-                        </Grid>
-                        <Grid item xs={6}>
-                          <Typography variant="subtitle2" color="text.secondary">Total Value:</Typography>
-                          <Typography fontWeight={600} color={formData.unit_cost ? "success.main" : "text.secondary"} variant="h6">
-                            {formData.unit_cost ? `₱${calculatedValues.total_value.toFixed(2)}` : 'Not calculated'}
-                          </Typography>
-                        </Grid>
-                      </>
-                    )}
-                    {formData.reference && (
-                      <Grid item xs={12}>
-                        <Typography variant="subtitle2" color="text.secondary">Reference:</Typography>
-                        <Typography fontWeight={500}>{formData.reference}</Typography>
-                      </Grid>
-                    )}
-                    {formData.source && (
-                      <Grid item xs={6}>
-                        <Typography variant="subtitle2" color="text.secondary">Source:</Typography>
-                        <Typography fontWeight={500}>{formData.source}</Typography>
-                      </Grid>
-                    )}
-                    {formData.destination && (
-                      <Grid item xs={6}>
-                        <Typography variant="subtitle2" color="text.secondary">Destination:</Typography>
-                        <Typography fontWeight={500}>{formData.destination}</Typography>
-                      </Grid>
-                    )}
-                    <Grid item xs={6}>
-                      <Typography variant="subtitle2" color="text.secondary">Transaction Date:</Typography>
-                      <Typography fontWeight={500}>
                         {new Date(formData.transaction_date).toLocaleDateString()}
                       </Typography>
                     </Grid>
@@ -1626,7 +1648,7 @@ const commonSources = [
                       <Grid item xs={12}>
                         <Alert severity="info" sx={{ mt: 2, borderRadius: 1 }}>
                           <Typography variant="body2">
-                            <strong>Drant Record:</strong> {formData.unit_cost ? 
+                            <strong>Grant Record:</strong> {formData.unit_cost ? 
                               `Estimated value of ₱${calculatedValues.total_value.toFixed(2)} recorded for tracking purposes.` : 
                               'No value specified - recorded as grant without monetary value.'}
                           </Typography>

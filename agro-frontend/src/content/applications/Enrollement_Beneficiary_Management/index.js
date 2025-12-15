@@ -19,9 +19,7 @@ const useUser = () => {
         if (storedUser) {
           const parsedUser = JSON.parse(storedUser);
           setUser(parsedUser);
-          console.log('Logged-in user:', parsedUser);
         } else {
-          console.log('No user found in localStorage');
           setError('Please log in to access this page');
         }
       } catch (error) {

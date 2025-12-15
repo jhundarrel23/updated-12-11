@@ -5,6 +5,7 @@ const useDashboardStats = () => {
   const [stats, setStats] = useState({
     activePrograms: 0,
     pendingDistributions: 0,
+    pendingEnrollments: 0,
     completedToday: 0,
     totalValue: 0,
     loading: true,
@@ -32,6 +33,7 @@ const useDashboardStats = () => {
       setStats({
         activePrograms: statsData.active_programs || 0,
         pendingDistributions: statsData.pending_distributions || 0,
+        pendingEnrollments: statsData.pending_enrollments || 0,
         completedToday: statsData.completed_today || 0,
         totalValue: parseFloat(statsData.total_value || 0),
         loading: false,

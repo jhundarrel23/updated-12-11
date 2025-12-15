@@ -1,29 +1,9 @@
 /* eslint-disable camelcase */
 /* eslint-disable no-unused-vars */
+import React from 'react';
 import PropTypes from 'prop-types';
-import {
-  Box,
-  Typography,
-  Paper,
-  Grid,
-  Divider,
-  Stack,
-  alpha,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TableContainer
-} from '@mui/material';
 
-const ProgramApprovalForm = ({ program, formatCurrency, formatDate }) => {
-  // Nature Theme Colors
-  const forestGreen = '#2d5016';
-  const leafGreen = '#4a7c59';
-  const skyBlue = '#5b9aa0';
-  const mintGreen = '#a8d5ba';
-
+const ProgramApprovalForm = React.forwardRef(({ program, formatCurrency, formatDate }, ref) => {
   if (!program) return null;
 
   // Helper functions for beneficiary data
@@ -131,445 +111,393 @@ const ProgramApprovalForm = ({ program, formatCurrency, formatDate }) => {
     return acc;
   }, []);
 
+  const totalValue = beneficiaries.reduce((sum, b) => 
+    sum + (b.items?.reduce((itemSum, item) => itemSum + (item.total_value || 0), 0) || 0), 0
+  );
+
   return (
-    <>
+    <div
+      ref={ref}
+      style={{
+        padding: '24px',
+        fontFamily: '"Times New Roman", Times, serif',
+        maxWidth: '8.5in',
+        margin: '0 auto',
+        color: '#000'
+      }}
+    >
       <style>{`
-        @page {
-          size: A4;
-          margin: 15mm;
-        }
-
         @media print {
+          @page {
+            size: letter;
+            margin: 0.5in;
+          }
           body {
-            margin: 0;
-            padding: 0;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            color-adjust: exact !important;
-          }
-
-          * {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            color-adjust: exact !important;
-          }
-
-          .print-container {
-            width: 100%;
-            margin: 0;
-            padding: 0;
-          }
-
-          .no-print {
-            display: none !important;
-          }
-
-          .page-break {
-            page-break-before: always;
-            break-before: page;
-          }
-
-          .avoid-break {
-            page-break-inside: avoid;
-            break-inside: avoid;
-          }
-
-          /* Headers and titles */
-          h1, h2, h3, h4, h5, h6 {
-            page-break-after: avoid;
-            break-after: avoid;
-            color: #2d5016 !important;
-          }
-
-          /* Tables */
-          table {
-            border-collapse: collapse !important;
-            width: 100% !important;
-            page-break-inside: auto;
-          }
-
-          thead {
-            display: table-header-group;
-          }
-
-          tr {
-            page-break-inside: avoid;
-            break-inside: avoid;
-          }
-
-          th, td {
-            border: 1px solid #333 !important;
-            padding: 6px 8px !important;
-            font-size: 10pt !important;
-            line-height: 1.3 !important;
-          }
-
-          th {
-            background-color: #e8f5e9 !important;
-            font-weight: bold !important;
-            color: #2d5016 !important;
-          }
-
-          /* Remove Material-UI shadows and elevations */
-          .MuiPaper-root {
-            box-shadow: none !important;
-            border: 1px solid #ddd !important;
-          }
-
-          /* Signature boxes */
-          .signature-box {
-            border: 2px solid #333 !important;
-            min-height: 80px !important;
-            padding: 12px !important;
-            margin-bottom: 12px !important;
-          }
-
-          /* Summary cards */
-          .summary-card {
-            border: 2px solid #333 !important;
-            background-color: #f5f5f5 !important;
-            padding: 12px !important;
-            text-align: center !important;
-          }
-
-          /* Hide unnecessary elements */
-          button, .MuiButton-root, .MuiIconButton-root {
-            display: none !important;
-          }
-
-          svg {
-            display: none !important;
-          }
-
-          /* Typography adjustments */
-          body {
-            font-family: 'Roboto', 'Helvetica', 'Arial', sans-serif !important;
-            font-size: 11pt !important;
-            line-height: 1.4 !important;
-            color: #000 !important;
-          }
-
-          .print-title {
-            font-size: 22pt !important;
-            font-weight: bold !important;
-            text-align: center !important;
-            margin-bottom: 8px !important;
-          }
-
-          .print-subtitle {
-            font-size: 16pt !important;
-            font-weight: bold !important;
-            text-align: center !important;
-            margin-bottom: 4px !important;
-          }
-
-          .section-title {
-            font-size: 14pt !important;
-            font-weight: bold !important;
-            margin-top: 16px !important;
-            margin-bottom: 8px !important;
-            color: #2d5016 !important;
-          }
-        }
-
-        @media screen {
-          .print-container {
-            max-width: 210mm;
-            margin: 0 auto;
-            background: white;
-            padding: 20mm;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
           }
         }
       `}</style>
 
-      <Box className="print-container">
-        {/* Header */}
-        <Box sx={{ textAlign: 'center', mb: 3 }} className="avoid-break">
-          <Typography className="print-title" sx={{ color: forestGreen, fontWeight: 800, fontSize: '1.75rem', mb: 1 }}>
-            AGRICULTURAL SUBSIDY PROGRAM
-          </Typography>
-          <Typography className="print-subtitle" sx={{ color: leafGreen, fontWeight: 700, fontSize: '1.5rem', mb: 0.5 }}>
-            APPROVAL & RELEASE FORM
-          </Typography>
-          <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: '0.9rem' }}>
-            Department of Agriculture - Agricultural Subsidy Management System
-          </Typography>
-        </Box>
+      {/* Header */}
+      <header
+        style={{
+          textAlign: 'center',
+          borderBottom: '3px double #000',
+          paddingBottom: '20px',
+          marginBottom: '24px'
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '12px'
+          }}
+        >
+          <img
+            src="/static/images/logo/logo.png"
+            alt="MAO Logo"
+            style={{ width: 90, height: 90, objectFit: 'contain' }}
+          />
+          <div style={{ flex: 1, padding: '0 16px' }}>
+            <h1 style={{ fontSize: 18, margin: 0, textTransform: 'uppercase' }}>Municipal Agriculture Office</h1>
+            <p style={{ margin: 0, fontSize: 14 }}>Municipality of Opol, Misamis Oriental</p>
+            <p style={{ margin: 0, fontSize: 13 }}>Region X - Northern Mindanao</p>
+          </div>
+          <img
+            src="/static/images/logo/opol_logo.png"
+            alt="Opol Logo"
+            style={{ width: 90, height: 90, objectFit: 'contain' }}
+          />
+        </div>
+        <div
+          style={{
+            backgroundColor: '#000',
+            color: '#fff',
+            padding: '10px',
+            fontWeight: 'bold',
+            letterSpacing: '2px'
+          }}
+        >
+          Agricultural Subsidy Program - Approval & Release Form
+        </div>
+      </header>
 
-        <Divider sx={{ mb: 3, borderWidth: 1, borderColor: '#333' }} />
+      {/* Program Information */}
+      <section style={{ marginBottom: '24px', fontSize: 13, lineHeight: 1.6 }}>
+        <h3
+          style={{
+            textTransform: 'uppercase',
+            fontSize: 13,
+            marginBottom: 8,
+            letterSpacing: '1px',
+            borderBottom: '2px solid #000',
+            paddingBottom: 4
+          }}
+        >
+          Program Details
+        </h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+          <div>
+            <strong>Program Title:</strong><br />
+            {program.title}
+          </div>
+          <div>
+            <strong>Status:</strong><br />
+            {program.status?.toUpperCase()}
+          </div>
+          <div>
+            <strong>Target Barangay:</strong><br />
+            {program.barangay || 'All Barangays'}
+          </div>
+          <div>
+            <strong>Total Beneficiaries:</strong><br />
+            {beneficiaries.length}
+          </div>
+          <div>
+            <strong>Start Date:</strong><br />
+            {formatDate(program.start_date)}
+          </div>
+          <div>
+            <strong>End Date:</strong><br />
+            {formatDate(program.end_date)}
+          </div>
+          <div>
+            <strong>Created By:</strong><br />
+            {program.creator ? `${program.creator.fname} ${program.creator.lname}` : 'Unknown'}
+          </div>
+          <div>
+            <strong>Approved By:</strong><br />
+            {program.approver ? `${program.approver.fname} ${program.approver.lname}` : 'Pending Approval'}
+          </div>
+        </div>
+        {program.description && (
+          <div style={{ marginTop: '12px' }}>
+            <strong>Description:</strong><br />
+            {program.description}
+          </div>
+        )}
+      </section>
 
-        {/* Program Information */}
-        <Box sx={{ mb: 3 }} className="avoid-break">
-          <Typography className="section-title" sx={{ color: forestGreen, fontWeight: 700, fontSize: '1.25rem', mb: 2 }}>
-            Program Details
-          </Typography>
-          <Grid container spacing={1.5}>
-            <Grid item xs={6}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Program Title</Typography>
-              <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.95rem' }}>{program.title}</Typography>
-            </Grid>
-            <Grid item xs={6}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Status</Typography>
-              <Typography variant="body2" fontWeight={600} sx={{ color: forestGreen, fontSize: '0.95rem' }}>
-                {program.status?.toUpperCase()}
-              </Typography>
-            </Grid>
-            <Grid item xs={6}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Target Barangay</Typography>
-              <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.95rem' }}>
-                {program.barangay || 'All Barangays'}
-              </Typography>
-            </Grid>
-            <Grid item xs={6}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Total Beneficiaries</Typography>
-              <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.95rem' }}>
-                {beneficiaries.length}
-              </Typography>
-            </Grid>
-            <Grid item xs={6}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Start Date</Typography>
-              <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.95rem' }}>{formatDate(program.start_date)}</Typography>
-            </Grid>
-            <Grid item xs={6}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>End Date</Typography>
-              <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.95rem' }}>{formatDate(program.end_date)}</Typography>
-            </Grid>
-            <Grid item xs={6}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Created By</Typography>
-              <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.95rem' }}>
-                {program.creator ? `${program.creator.fname} ${program.creator.lname}` : 'Unknown'}
-              </Typography>
-            </Grid>
-            <Grid item xs={6}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Approved By</Typography>
-              <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.95rem' }}>
-                {program.approver ? `${program.approver.fname} ${program.approver.lname}` : 'Pending Approval'}
-              </Typography>
-            </Grid>
-          </Grid>
-          {program.description && (
-            <Box sx={{ mt: 1.5 }}>
-              <Typography variant="caption" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>Description</Typography>
-              <Typography variant="body2" sx={{ fontSize: '0.9rem' }}>{program.description}</Typography>
-            </Box>
-          )}
-        </Box>
+      {/* Summary Box */}
+      <section
+        style={{
+          border: '1px solid #000',
+          padding: '14px',
+          marginBottom: '24px',
+          backgroundColor: '#f9f9f9'
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+          <div>
+            <strong>Total Beneficiaries:</strong><br />
+            {beneficiaries.length}
+          </div>
+          <div>
+            <strong>Total Items:</strong><br />
+            {beneficiaries.reduce((sum, b) => sum + (b.items?.length || 0), 0)}
+          </div>
+          <div>
+            <strong>Total Program Value:</strong><br />
+            {formatCurrency(totalValue)}
+          </div>
+        </div>
+      </section>
 
-        <Divider sx={{ mb: 3, borderWidth: 1, borderColor: '#333' }} />
+      {/* Beneficiary List */}
+      <section style={{ marginBottom: '24px' }}>
+        <h3
+          style={{
+            textTransform: 'uppercase',
+            fontSize: 13,
+            marginBottom: 8,
+            letterSpacing: '1px',
+            borderBottom: '2px solid #000',
+            paddingBottom: 4
+          }}
+        >
+          Beneficiary List & Item Distribution
+        </h3>
+        <table
+          style={{
+            width: '100%',
+            borderCollapse: 'collapse',
+            fontSize: 11,
+            border: '1px solid #000'
+          }}
+        >
+          <thead>
+            <tr>
+              {['#', 'Beneficiary Name', 'RSBSA Number', 'Barangay', 'Item Name', 'Quantity', 'Unit Value', 'Total Value'].map((header) => (
+                <th
+                  key={header}
+                  style={{
+                    backgroundColor: '#000',
+                    color: '#fff',
+                    padding: '8px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.5px',
+                    border: '1px solid #000',
+                    fontSize: 10
+                  }}
+                >
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {beneficiaries.map((beneficiary, beneficiaryIndex) => {
+              const items = beneficiary.items || [];
+              return items.map((item, itemIndex) => (
+                <tr key={`${beneficiaryIndex}-${itemIndex}`}>
+                  <td style={{ border: '1px solid #ccc', padding: '6px', textAlign: 'center' }}>
+                    {itemIndex === 0 ? beneficiaryIndex + 1 : ''}
+                  </td>
+                  <td style={{ border: '1px solid #ccc', padding: '6px', fontWeight: itemIndex === 0 ? 600 : 400 }}>
+                    {itemIndex === 0 ? getBeneficiaryName(beneficiary) : ''}
+                  </td>
+                  <td style={{ border: '1px solid #ccc', padding: '6px', fontFamily: 'monospace', fontSize: 10 }}>
+                    {itemIndex === 0 ? getRSBSANumber(beneficiary) : ''}
+                  </td>
+                  <td style={{ border: '1px solid #ccc', padding: '6px', color: '#555' }}>
+                    {itemIndex === 0 ? getBeneficiaryAddress(beneficiary) : ''}
+                  </td>
+                  <td style={{ border: '1px solid #ccc', padding: '6px' }}>{item.item_name}</td>
+                  <td style={{ border: '1px solid #ccc', padding: '6px', textAlign: 'center', fontWeight: 600 }}>
+                    {item.quantity} {item.unit}
+                  </td>
+                  <td style={{ border: '1px solid #ccc', padding: '6px', textAlign: 'right' }}>
+                    {formatCurrency(item.unit_value || 0)}
+                  </td>
+                  <td style={{ border: '1px solid #ccc', padding: '6px', textAlign: 'right', fontWeight: 600 }}>
+                    {formatCurrency(item.total_value || 0)}
+                  </td>
+                </tr>
+              ));
+            })}
+            <tr>
+              <td
+                colSpan={7}
+                style={{
+                  border: '1px solid #000',
+                  padding: '10px',
+                  textAlign: 'right',
+                  fontWeight: 'bold',
+                  backgroundColor: '#f3f3f3'
+                }}
+              >
+                TOTAL PROGRAM VALUE
+              </td>
+              <td
+                style={{
+                  border: '1px solid #000',
+                  padding: '10px',
+                  textAlign: 'right',
+                  fontWeight: 'bold',
+                  backgroundColor: '#f3f3f3'
+                }}
+              >
+                {formatCurrency(totalValue)}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
 
-        {/* Beneficiary List */}
-        <Box sx={{ mb: 3 }}>
-          <Typography className="section-title" sx={{ color: forestGreen, fontWeight: 700, fontSize: '1.25rem', mb: 2 }}>
-            Beneficiary List & Item Distribution
-          </Typography>
-          
-          <TableContainer component={Paper} elevation={0} sx={{ border: '2px solid #333' }}>
-            <Table size="small">
-              <TableHead>
-                <TableRow sx={{ bgcolor: alpha(leafGreen, 0.1) }}>
-                  <TableCell sx={{ fontWeight: 700, color: forestGreen, fontSize: '0.85rem' }}>Beneficiary Name</TableCell>
-                  <TableCell sx={{ fontWeight: 700, color: forestGreen, minWidth: 100, fontSize: '0.85rem' }}>RSBSA Number</TableCell>
-                  <TableCell sx={{ fontWeight: 700, color: forestGreen, fontSize: '0.85rem' }}>Barangay</TableCell>
-                  <TableCell sx={{ fontWeight: 700, color: forestGreen, fontSize: '0.85rem' }}>Item Name</TableCell>
-                  <TableCell sx={{ fontWeight: 700, color: forestGreen, textAlign: 'center', fontSize: '0.85rem' }}>Quantity</TableCell>
-                  <TableCell sx={{ fontWeight: 700, color: forestGreen, textAlign: 'right', fontSize: '0.85rem' }}>Unit Value</TableCell>
-                  <TableCell sx={{ fontWeight: 700, color: forestGreen, textAlign: 'right', fontSize: '0.85rem' }}>Total Value</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {beneficiaries.map((beneficiary, beneficiaryIndex) => {
-                  const items = beneficiary.items || [];
-                  return items.map((item, itemIndex) => (
-                    <TableRow key={`${beneficiaryIndex}-${itemIndex}`}>
-                      <TableCell sx={{ fontWeight: itemIndex === 0 ? 600 : 400, fontSize: '0.85rem' }}>
-                        {itemIndex === 0 ? getBeneficiaryName(beneficiary) : ''}
-                      </TableCell>
-                      <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
-                        {itemIndex === 0 ? getRSBSANumber(beneficiary) : ''}
-                      </TableCell>
-                      <TableCell sx={{ color: 'text.secondary', fontSize: '0.85rem' }}>
-                        {itemIndex === 0 ? getBeneficiaryAddress(beneficiary) : ''}
-                      </TableCell>
-                      <TableCell sx={{ fontSize: '0.85rem' }}>{item.item_name}</TableCell>
-                      <TableCell sx={{ textAlign: 'center', fontWeight: 600, fontSize: '0.85rem' }}>
-                        {item.quantity} {item.unit}
-                      </TableCell>
-                      <TableCell sx={{ textAlign: 'right', fontSize: '0.85rem' }}>
-                        {formatCurrency(item.unit_value || 0)}
-                      </TableCell>
-                      <TableCell sx={{ textAlign: 'right', fontWeight: 600, fontSize: '0.85rem' }}>
-                        {formatCurrency(item.total_value || 0)}
-                      </TableCell>
-                    </TableRow>
-                  ));
-                })}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Box>
+      {/* Coordinators Section */}
+      {coordinators.length > 0 && (
+        <section style={{ marginBottom: '24px' }}>
+          <h3
+            style={{
+              textTransform: 'uppercase',
+              fontSize: 13,
+              marginBottom: 8,
+              letterSpacing: '1px',
+              borderBottom: '2px solid #000',
+              paddingBottom: 4
+            }}
+          >
+            Program Coordinators
+          </h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
+            {coordinators.map((coordinator, index) => (
+              <div
+                key={index}
+                style={{
+                  border: '2px solid #000',
+                  padding: '12px',
+                  minHeight: '100px'
+                }}
+              >
+                <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 4 }}>
+                  {coordinator.sector || 'Coordinator'}
+                </div>
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>
+                  {coordinator.name}
+                </div>
+                <div style={{ borderTop: '1px solid #333', paddingTop: 8, marginTop: 24 }}>
+                  <div style={{ fontSize: 10 }}>Signature & Date: _________________</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
-        <div className="page-break" />
+      {/* Authorization Section */}
+      <section style={{ marginBottom: '24px' }}>
+        <h3
+          style={{
+            textTransform: 'uppercase',
+            fontSize: 13,
+            marginBottom: 8,
+            letterSpacing: '1px',
+            borderBottom: '2px solid #000',
+            paddingBottom: 4
+          }}
+        >
+          Authorization & Signatures
+        </h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
+          <div
+            style={{
+              border: '2px solid #000',
+              padding: '12px',
+              minHeight: '100px'
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+              Program Creator
+            </div>
+            <div style={{ fontSize: 11, marginBottom: 8 }}>
+              {program.creator ? `${program.creator.fname} ${program.creator.lname}` : 'N/A'}
+            </div>
+            <div style={{ borderTop: '1px solid #333', paddingTop: 8, marginTop: 24 }}>
+              <div style={{ fontSize: 10 }}>Signature & Date: _________________</div>
+            </div>
+          </div>
+          <div
+            style={{
+              border: '2px solid #000',
+              padding: '12px',
+              minHeight: '100px'
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+              Approving Officer
+            </div>
+            <div style={{ fontSize: 11, marginBottom: 8 }}>
+              {program.approver ? `${program.approver.fname} ${program.approver.lname}` : 'Pending Assignment'}
+            </div>
+            <div style={{ borderTop: '1px solid #333', paddingTop: 8, marginTop: 24 }}>
+              <div style={{ fontSize: 10 }}>Signature & Date: _________________</div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-        {/* Summary */}
-        <Box sx={{ mb: 3 }} className="avoid-break">
-          <Typography className="section-title" sx={{ color: forestGreen, fontWeight: 700, fontSize: '1.25rem', mb: 2 }}>
-            Program Summary
-          </Typography>
-          <Grid container spacing={2}>
-            <Grid item xs={4}>
-              <Paper className="summary-card" sx={{ 
-                p: 2, 
-                textAlign: 'center',
-                border: '2px solid #333',
-                bgcolor: alpha(leafGreen, 0.05)
-              }}>
-                <Typography variant="h4" fontWeight={800} sx={{ color: forestGreen, fontSize: '1.75rem' }}>
-                  {beneficiaries.length}
-                </Typography>
-                <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.85rem' }}>
-                  TOTAL BENEFICIARIES
-                </Typography>
-              </Paper>
-            </Grid>
-            <Grid item xs={4}>
-              <Paper className="summary-card" sx={{ 
-                p: 2, 
-                textAlign: 'center',
-                border: '2px solid #333',
-                bgcolor: alpha(skyBlue, 0.05)
-              }}>
-                <Typography variant="h4" fontWeight={800} sx={{ color: skyBlue, fontSize: '1.75rem' }}>
-                  {beneficiaries.reduce((sum, b) => sum + (b.items?.length || 0), 0)}
-                </Typography>
-                <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.85rem' }}>
-                  TOTAL ITEMS
-                </Typography>
-              </Paper>
-            </Grid>
-            <Grid item xs={4}>
-              <Paper className="summary-card" sx={{ 
-                p: 2, 
-                textAlign: 'center',
-                border: '2px solid #333',
-                bgcolor: alpha(mintGreen, 0.1)
-              }}>
-                <Typography variant="h5" fontWeight={800} sx={{ color: forestGreen, fontSize: '1.25rem' }}>
-                  {formatCurrency(beneficiaries.reduce((sum, b) => 
-                    sum + (b.items?.reduce((itemSum, item) => itemSum + (item.total_value || 0), 0) || 0), 0
-                  ))}
-                </Typography>
-                <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.85rem' }}>
-                  TOTAL VALUE
-                </Typography>
-              </Paper>
-            </Grid>
-          </Grid>
-        </Box>
+      {/* Final Approval Section */}
+      <section style={{ marginBottom: '24px' }}>
+        <div
+          style={{
+            border: '2px solid #000',
+            padding: '16px',
+            textAlign: 'center'
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 16 }}>
+            MUNICIPAL AGRICULTURIST
+          </div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+            EDDIE C. MAAPE JR.
+          </div>
+          <div style={{ borderTop: '1px solid #333', paddingTop: 8, marginTop: 32, fontSize: 10 }}>
+            Signature over Printed Name & Date
+          </div>
+        </div>
+      </section>
 
-        <Divider sx={{ mb: 3, borderWidth: 1, borderColor: '#333' }} />
-
-        {/* Signature Section */}
-        <Box sx={{ mb: 3 }}>
-          <Typography className="section-title" sx={{ color: forestGreen, fontWeight: 700, fontSize: '1.25rem', mb: 2 }}>
-            Authorization & Signatures
-          </Typography>
-          
-          {/* Coordinators Section */}
-          {coordinators.length > 0 && (
-            <Box sx={{ mb: 3 }} className="avoid-break">
-              <Typography variant="subtitle1" fontWeight={700} sx={{ color: forestGreen, mb: 1.5, fontSize: '1rem' }}>
-                Coordinators
-              </Typography>
-              <Grid container spacing={2}>
-                {coordinators.map((coordinator, index) => (
-                  <Grid item xs={6} key={index}>
-                    <Box className="signature-box" sx={{ 
-                      border: '2px solid #333', 
-                      p: 2, 
-                      borderRadius: 1,
-                      minHeight: 80
-                    }}>
-                      <Typography variant="caption" sx={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                        {coordinator.sector || 'Coordinator'}
-                      </Typography>
-                      <Typography variant="body2" fontWeight={600} sx={{ mb: 2, fontSize: '0.9rem' }}>
-                        {coordinator.name}
-                      </Typography>
-                      <Box sx={{ mt: 3, pt: 1, borderTop: '1px solid #333' }}>
-                        <Typography variant="caption" sx={{ fontSize: '0.75rem' }}>
-                          Signature & Date: _____________________
-                        </Typography>
-                      </Box>
-                    </Box>
-                  </Grid>
-                ))}
-              </Grid>
-            </Box>
-          )}
-
-          <Grid container spacing={2} className="avoid-break">
-            {/* Approving Officer */}
-            <Grid item xs={6}>
-              <Box className="signature-box" sx={{ 
-                border: '2px solid #333', 
-                p: 2, 
-                borderRadius: 1,
-                minHeight: 80
-              }}>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ color: skyBlue, mb: 1, fontSize: '1rem' }}>
-                  Approving Officer
-                </Typography>
-                <Typography variant="body2" sx={{ mb: 2, fontSize: '0.9rem' }}>
-                  {program.approver ? `${program.approver.fname} ${program.approver.lname}` : 'Pending Assignment'}
-                </Typography>
-                <Box sx={{ mt: 3, pt: 1, borderTop: '1px solid #333' }}>
-                  <Typography variant="caption" sx={{ fontSize: '0.75rem' }}>
-                    Signature & Date: _____________________
-                  </Typography>
-                </Box>
-              </Box>
-            </Grid>
-
-            {/* Program Creator */}
-            <Grid item xs={6}>
-              <Box className="signature-box" sx={{ 
-                border: '2px solid #333', 
-                p: 2, 
-                borderRadius: 1,
-                minHeight: 80
-              }}>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ color: forestGreen, mb: 1, fontSize: '1rem' }}>
-                  Program Creator
-                </Typography>
-                <Typography variant="body2" sx={{ mb: 2, fontSize: '0.9rem' }}>
-                  {program.creator ? `${program.creator.fname} ${program.creator.lname}` : 'N/A'}
-                </Typography>
-                <Box sx={{ mt: 3, pt: 1, borderTop: '1px solid #333' }}>
-                  <Typography variant="caption" sx={{ fontSize: '0.75rem' }}>
-                    Signature & Date: _____________________
-                  </Typography>
-                </Box>
-              </Box>
-            </Grid>
-          </Grid>
-        </Box>
-
-        {/* Footer */}
-        <Box sx={{ textAlign: 'center', mt: 4, pt: 2, borderTop: '1px solid #ddd' }} className="avoid-break">
-          <Typography variant="body2" sx={{ fontSize: '0.85rem' }}>
-            This form serves as official documentation for the agricultural subsidy program.
-          </Typography>
-          <Typography variant="body2" sx={{ mt: 0.5, fontSize: '0.85rem' }}>
-            Generated on {formatDate(new Date().toISOString())}
-          </Typography>
-          <Typography variant="caption" sx={{ mt: 1.5, display: 'block', fontSize: '0.75rem' }}>
-            Agricultural Subsidy Management System - Department of Agriculture
-          </Typography>
-        </Box>
-      </Box>
-    </>
+      {/* Certification */}
+      <section style={{ fontSize: 11, lineHeight: 1.8 }}>
+        <p>
+          <strong>Certification:</strong> This document serves as official authorization for the agricultural subsidy 
+          program distribution. All beneficiaries listed herein have been verified and approved through the OGri Connect 
+          system in accordance with the guidelines of the Municipal Agriculture Office.
+        </p>
+        <div style={{ textAlign: 'center', fontSize: 10, color: '#666', marginTop: '24px' }}>
+          This is a system-generated document. For verification, contact the Municipal Agriculture Office, Opol, Misamis Oriental.
+          <br />
+          Generated on {formatDate(new Date().toISOString())}
+        </div>
+      </section>
+    </div>
   );
-};
+});
+
+ProgramApprovalForm.displayName = 'ProgramApprovalForm';
 
 ProgramApprovalForm.propTypes = {
   program: PropTypes.object.isRequired,

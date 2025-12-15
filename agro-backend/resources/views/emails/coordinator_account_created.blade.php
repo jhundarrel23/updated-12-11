@@ -69,7 +69,7 @@
 
             <!-- Login Button -->
             <div style="text-align: center; margin: 30px 0;">
-                <a href="http://localhost:3000/coordinator-login" 
+                <a href="https://palevioletred-fish-810230.hostingersite.com/coordinator-login" 
                    style="display: inline-block; background: #2e7d32; color: white; text-decoration: none; padding: 14px 35px; border-radius: 6px; font-weight: 600; font-size: 15px; box-shadow: 0 3px 10px rgba(46, 125, 50, 0.2); border: 1px solid #1b5e20;">
                     Access Your Account
                 </a>

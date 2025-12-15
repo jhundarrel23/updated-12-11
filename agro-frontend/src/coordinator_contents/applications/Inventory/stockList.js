@@ -20,7 +20,7 @@ import InventoryStockTable from './InventoryStockTable';
 import AddStockModal from './AddStockModal';
 
 function StockList() {
-  console.log('StockList component rendered'); // Debug log
+// Debug log
 
   const [stocks, setStocks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -77,7 +77,6 @@ function StockList() {
     try {
       setLoading(true);
       const response = await axiosInstance.get('/api/inventory/stocks');
-      console.log('✅ Stock API Response:', response.data);
       const data = response.data.data ? response.data.data : response.data;
       setStocks(data);
     } catch (err) {
@@ -117,7 +116,6 @@ function StockList() {
   };
 
   const handleEdit = (stock) => {
-    console.log('Edit stock:', stock);
     setSelectedStock(stock);
     setEditModalOpen(true);
   };
@@ -125,7 +123,6 @@ function StockList() {
   const handleEditStockSubmit = async (updatedStock) => {
     try {
       const response = await axiosInstance.put(`/api/inventory/stocks/${updatedStock.id}`, updatedStock);
-      console.log('✅ Stock Record Updated:', response.data);
       setStocks((prev) =>
         prev.map((s) => (s.id === updatedStock.id ? response.data.data : s))
       );
@@ -145,7 +142,6 @@ function StockList() {
   const handleVerify = async (stock) => {
     try {
       const response = await axiosInstance.put(`/api/inventory/stocks/${stock.id}/verify`);
-      console.log('✅ Stock verified successfully:', response.data);
       setStocks((prev) =>
         prev.map((s) => (s.id === stock.id ? { ...s, is_verified: true, verified_by: response.data.data.verified_by } : s))
       );
@@ -164,7 +160,6 @@ function StockList() {
     if (window.confirm('Are you sure you want to delete this stock record?')) {
       try {
         const response = await axiosInstance.delete(`/api/inventory/stocks/${stock.id}`);
-        console.log('✅ Stock deleted successfully:', response.data);
         setStocks((prev) => prev.filter((s) => s.id !== stock.id));
         setNotification({ open: true, message: response.data.message || 'Stock deleted successfully', severity: 'success' });
       } catch (err) {
@@ -179,14 +174,12 @@ function StockList() {
   };
 
   const handleAddStock = () => {
-    console.log('Add Stock button clicked');
     setAddModalOpen(true);
   };
 
   const handleAddStockSubmit = async (newStock) => {
     try {
       const response = await axiosInstance.post('/api/inventory/stocks', newStock);
-      console.log('✅ Stock Record Created:', response.data);
       setStocks((prev) => [response.data.data, ...prev]);
       setAddModalOpen(false);
       setNotification({ open: true, message: response.data.message || 'Stock created successfully', severity: 'success' });
@@ -233,8 +226,6 @@ function StockList() {
 
   return (
     <Box sx={{ width: '100%' }}>
-      {console.log('Rendering StockList JSX')}
-      
       {/* Filter Controls with Add Button */}
       <Box
         display="flex"

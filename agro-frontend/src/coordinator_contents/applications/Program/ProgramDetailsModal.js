@@ -1,3 +1,4 @@
+
 /* eslint-disable no-unused-vars */
 import React, { useState } from 'react';
 import {
@@ -34,77 +35,100 @@ import {
   Phone,
   LocationOn,
   Assignment,
-  CalendarToday,
-  TrendingUp,
   Search as SearchIcon,
-  Check as CheckIcon
+  Check as CheckIcon,
+  Timeline as TimelineIcon,
+  Image as ImageIcon,
+  Inventory as PackageIcon,
+  AccessTime as AccessTimeIcon,
+  Home,
+  Inventory2,
+  CheckCircleOutline,
+  KeyboardReturn,
+  ErrorOutline,
+  WarningAmber,
+  VerifiedUser,
+  InfoOutlined,
+  CancelOutlined
 } from '@mui/icons-material';
 import { styled } from '@mui/material/styles';
 import axiosInstance from '../../../api/axiosInstance';
-import ItemMovementTimeline from './ItemMovementTimeline';
 
-// Minimalist color palette
 const theme = {
   primary: '#2d5016',
-  border: '#e5e7eb',
-  borderDark: '#d1d5db',
+  secondary: '#3b82f6',
   success: '#10b981',
+  successLight: '#d1fae5',
   warning: '#f59e0b',
+  warningLight: '#fef3c7',
   error: '#ef4444',
-  info: '#3b82f6',
+  errorLight: '#fee2e2',
+  info: '#06b6d4',
+  infoLight: '#cffafe',
+  pending: '#8b5cf6',
+  pendingLight: '#ede9fe',
   textPrimary: '#111827',
   textSecondary: '#6b7280',
   textLight: '#9ca3af',
   bg: '#ffffff',
-  bgLight: '#f9fafb'
+  bgLight: '#f9fafb',
+  bgLighter: '#f3f4f6',
+  border: '#e5e7eb',
+  borderDark: '#d1d5db',
 };
 
-// Styled Components
 const StyledDialog = styled(Dialog)({
   '& .MuiDialog-paper': {
-    borderRadius: 12,
-    boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+    borderRadius: 16,
+    boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.15)',
   }
 });
 
 const StyledDialogTitle = styled(DialogTitle)({
-  padding: '20px 24px',
-  borderBottom: `1px solid ${theme.border}`,
+  padding: '24px',
+  borderBottom: `2px solid ${theme.bgLight}`,
+  backgroundColor: theme.bgLighter,
 });
 
 const HeaderCard = styled(Card)({
   border: `1px solid ${theme.border}`,
-  borderRadius: 12,
+  borderRadius: 14,
   boxShadow: 'none',
-  marginBottom: 20,
+  marginBottom: 24,
+  backgroundColor: theme.bgLighter,
   '&:hover': {
     borderColor: theme.borderDark,
   }
 });
 
 const StatsCard = styled(Paper)({
-  padding: '16px',
+  padding: '20px 16px',
   textAlign: 'center',
   border: `1px solid ${theme.border}`,
-  borderRadius: 10,
+  borderRadius: 12,
   boxShadow: 'none',
-  transition: 'all 0.2s ease',
+  backgroundColor: theme.bg,
+  transition: 'all 0.3s ease',
+  cursor: 'pointer',
   '&:hover': {
     borderColor: theme.primary,
-    transform: 'translateY(-2px)',
+    transform: 'translateY(-4px)',
+    boxShadow: '0 10px 20px rgba(0,0,0,0.08)',
   }
 });
 
 const BeneficiaryCard = styled(Card)(({ statuscolor }) => ({
-  marginBottom: 12,
-  border: `1px solid ${theme.border}`,
-  borderLeft: `4px solid ${statuscolor || theme.border}`,
-  borderRadius: 10,
+  marginBottom: 16,
+  border: `2px solid ${theme.border}`,
+  borderLeft: `5px solid ${statuscolor || theme.border}`,
+  borderRadius: 12,
   boxShadow: 'none',
-  transition: 'all 0.2s ease',
+  backgroundColor: theme.bg,
+  transition: 'all 0.3s ease',
   '&:hover': {
-    borderColor: theme.borderDark,
-    borderLeftColor: statuscolor || theme.borderDark,
+    borderColor: statuscolor,
+    borderLeftColor: statuscolor,
+    boxShadow: '0 8px 16px rgba(0,0,0,0.08)',
     transform: 'translateX(2px)',
   }
 }));
@@ -113,22 +137,25 @@ const ItemRow = styled(Box)(({ isexpanded }) => ({
   display: 'flex',
   justifyContent: 'space-between',
   alignItems: 'center',
-  padding: '12px 16px',
-  border: `1px solid ${isexpanded ? theme.primary : theme.border}`,
-  borderRadius: 8,
-  marginBottom: 8,
+  padding: '14px 16px',
+  border: `1.5px solid ${isexpanded ? theme.primary : theme.border}`,
+  borderRadius: 10,
+  marginBottom: 10,
   cursor: 'pointer',
-  transition: 'all 0.2s ease',
+  backgroundColor: isexpanded ? theme.bgLight : theme.bg,
+  transition: 'all 0.3s ease',
   '&:hover': {
     borderColor: theme.primary,
+    backgroundColor: theme.bgLight,
+    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
   },
 }));
 
 const ProgressBar = styled(Box)({
   width: '100%',
-  height: 8,
+  height: 12,
   backgroundColor: theme.bgLight,
-  borderRadius: 4,
+  borderRadius: 6,
   border: `1px solid ${theme.border}`,
   overflow: 'hidden',
 });
@@ -137,12 +164,13 @@ const ProgressFill = styled(Box)(({ progress }) => ({
   width: `${progress}%`,
   height: '100%',
   backgroundColor: theme.primary,
-  transition: 'width 0.5s ease',
+  borderRadius: 5,
+  transition: 'width 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
 }));
 
 const SearchField = styled(TextField)({
   '& .MuiOutlinedInput-root': {
-    borderRadius: 8,
+    borderRadius: 10,
     backgroundColor: theme.bgLight,
     '& fieldset': {
       borderColor: theme.border,
@@ -152,49 +180,517 @@ const SearchField = styled(TextField)({
     },
     '&.Mui-focused fieldset': {
       borderColor: theme.primary,
+      borderWidth: 2,
     },
   },
 });
 
-// Status configurations
+const TimelineContainer = styled(Box)({
+  position: 'relative',
+  padding: '24px',
+  backgroundColor: theme.bgLighter,
+  borderRadius: 12,
+  border: `1px solid ${theme.border}`,
+  marginTop: 16,
+});
+
+const TimelineStep = styled(Box)(({ completed }) => ({
+  display: 'flex',
+  alignItems: 'flex-start',
+  marginBottom: 24,
+  position: 'relative',
+  '&:last-child': {
+    marginBottom: 0,
+  },
+  '&:not(:last-child)::after': {
+    content: '""',
+    position: 'absolute',
+    left: 20,
+    top: 50,
+    width: 2,
+    height: 'calc(100% + 24px)',
+    backgroundColor: completed ? theme.success : theme.border,
+    zIndex: 0,
+  }
+}));
+
 const getStatusConfig = (status) => {
   const configs = {
-    pending: { 
-      icon: <HourglassEmpty fontSize="small" />, 
-      color: theme.warning, 
-      label: 'Pending' 
+    pending: {
+      icon: <HourglassEmpty fontSize="small" />,
+      color: theme.pending,
+      bgColor: theme.pendingLight,
+      label: 'Pending'
+    },
+    allocated: {
+      icon: <PackageIcon fontSize="small" />,
+      color: theme.info,
+      bgColor: theme.infoLight,
+      label: 'Allocated'
+    },
+    out_for_delivery: {
+      icon: <LocalShipping fontSize="small" />,
+      color: theme.info,
+      bgColor: theme.infoLight,
+      label: 'Out for Delivery'
+    },
+    distributed: {
+      icon: <CheckCircle fontSize="small" />,
+      color: theme.success,
+      bgColor: theme.successLight,
+      label: 'Distributed'
+    },
+    delivered: {
+      icon: <CheckCircle fontSize="small" />,
+      color: theme.success,
+      bgColor: theme.successLight,
+      label: 'Delivered'
+    },
+    returned: {
+      icon: <KeyboardReturn fontSize="small" />,
+      color: theme.warning,
+      bgColor: theme.warningLight,
+      label: 'Returned'
+    },
+    unclaimed: {
+      icon: <Cancel fontSize="small" />,
+      color: theme.error,
+      bgColor: theme.errorLight,
+      label: 'Unclaimed'
+    },
+    cancelled: {
+      icon: <Cancel fontSize="small" />,
+      color: theme.error,
+      bgColor: theme.errorLight,
+      label: 'Cancelled'
+    },
+    damaged: {
+      icon: <ErrorOutline fontSize="small" />,
+      color: theme.error,
+      bgColor: theme.errorLight,
+      label: 'Damaged'
+    },
+  };
+  return configs[status] || {
+    icon: <HourglassEmpty fontSize="small" />,
+    color: theme.textSecondary,
+    bgColor: theme.bgLight,
+    label: status
+  };
+};
+
+// Safely render values that might sometimes be objects
+const safeText = (value) => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string' || typeof value === 'number') return value;
+  if (typeof value === 'object') {
+    if (typeof value.name === 'string' || typeof value.name === 'number') {
+      return value.name;
+    }
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+};
+
+const getEventConfig = (status) => {
+  const configs = {
+    allocated: { 
+      icon: <PackageIcon sx={{ fontSize: 18 }} />, 
+      color: '#2b1265ff', // Purple - Initial allocation
+      bgColor: '#ede9fe',
+      label: 'Stock Allocated',
+      borderColor: '#c4b5fd'
+    },
+    approved_ready: { 
+      icon: <CheckCircleOutline sx={{ fontSize: 18 }} />, 
+      color: '#3b82f6', // Blue - Approved
+      bgColor: '#dbeafe',
+      label: 'Approved & Ready',
+      borderColor: '#93c5fd'
+    },
+    packed: { 
+      icon: <Inventory2 sx={{ fontSize: 18 }} />, 
+      color: '#275158ff', // Cyan - In preparation
+      bgColor: '#cffafe',
+      label: 'Packed',
+      borderColor: '#67e8f9'
     },
     out_for_delivery: { 
-      icon: <LocalShipping fontSize="small" />, 
-      color: theme.info, 
-      label: 'Out for Delivery' 
-    },
-    distributed: { 
-      icon: <CheckCircle fontSize="small" />, 
-      color: theme.success, 
-      label: 'Distributed' 
+      icon: <LocalShipping sx={{ fontSize: 18 }} />, 
+      color: '#f59e0b', // Orange - In transit
+      bgColor: '#faf9f4ff',
+      label: 'Out for Delivery',
+      borderColor: '#f8f7f2ff'
     },
     delivered: { 
-      icon: <CheckCircle fontSize="small" />, 
-      color: theme.success, 
-      label: 'Delivered' 
+      icon: <CheckCircle sx={{ fontSize: 18 }} />, 
+      color: '#1a8461ff', // Green - Success!
+      bgColor: '#d1fae5',
+      label: 'Delivered',
+      borderColor: '#6ee7b7'
+    },
+    distributed: { 
+      icon: <CheckCircle sx={{ fontSize: 18 }} />, 
+      color: '#10b981', // Green - Success!
+      bgColor: '#d1fae5',
+      label: 'Distributed',
+      borderColor: '#73c0a1ff'
+    },
+    returned: { 
+      icon: <KeyboardReturn sx={{ fontSize: 18 }} />, 
+      color: '#f59e0b', // Orange - Returned
+      bgColor: '#fef3c7',
+      label: 'Returned',
+      borderColor: '#fcd34d'
     },
     unclaimed: { 
-      icon: <Cancel fontSize="small" />, 
-      color: theme.error, 
-      label: 'Unclaimed' 
+      icon: <ErrorOutline sx={{ fontSize: 18 }} />, 
+      color: '#ef4444', // Red - Problem
+      bgColor: '#fee2e2',
+      label: 'Unclaimed',
+      borderColor: '#fca5a5'
+    },
+    returning_to_stock_room: { 
+      icon: <WarningAmber sx={{ fontSize: 18 }} />, 
+      color: '#f59e0b', // Orange - In process
+      bgColor: '#fef3c7',
+      label: 'Returning to Stock',
+      borderColor: '#fcd34d'
+    },
+    stock_room_verified: { 
+      icon: <VerifiedUser sx={{ fontSize: 18 }} />, 
+      color: '#10b981', // Green - Verified
+      bgColor: '#d1fae5',
+      label: 'Stock Verified',
+      borderColor: '#6ee7b7'
     },
     cancelled: { 
-      icon: <Cancel fontSize="small" />, 
-      color: theme.error, 
-      label: 'Cancelled' 
+      icon: <CancelOutlined sx={{ fontSize: 18 }} />, 
+      color: '#ef4444', // Red - Cancelled
+      bgColor: '#fee2e2',
+      label: 'Cancelled',
+      borderColor: '#fca5a5'
+    },
+    damaged: { 
+      icon: <ErrorOutline sx={{ fontSize: 18 }} />, 
+      color: '#dc2626', // Dark Red - Damaged
+      bgColor: '#fee2e2',
+      label: 'Damaged',
+      borderColor: '#fca5a5'
     },
   };
   return configs[status] || { 
-    icon: <HourglassEmpty fontSize="small" />, 
-    color: theme.textSecondary, 
-    label: status 
+    icon: <InfoOutlined sx={{ fontSize: 18 }} />, 
+    color: '#6b7280', 
+    bgColor: '#f3f4f6',
+    label: status?.replace(/_/g, ' ').toUpperCase() || 'Unknown',
+    borderColor: '#d1d5db'
   };
+};
+
+const ItemMovementTimeline = ({ itemId, itemTimelines, timelineLoading }) => {
+  const itemTrail = itemTimelines?.[itemId];
+  const loading = timelineLoading?.[itemId];
+  const error = itemTrail?.error;
+
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" py={4}>
+        <CircularProgress size={40} sx={{ color: theme.primary }} />
+      </Box>
+    );
+  }
+
+  if (error) {
+    return (
+      <Alert severity="error" sx={{ borderRadius: 2, mb: 2 }}>
+        {error}
+      </Alert>
+    );
+  }
+
+  const movements = itemTrail?.timeline || [];
+  const itemInfo = itemTrail?.item || {};
+  
+  if (movements.length === 0) {
+    return (
+      <Alert severity="info" sx={{ borderRadius: 2 }}>
+        No movement history available yet.
+      </Alert>
+    );
+  }
+
+  return (
+    <TimelineContainer>
+      <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" mb={3}>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <TimelineIcon sx={{ fontSize: 20, color: theme.primary }} />
+          <Typography variant="subtitle2" fontWeight={600} color={theme.textPrimary}>
+            Distribution Timeline ({movements.length} events)
+          </Typography>
+        </Stack>
+      </Stack>
+
+      {/* Signature Display */}
+      {itemInfo.signature_url && (
+        <Box
+          sx={{
+            mb: 3,
+            p: 2,
+            backgroundColor: theme.successLight,
+            border: `2px solid ${theme.success}`,
+            borderRadius: 2,
+          }}
+        >
+          <Typography variant="subtitle2" fontWeight={600} color={theme.success} gutterBottom>
+            Beneficiary Signature
+          </Typography>
+          <Paper
+            sx={{
+              display: 'inline-block',
+              p: 1,
+              backgroundColor: theme.bg,
+              borderRadius: 1,
+              border: `1px solid ${theme.border}`,
+            }}
+          >
+            <img
+              src={itemInfo.signature_url}
+              alt="Signature"
+              style={{
+                maxWidth: '200px',
+                height: 'auto',
+                display: 'block',
+              }}
+              onError={(e) => {
+                e.target.style.display = 'none';
+              }}
+            />
+          </Paper>
+        </Box>
+      )}
+
+      <Box>
+        {movements.map((event, index) => {
+          const isCompleted = ['delivered', 'distributed', 'stock_room_verified'].includes(event.movement_status);
+          const isCurrent = index === movements.length - 1;
+          const isDamageEvent = event.transaction_type === 'damage' || 
+                                (event.movement_status === 'stock_room_verified' && 
+                                 /damaged|damage/i.test(event.remarks || ''));
+          const eventConfig = isDamageEvent 
+            ? getEventConfig('damaged') 
+            : getEventConfig(event.movement_status);
+
+          return (
+            <TimelineStep key={event.id || index} completed={isCompleted}>
+              <Box
+                sx={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginRight: 2,
+                  zIndex: 1,
+                  flexShrink: 0,
+                  backgroundColor: eventConfig.bgColor,
+                  border: `3px solid ${eventConfig.color}`,
+                  color: eventConfig.color,
+                  transition: 'all 0.3s ease',
+                  boxShadow: isCurrent ? `0 0 0 4px ${eventConfig.color}20` : 'none',
+                }}
+              >
+                {eventConfig.icon}
+              </Box>
+
+              <Box flex={1} minWidth={0}>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" mb={1}>
+                  <Typography 
+                    variant="subtitle2" 
+                    fontWeight={700} 
+                    sx={{ color: eventConfig.color }}
+                  >
+                    {eventConfig.label}
+                  </Typography>
+                  {event.current_location && (
+                    <Chip
+                      label={safeText(event.current_location)}
+                      icon={<Home sx={{ fontSize: 14 }} />}
+                      size="small"
+                      sx={{
+                        backgroundColor: eventConfig.bgColor,
+                        color: eventConfig.color,
+                        border: `1px solid ${eventConfig.borderColor}`,
+                        fontWeight: 600,
+                        fontSize: 11
+                      }}
+                    />
+                  )}
+                  {isCurrent && !isCompleted && (
+                    <Chip 
+                      label="Current" 
+                      size="small" 
+                      sx={{ 
+                        backgroundColor: theme.primary,
+                        color: '#fff',
+                        fontWeight: 700,
+                        fontSize: 10,
+                        height: 20
+                      }} 
+                    />
+                  )}
+                  {isCompleted && (
+                    <Chip 
+                      label="Complete" 
+                      size="small" 
+                      icon={<CheckIcon sx={{ fontSize: 12 }} />}
+                      sx={{ 
+                        backgroundColor: theme.success,
+                        color: '#fff',
+                        fontWeight: 700,
+                        fontSize: 10,
+                        height: 20
+                      }} 
+                    />
+                  )}
+                </Stack>
+
+                <Typography variant="caption" color={theme.textSecondary} display="block" mb={1}>
+                  {new Date(event.occurred_at).toLocaleString('en-US', {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}
+                </Typography>
+
+                {event.remarks && (
+                  <Box
+                    sx={{
+                      p: 1.5,
+                      mb: 1.5,
+                      backgroundColor: eventConfig.bgColor,
+                      borderRadius: 2,
+                      borderLeft: `4px solid ${eventConfig.color}`,
+                    }}
+                  >
+                    <Typography 
+                      variant="body2" 
+                      sx={{ 
+                        fontStyle: 'italic',
+                        color: theme.textPrimary,
+                        whiteSpace: 'pre-wrap'
+                      }}
+                    >
+                      {safeText(event.remarks)}
+                    </Typography>
+                    {isDamageEvent && (
+                      <Box sx={{ mt: 1.5, pt: 1.5, borderTop: `1px solid ${eventConfig.borderColor}` }}>
+                        <Typography variant="caption" fontWeight={600} color={theme.error} display="block" mb={0.5}>
+                          Damage Details:
+                        </Typography>
+                        {/* Extract damage quantity from remarks if available */}
+                        {/Quantity Damaged:\s*([\d.,]+)/i.test(event.remarks) && (
+                          <Typography variant="caption" color={theme.textPrimary}>
+                            Quantity Damaged: {event.remarks.match(/Quantity Damaged:\s*([\d.,]+)/i)?.[1]} {itemInfo.unit || event.unit || 'units'}
+                          </Typography>
+                        )}
+                      </Box>
+                    )}
+                  </Box>
+                )}
+
+                {event.batch_number && (
+                  <Chip 
+                    label={`Batch: ${safeText(event.batch_number)}`} 
+                    size="small" 
+                    variant="outlined"
+                    sx={{ 
+                      fontSize: 11, 
+                      height: 24,
+                      mb: 1,
+                      borderColor: eventConfig.borderColor,
+                      color: eventConfig.color
+                    }}
+                  />
+                )}
+
+                {event.photo_url && (
+                  <Box sx={{ mt: 2 }}>
+                    <Typography variant="caption" color={theme.textSecondary} display="block" mb={1} fontWeight={600}>
+                      <ImageIcon sx={{ fontSize: 14, verticalAlign: 'middle', mr: 0.5 }} />
+                      Photo Evidence
+                    </Typography>
+                    <Grid container spacing={1.5}>
+                      <Grid item xs={6} sm={4} md={3}>
+                        <Paper
+                          sx={{
+                            width: '100%',
+                            paddingTop: '100%',
+                            position: 'relative',
+                            borderRadius: 2,
+                            overflow: 'hidden',
+                            border: `2px solid ${eventConfig.borderColor}`,
+                            cursor: 'pointer',
+                            transition: 'all 0.3s ease',
+                            '&:hover': {
+                              transform: 'scale(1.05)',
+                              boxShadow: `0 8px 20px ${eventConfig.color}40`,
+                              zIndex: 10,
+                              borderColor: eventConfig.color,
+                            }
+                          }}
+                          onClick={() => window.open(event.photo_url, '_blank')}
+                        >
+                          <img
+                            src={event.photo_url}
+                            alt="Proof"
+                            style={{
+                              position: 'absolute',
+                              top: 0,
+                              left: 0,
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover'
+                            }}
+                          />
+                        </Paper>
+                      </Grid>
+                    </Grid>
+                  </Box>
+                )}
+
+                <Divider sx={{ my: 1.5, borderColor: eventConfig.borderColor }} />
+                
+                <Stack direction="row" justifyContent="space-between" flexWrap="wrap" gap={1}>
+                  <Typography variant="caption" color={theme.textSecondary}>
+                    By: <strong>{safeText(event.transacted_by?.name || event.transacted_by || 'System')}</strong>
+                    {event.transacted_by?.role && (
+                      <span style={{ marginLeft: 4, color: theme.textLight }}>
+                        ({event.transacted_by.role})
+                      </span>
+                    )}
+                  </Typography>
+                  {event.approved_by && (
+                    <Typography variant="caption" sx={{ color: theme.success, fontWeight: 600 }}>
+                      Approved by: {safeText(event.approved_by)}
+                    </Typography>
+                  )}
+                </Stack>
+              </Box>
+            </TimelineStep>
+          );
+        })}
+      </Box>
+    </TimelineContainer>
+  );
 };
 
 const ProgramDetailsModal = ({
@@ -205,20 +701,17 @@ const ProgramDetailsModal = ({
   error,
   onDistribute,
   onUnclaim,
-  onCompleteProgram, // NEW: Complete program handler
+  onCompleteProgram
 }) => {
   const [expandedBeneficiary, setExpandedBeneficiary] = useState({});
   const [expandedItem, setExpandedItem] = useState({});
-  const [itemTimelines, setItemTimelines] = useState({});
-  const [timelineLoading, setTimelineLoading] = useState({});
   const [searchQuery, setSearchQuery] = useState('');
   const [completingProgram, setCompletingProgram] = useState(false);
-  
-  // NEW: Confirmation dialog state
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
-  
-  // NEW: Snackbar state for success/error messages
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
+  
+  const [itemTimelines, setItemTimelines] = useState({});
+  const [timelineLoading, setTimelineLoading] = useState({});
 
   const toggleBeneficiary = (beneficiaryId) => {
     setExpandedBeneficiary((prev) => ({
@@ -229,13 +722,12 @@ const ProgramDetailsModal = ({
 
   const toggleItem = async (itemId) => {
     const isCurrentlyExpanded = expandedItem[itemId];
-    
+
     setExpandedItem((prev) => ({
       ...prev,
       [itemId]: !prev[itemId],
     }));
 
-    // Fetch timeline if not already loaded and we're expanding
     if (!isCurrentlyExpanded && !itemTimelines[itemId]) {
       await fetchItemTimeline(itemId);
     }
@@ -245,735 +737,467 @@ const ProgramDetailsModal = ({
     try {
       setTimelineLoading((prev) => ({ ...prev, [itemId]: true }));
       
-      const response = await axiosInstance.get(`/api/mobile/items/${itemId}/distribution-trail`);
+      const response = await axiosInstance.get(`/api/inventory/stocks/distribution-flow/${itemId}`);
       
-      setItemTimelines((prev) => ({
-        ...prev,
-        [itemId]: response.data.item
-      }));
+      if (response.data && response.data.success && response.data.data) {
+        setItemTimelines((prev) => ({
+          ...prev,
+          [itemId]: response.data.data
+        }));
+      }
     } catch (err) {
-      console.error('Error fetching item timeline:', err);
+      console.error('Error fetching timeline:', err);
       setItemTimelines((prev) => ({
         ...prev,
-        [itemId]: { error: 'Failed to load timeline' }
+        [itemId]: { error: err.response?.data?.message || 'Failed to load timeline' }
       }));
     } finally {
       setTimelineLoading((prev) => ({ ...prev, [itemId]: false }));
     }
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return 'N/A';
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
-  // NEW: Handle complete program action
   const handleCompleteProgram = async () => {
-    console.log('🔵 handleCompleteProgram called');
-    console.log('🔵 program:', program);
-    console.log('🔵 program.id:', program?.id);
-    console.log('🔵 onCompleteProgram:', onCompleteProgram);
-    
-    if (!program?.id) {
-      console.log('❌ No program ID found, returning early');
-      return;
-    }
+    if (!onCompleteProgram || !program) return;
     
     setCompletingProgram(true);
+    const result = await onCompleteProgram(program.id);
+    setCompletingProgram(false);
     setConfirmDialogOpen(false);
     
-    try {
-      console.log('🔵 Checking if onCompleteProgram exists...');
-      if (onCompleteProgram) {
-        console.log('✅ onCompleteProgram exists, calling it with program.id:', program.id);
-        const result = await onCompleteProgram(program.id);
-        console.log('📥 Result from onCompleteProgram:', result);
-        
-        if (result?.success) {
-          console.log('✅ Program completed successfully!');
-          setSnackbar({
-            open: true,
-            message: result.message || 'Program marked as completed successfully!',
-            severity: 'success'
-          });
-        } else {
-          console.log('❌ Program completion failed:', result?.error);
-          setSnackbar({
-            open: true,
-            message: result?.error || 'Failed to complete program',
-            severity: 'error'
-          });
-        }
-      } else {
-        console.log('❌ onCompleteProgram is not defined or is null/undefined');
-        setSnackbar({
-          open: true,
-          message: 'Complete program handler is not configured',
-          severity: 'error'
-        });
-      }
-    } catch (err) {
-      console.error('❌ Error in handleCompleteProgram:', err);
-      console.error('❌ Error response:', err.response);
-      console.error('❌ Error data:', err.response?.data);
-      setSnackbar({
-        open: true,
-        message: err.response?.data?.message || 'An error occurred while completing the program',
-        severity: 'error'
-      });
-    } finally {
-      console.log('🔵 Setting completingProgram to false');
-      setCompletingProgram(false);
+    if (result.success) {
+      setSnackbar({ open: true, message: 'Program completed successfully', severity: 'success' });
+      onClose();
+    } else {
+      setSnackbar({ open: true, message: result.error || 'Failed to complete program', severity: 'error' });
     }
   };
 
-  // NEW: Open confirmation dialog
-  const handleCompleteClick = () => {
-    setConfirmDialogOpen(true);
-  };
+  if (!program) return null;
 
-  // NEW: Close confirmation dialog
-  const handleCancelComplete = () => {
-    setConfirmDialogOpen(false);
-  };
-
-  // NEW: Close snackbar
-  const handleCloseSnackbar = () => {
-    setSnackbar({ ...snackbar, open: false });
-  };
-
-  // Filter beneficiaries based on search query
-  const filteredBeneficiaries = program?.beneficiaries?.filter((beneficiary) => {
+  const filteredBeneficiaries = program.beneficiaries?.filter((beneficiary) => {
     const query = searchQuery.toLowerCase();
     return (
       beneficiary.full_name?.toLowerCase().includes(query) ||
       beneficiary.rsbsa_number?.toLowerCase().includes(query) ||
-      beneficiary.contact_number?.toLowerCase().includes(query) ||
-      beneficiary.barangay?.toLowerCase().includes(query) ||
-      beneficiary.items?.some(item => item.item_name?.toLowerCase().includes(query))
+      beneficiary.contact_number?.includes(query) ||
+      beneficiary.barangay?.toLowerCase().includes(query)
     );
   }) || [];
 
-  // Calculate statistics
-  const stats = program?.beneficiaries?.reduce(
-    (acc, ben) => {
-      ben.items?.forEach((item) => {
-        acc.total++;
-        if (item.status === 'distributed' || item.status === 'delivered') acc.distributed++;
-        if (item.status === 'pending') acc.pending++;
-        if (item.status === 'out_for_delivery') acc.outForDelivery++;
-        if (item.status === 'unclaimed') acc.unclaimed++;
-      });
-      return acc;
-    },
-    { total: 0, distributed: 0, pending: 0, outForDelivery: 0, unclaimed: 0 }
-  ) || { total: 0, distributed: 0, pending: 0, outForDelivery: 0, unclaimed: 0 };
+  const stats = {
+    total: program.beneficiaries?.length || 0,
+    distributed: program.beneficiaries?.filter(b => 
+      b.items?.every(i => i.status === 'distributed')
+    ).length || 0,
+    pending: program.beneficiaries?.filter(b => 
+      b.items?.some(i => i.status === 'pending' || i.status === 'allocated')
+    ).length || 0,
+    unclaimed: program.beneficiaries?.filter(b => 
+      b.items?.some(i => i.status === 'unclaimed')
+    ).length || 0,
+    damaged: program.beneficiaries?.reduce((count, b) => {
+      return count + (b.items?.filter(i => i.status === 'damaged').length || 0);
+    }, 0) || 0,
+  };
 
-  const progressPercentage = stats.total > 0 
+  const completionRate = stats.total > 0 
     ? Math.round((stats.distributed / stats.total) * 100) 
     : 0;
 
-  // NEW: Check if program can be completed
-  const canCompleteProgram = program?.status === 'ongoing' && 
-    program?.approval_status === 'approved';
+  // FIXED: Can complete program as long as it's ongoing, regardless of completion rate
+  const canCompleteProgram = program.status === 'ongoing';
 
   return (
-    <StyledDialog
-      open={open}
-      onClose={onClose}
-      maxWidth="lg"
-      fullWidth
-      scroll="paper"
-    >
-      <StyledDialogTitle>
-        <Box display="flex" alignItems="center" justifyContent="space-between">
-          <Typography variant="h6" fontWeight={600} color={theme.textPrimary}>
-            Program Details
-          </Typography>
-          <IconButton 
-            onClick={onClose} 
-            size="small"
-            sx={{ 
-              color: theme.textSecondary,
-              '&:hover': { 
-                backgroundColor: theme.bgLight,
-                color: theme.textPrimary
-              }
-            }}
-          >
-            <CloseIcon />
-          </IconButton>
-        </Box>
-      </StyledDialogTitle>
+    <>
+      <StyledDialog
+        open={open}
+        onClose={onClose}
+        maxWidth="lg"
+        fullWidth
+        scroll="paper"
+      >
+        <StyledDialogTitle>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Box>
+              <Typography variant="h5" fontWeight={700} color={theme.textPrimary} gutterBottom>
+                {program.title}
+              </Typography>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Chip
+                  label={program.status}
+                  size="small"
+                  sx={{
+                    backgroundColor: getStatusConfig(program.status).bgColor,
+                    color: getStatusConfig(program.status).color,
+                    fontWeight: 600,
+                  }}
+                />
+              </Stack>
+            </Box>
+            <IconButton onClick={onClose} sx={{ color: theme.textSecondary }}>
+              <CloseIcon />
+            </IconButton>
+          </Stack>
+        </StyledDialogTitle>
 
-      <DialogContent sx={{ p: 3, backgroundColor: theme.bg }}>
-        {loading && (
-          <Box display="flex" justifyContent="center" alignItems="center" minHeight="300px">
-            <CircularProgress sx={{ color: theme.primary }} />
-          </Box>
-        )}
-
-        {error && (
-          <Alert 
-            severity="error" 
-            sx={{ mb: 2, borderRadius: 2 }}
-          >
-            {error}
-          </Alert>
-        )}
-
-        {!loading && !error && program && (
-          <>
-            {/* Program Header - Reduced spacing */}
-            <HeaderCard>
-              <CardContent sx={{ p: 2.5 }}>
-                <Box display="flex" justifyContent="space-between" alignItems="start" mb={2} flexWrap="wrap" gap={2}>
-                  <Box flex={1} minWidth="250px">
-                    <Typography variant="h5" gutterBottom fontWeight={600} color={theme.textPrimary}>
-                      {program.title}
-                    </Typography>
-                    {program.description && (
-                      <Typography variant="body2" color={theme.textSecondary} sx={{ mt: 1 }}>
+        <DialogContent sx={{ p: 3 }}>
+          {loading ? (
+            <Box display="flex" justifyContent="center" py={8}>
+              <CircularProgress size={50} sx={{ color: theme.primary }} />
+            </Box>
+          ) : error ? (
+            <Alert severity="error" sx={{ borderRadius: 2 }}>
+              {error}
+            </Alert>
+          ) : (
+            <>
+              <HeaderCard>
+                <CardContent>
+                  <Grid container spacing={3}>
+                    <Grid item xs={12} md={8}>
+                      <Typography variant="body1" color={theme.textSecondary} paragraph>
                         {program.description}
                       </Typography>
-                    )}
-                  </Box>
-                  <Stack direction="row" spacing={1} flexWrap="wrap">
-                    <Chip 
-                      label={program.status} 
-                      size="small"
-                      sx={{ 
-                        border: `1px solid ${theme.primary}`,
-                        backgroundColor: 'transparent',
-                        color: theme.primary,
-                        textTransform: 'capitalize',
-                        fontWeight: 500
-                      }}
-                    />
-                    <Chip 
-                      label={program.approval_status} 
-                      size="small"
-                      sx={{ 
-                        border: `1px solid ${program.approval_status === 'approved' ? theme.success : theme.warning}`,
-                        backgroundColor: 'transparent',
-                        color: program.approval_status === 'approved' ? theme.success : theme.warning,
-                        textTransform: 'capitalize',
-                        fontWeight: 500
-                      }}
-                    />
-                  </Stack>
-                </Box>
+                      <Stack direction="row" spacing={3}>
+                        <Box>
+                          <Typography variant="caption" color={theme.textLight}>
+                            Start Date
+                          </Typography>
+                          <Typography variant="body2" fontWeight={600}>
+                            {new Date(program.start_date).toLocaleDateString()}
+                          </Typography>
+                        </Box>
+                        <Box>
+                          <Typography variant="caption" color={theme.textLight}>
+                            End Date
+                          </Typography>
+                          <Typography variant="body2" fontWeight={600}>
+                            {new Date(program.end_date).toLocaleDateString()}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                    </Grid>
+                    <Grid item xs={12} md={4}>
+                      <Typography variant="caption" color={theme.textLight} gutterBottom>
+                        Completion Progress
+                      </Typography>
+                      <Typography variant="h4" fontWeight={700} color={theme.primary} gutterBottom>
+                        {completionRate}%
+                      </Typography>
+                      <ProgressBar>
+                        <ProgressFill progress={completionRate} />
+                      </ProgressBar>
+                    </Grid>
+                  </Grid>
+                </CardContent>
+              </HeaderCard>
 
-                <Grid container spacing={2}>
-                  <Grid item xs={12} sm={6}>
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <LocationOn sx={{ fontSize: 16, color: theme.textLight }} />
-                      <Typography variant="body2" color={theme.textSecondary}>
-                        {program.barangay || 'N/A'}
-                      </Typography>
-                    </Stack>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <CalendarToday sx={{ fontSize: 16, color: theme.textLight }} />
-                      <Typography variant="body2" color={theme.textSecondary}>
-                        {formatDate(program.start_date)} - {formatDate(program.end_date)}
-                      </Typography>
-                    </Stack>
-                  </Grid>
+              <Grid container spacing={2} sx={{ mb: 3 }}>
+                <Grid item xs={6} sm={3}>
+                  <StatsCard>
+                    <Typography variant="h4" fontWeight={700} color={theme.primary}>
+                      {stats.total}
+                    </Typography>
+                    <Typography variant="body2" color={theme.textSecondary}>
+                      Total Beneficiaries
+                    </Typography>
+                  </StatsCard>
                 </Grid>
-              </CardContent>
-            </HeaderCard>
+                <Grid item xs={6} sm={3}>
+                  <StatsCard>
+                    <Typography variant="h4" fontWeight={700} color={theme.success}>
+                      {stats.distributed}
+                    </Typography>
+                    <Typography variant="body2" color={theme.textSecondary}>
+                      Distributed
+                    </Typography>
+                  </StatsCard>
+                </Grid>
+                <Grid item xs={6} sm={3}>
+                  <StatsCard>
+                    <Typography variant="h4" fontWeight={700} color={theme.warning}>
+                      {stats.pending}
+                    </Typography>
+                    <Typography variant="body2" color={theme.textSecondary}>
+                      Pending
+                    </Typography>
+                  </StatsCard>
+                </Grid>
+                <Grid item xs={6} sm={3}>
+                  <StatsCard>
+                    <Typography variant="h4" fontWeight={700} color={theme.error}>
+                      {stats.unclaimed}
+                    </Typography>
+                    <Typography variant="body2" color={theme.textSecondary}>
+                      Unclaimed
+                    </Typography>
+                  </StatsCard>
+                </Grid>
+                {stats.damaged > 0 && (
+                  <Grid item xs={6} sm={3}>
+                    <StatsCard>
+                      <Typography variant="h4" fontWeight={700} color={theme.error}>
+                        {stats.damaged}
+                      </Typography>
+                      <Typography variant="body2" color={theme.textSecondary}>
+                        Damaged Items
+                      </Typography>
+                    </StatsCard>
+                  </Grid>
+                )}
+              </Grid>
 
-            {/* Statistics - Reduced spacing */}
-            <Grid container spacing={1.5} sx={{ mb: 2.5 }}>
-              <Grid item xs={6} sm={4} md={2.4}>
-                <StatsCard>
-                  <Typography variant="h5" fontWeight={700} color={theme.textPrimary}>
-                    {stats.total}
-                  </Typography>
-                  <Typography variant="caption" color={theme.textSecondary} fontWeight={500}>
-                    Total Items
-                  </Typography>
-                </StatsCard>
-              </Grid>
-              <Grid item xs={6} sm={4} md={2.4}>
-                <StatsCard>
-                  <Typography variant="h5" fontWeight={700} color={theme.success}>
-                    {stats.distributed}
-                  </Typography>
-                  <Typography variant="caption" color={theme.textSecondary} fontWeight={500}>
-                    Distributed
-                  </Typography>
-                </StatsCard>
-              </Grid>
-              <Grid item xs={6} sm={4} md={2.4}>
-                <StatsCard>
-                  <Typography variant="h5" fontWeight={700} color={theme.info}>
-                    {stats.outForDelivery}
-                  </Typography>
-                  <Typography variant="caption" color={theme.textSecondary} fontWeight={500}>
-                    Out for Delivery
-                  </Typography>
-                </StatsCard>
-              </Grid>
-              <Grid item xs={6} sm={4} md={2.4}>
-                <StatsCard>
-                  <Typography variant="h5" fontWeight={700} color={theme.warning}>
-                    {stats.pending}
-                  </Typography>
-                  <Typography variant="caption" color={theme.textSecondary} fontWeight={500}>
-                    Pending
-                  </Typography>
-                </StatsCard>
-              </Grid>
-              <Grid item xs={6} sm={4} md={2.4}>
-                <StatsCard>
-                  <Typography variant="h5" fontWeight={700} color={theme.error}>
-                    {stats.unclaimed}
-                  </Typography>
-                  <Typography variant="caption" color={theme.textSecondary} fontWeight={500}>
-                    Unclaimed
-                  </Typography>
-                </StatsCard>
-              </Grid>
-            </Grid>
-
-            {/* Progress Bar - Reduced spacing */}
-            <Box sx={{ mb: 3 }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <TrendingUp sx={{ color: theme.textLight, fontSize: 18 }} />
-                  <Typography variant="body2" fontWeight={600} color={theme.textPrimary}>
-                    Distribution Progress
-                  </Typography>
-                </Stack>
-                <Typography variant="h6" fontWeight={700} color={theme.primary}>
-                  {progressPercentage}%
-                </Typography>
-              </Stack>
-              <ProgressBar>
-                <ProgressFill progress={progressPercentage} />
-              </ProgressBar>
-            </Box>
-
-            {/* Search Bar */}
-            <Box sx={{ mb: 2.5 }}>
               <SearchField
                 fullWidth
-                size="small"
-                placeholder="Search by name, RSBSA, contact, barangay, or item..."
+                placeholder="Search by name, RSBSA, contact, or barangay..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
-                      <SearchIcon sx={{ color: theme.textLight, fontSize: 20 }} />
+                      <SearchIcon sx={{ color: theme.textLight }} />
                     </InputAdornment>
                   ),
                 }}
+                sx={{ mb: 3 }}
               />
-            </Box>
 
-            {/* Beneficiaries List */}
-            <Box mb={2}>
-              <Stack direction="row" spacing={1} alignItems="center" mb={2}>
-                <Person sx={{ color: theme.textLight, fontSize: 20 }} />
-                <Typography variant="h6" fontWeight={600} color={theme.textPrimary}>
-                  Beneficiaries
-                </Typography>
-                <Chip 
-                  label={filteredBeneficiaries.length} 
-                  size="small"
-                  sx={{ 
-                    border: `1px solid ${theme.border}`,
-                    backgroundColor: theme.bgLight,
-                    color: theme.textSecondary,
-                    fontWeight: 500
-                  }}
-                />
-                {searchQuery && (
-                  <Typography variant="caption" color={theme.textSecondary}>
-                    (filtered from {program.beneficiaries?.length || 0})
-                  </Typography>
-                )}
-              </Stack>
+              <Box>
+                {filteredBeneficiaries.length === 0 ? (
+                  <Alert severity="info">No beneficiaries found</Alert>
+                ) : (
+                  filteredBeneficiaries.map((beneficiary) => {
+                    const allDistributed = beneficiary.items?.every(i => i.status === 'distributed');
+                    const hasUnclaimed = beneficiary.items?.some(i => i.status === 'unclaimed');
+                    const hasDamaged = beneficiary.items?.some(i => i.status === 'damaged');
+                    const statusColor = allDistributed 
+                      ? theme.success 
+                      : hasDamaged 
+                        ? theme.error 
+                        : hasUnclaimed 
+                          ? theme.error 
+                          : theme.warning;
 
-              {/* Beneficiary Status Summary */}
-              {!searchQuery && filteredBeneficiaries.length > 0 && (
-                <Box sx={{ mb: 2, p: 1.5, backgroundColor: theme.bgLight, borderRadius: 2, border: `1px solid ${theme.border}` }}>
-                  <Stack direction="row" spacing={2} flexWrap="wrap">
-                    <Stack direction="row" alignItems="center" spacing={0.5}>
-                      <Box sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: theme.success }} />
-                      <Typography variant="caption" color={theme.textSecondary}>
-                        <strong>{filteredBeneficiaries.filter(b => {
-                          const total = b.items?.length || 0;
-                          const distributed = b.items?.filter(i => i.status === 'distributed' || i.status === 'delivered').length || 0;
-                          return total > 0 && distributed === total;
-                        }).length}</strong> Completed
-                      </Typography>
-                    </Stack>
-                    <Stack direction="row" alignItems="center" spacing={0.5}>
-                      <Box sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: theme.info }} />
-                      <Typography variant="caption" color={theme.textSecondary}>
-                        <strong>{filteredBeneficiaries.filter(b => {
-                          const total = b.items?.length || 0;
-                          const distributed = b.items?.filter(i => i.status === 'distributed' || i.status === 'delivered').length || 0;
-                          return distributed > 0 && distributed < total;
-                        }).length}</strong> In Progress
-                      </Typography>
-                    </Stack>
-                    <Stack direction="row" alignItems="center" spacing={0.5}>
-                      <Box sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: theme.warning }} />
-                      <Typography variant="caption" color={theme.textSecondary}>
-                        <strong>{filteredBeneficiaries.filter(b => {
-                          const distributed = b.items?.filter(i => i.status === 'distributed' || i.status === 'delivered').length || 0;
-                          return distributed === 0;
-                        }).length}</strong> Pending
-                      </Typography>
-                    </Stack>
-                  </Stack>
-                </Box>
-              )}
-
-              {filteredBeneficiaries.length === 0 ? (
-                <Alert severity="info" sx={{ borderRadius: 2 }}>
-                  {searchQuery ? 'No beneficiaries found matching your search.' : 'No beneficiaries in this program.'}
-                </Alert>
-              ) : (
-                filteredBeneficiaries.map((beneficiary) => {
-                  const isExpanded = expandedBeneficiary[beneficiary.id];
-                  const itemsStats = beneficiary.items?.reduce(
-                    (acc, item) => {
-                      if (item.status === 'distributed' || item.status === 'delivered') acc.distributed++;
-                      if (item.status === 'pending') acc.pending++;
-                      return acc;
-                    },
-                    { distributed: 0, pending: 0 }
-                  ) || { distributed: 0, pending: 0 };
-
-                  // Determine beneficiary status
-                  const totalItems = beneficiary.items?.length || 0;
-                  const allDelivered = totalItems > 0 && itemsStats.distributed === totalItems;
-                  const hasOngoing = itemsStats.distributed > 0 && itemsStats.distributed < totalItems;
-                  const noneDelivered = itemsStats.distributed === 0;
-
-                  // Status badge configuration
-                  const beneficiaryStatus = allDelivered 
-                    ? { label: 'Completed', color: theme.success, bgColor: theme.successLight, icon: <CheckCircle sx={{ fontSize: 14 }} /> }
-                    : hasOngoing 
-                    ? { label: 'In Progress', color: theme.info, bgColor: theme.infoLight, icon: <LocalShipping sx={{ fontSize: 14 }} /> }
-                    : { label: 'Pending', color: theme.warning, bgColor: theme.warningLight, icon: <HourglassEmpty sx={{ fontSize: 14 }} /> };
-
-                  return (
-                    <BeneficiaryCard key={beneficiary.id} statuscolor={beneficiaryStatus.color}>
-                      <CardContent sx={{ p: 2 }}>
-                        <Box
-                          display="flex"
-                          justifyContent="space-between"
-                          alignItems="center"
-                          onClick={() => toggleBeneficiary(beneficiary.id)}
-                          sx={{ cursor: 'pointer' }}
-                        >
-                          <Box flex={1}>
-                            <Stack direction="row" spacing={1} alignItems="center" mb={1.5} flexWrap="wrap">
-                              <Typography variant="subtitle1" fontWeight={600} color={theme.textPrimary}>
-                                {beneficiary.full_name || 'Unknown'}
-                              </Typography>
-                              <Chip
-                                icon={beneficiaryStatus.icon}
-                                label={beneficiaryStatus.label}
-                                size="small"
-                                sx={{
-                                  height: 22,
-                                  fontSize: 11,
-                                  fontWeight: 600,
-                                  backgroundColor: beneficiaryStatus.bgColor,
-                                  color: beneficiaryStatus.color,
-                                  border: `1px solid ${beneficiaryStatus.color}30`,
-                                  '& .MuiChip-icon': {
-                                    color: beneficiaryStatus.color,
-                                    marginLeft: '4px'
-                                  }
-                                }}
-                              />
-                            </Stack>
-                            
-                            <Grid container spacing={1.5}>
-                              <Grid item xs={12} sm={4}>
-                                <Stack direction="row" spacing={0.5} alignItems="center">
-                                  <Assignment sx={{ fontSize: 14, color: theme.textLight }} />
-                                  <Typography variant="caption" color={theme.textSecondary}>
-                                    {beneficiary.rsbsa_number || 'N/A'}
-                                  </Typography>
-                                </Stack>
-                              </Grid>
-                              <Grid item xs={12} sm={4}>
-                                <Stack direction="row" spacing={0.5} alignItems="center">
-                                  <Phone sx={{ fontSize: 14, color: theme.textLight }} />
-                                  <Typography variant="caption" color={theme.textSecondary}>
-                                    {beneficiary.contact_number || 'N/A'}
-                                  </Typography>
-                                </Stack>
-                              </Grid>
-                              <Grid item xs={12} sm={4}>
-                                <Stack direction="row" spacing={0.5} alignItems="center">
-                                  <LocationOn sx={{ fontSize: 14, color: theme.textLight }} />
-                                  <Typography variant="caption" color={theme.textSecondary}>
-                                    {beneficiary.barangay || 'N/A'}
-                                  </Typography>
-                                </Stack>
-                              </Grid>
-                            </Grid>
-                          </Box>
-                          
-                          <Stack direction="row" alignItems="center" spacing={2} ml={2}>
-                            <Box textAlign="center">
-                              <Typography variant="h6" fontWeight={600} color={theme.textPrimary}>
-                                {itemsStats.distributed}/{beneficiary.items?.length || 0}
-                              </Typography>
-                              <Typography variant="caption" color={theme.textSecondary}>
-                                Items
-                              </Typography>
-                            </Box>
-                            <IconButton size="small">
-                              <ExpandMoreIcon 
-                                sx={{
-                                  transform: isExpanded ? 'rotate(180deg)' : 'rotate(0)',
-                                  transition: 'transform 0.3s ease',
-                                  color: theme.textSecondary
-                                }}
-                              />
-                            </IconButton>
-                          </Stack>
-                        </Box>
-
-                        <Collapse in={isExpanded}>
-                          <Divider sx={{ my: 1.5 }} />
-                          <Box mb={1.5}>
-                            <Typography variant="subtitle2" fontWeight={600} color={theme.textPrimary} gutterBottom>
-                              Items ({beneficiary.items?.length || 0})
-                            </Typography>
-                            <Typography variant="caption" color={theme.textSecondary} display="block">
-                              Click on any item to view its distribution timeline
-                            </Typography>
-                          </Box>
-                          {beneficiary.items?.map((item) => {
-                            const statusConfig = getStatusConfig(item.status);
-                            const isItemExpanded = expandedItem[item.id];
-                            const itemTrail = itemTimelines[item.id];
-                            const isLoadingTimeline = timelineLoading[item.id];
-
-                            return (
-                              <Box key={item.id} mb={1}>
-                                <ItemRow 
-                                  isexpanded={isItemExpanded ? 1 : 0}
-                                  onClick={() => toggleItem(item.id)}
-                                >
-                                  <Box>
-                                    <Typography variant="body2" fontWeight={500} color={theme.textPrimary}>
-                                      {item.item_name}
+                    return (
+                      <BeneficiaryCard key={beneficiary.id} statuscolor={statusColor}>
+                        <CardContent>
+                          <Box
+                            onClick={() => toggleBeneficiary(beneficiary.id)}
+                            sx={{ cursor: 'pointer' }}
+                          >
+                            <Stack direction="row" justifyContent="space-between" alignItems="center">
+                              <Box flex={1}>
+                                <Typography variant="h6" fontWeight={600} gutterBottom>
+                                  {beneficiary.full_name}
+                                </Typography>
+                                <Stack direction="row" spacing={2} flexWrap="wrap">
+                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                    <Assignment sx={{ fontSize: 16, color: theme.textLight }} />
+                                    <Typography variant="body2" color={theme.textSecondary}>
+                                      {beneficiary.rsbsa_number}
                                     </Typography>
-                                    <Typography variant="caption" color={theme.textSecondary}>
-                                      {item.quantity} {item.unit}
-                                    </Typography>
-                                  </Box>
-                                  <Stack direction="row" alignItems="center" spacing={1}>
-                                    <Chip
-                                      icon={statusConfig.icon}
-                                      label={statusConfig.label}
-                                      size="small"
-                                      sx={{
-                                        border: `1px solid ${statusConfig.color}`,
-                                        backgroundColor: 'transparent',
-                                        color: statusConfig.color,
-                                        fontWeight: 500,
-                                        '& .MuiChip-icon': {
-                                          color: statusConfig.color,
-                                        }
-                                      }}
-                                    />
-                                    <Box
-                                      sx={{
-                                        width: 24,
-                                        height: 24,
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        color: theme.textSecondary,
-                                      }}
-                                    >
-                                      <ExpandMoreIcon 
-                                        sx={{
-                                          fontSize: 18,
-                                          transform: isItemExpanded ? 'rotate(180deg)' : 'rotate(0)',
-                                          transition: 'transform 0.3s ease'
-                                        }}
-                                      />
-                                    </Box>
                                   </Stack>
-                                </ItemRow>
-
-                                {/* Timeline inside dropdown */}
-                                <Collapse in={isItemExpanded}>
-                                  <Box 
-                                    sx={{ 
-                                      ml: 2, 
-                                      p: 2, 
-                                      backgroundColor: theme.bg,
-                                      borderRadius: 2,
-                                      border: `1px solid ${theme.border}`,
-                                      mb: 1
-                                    }}
-                                  >
-                                    <ItemMovementTimeline 
-                                      itemTrail={itemTrail}
-                                      loading={isLoadingTimeline}
-                                      error={itemTrail?.error}
-                                    />
-                                  </Box>
-                                </Collapse>
+                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                    <Phone sx={{ fontSize: 16, color: theme.textLight }} />
+                                    <Typography variant="body2" color={theme.textSecondary}>
+                                      {beneficiary.contact_number}
+                                    </Typography>
+                                  </Stack>
+                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                    <LocationOn sx={{ fontSize: 16, color: theme.textLight }} />
+                                    <Typography variant="body2" color={theme.textSecondary}>
+                                      {beneficiary.barangay}
+                                    </Typography>
+                                  </Stack>
+                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                    <PackageIcon sx={{ fontSize: 16, color: theme.textLight }} />
+                                    <Typography variant="body2" color={theme.textSecondary}>
+                                      {beneficiary.items?.length || 0} items
+                                    </Typography>
+                                  </Stack>
+                                </Stack>
                               </Box>
-                            );
-                          })}
-                        </Collapse>
-                      </CardContent>
-                    </BeneficiaryCard>
-                  );
-                })
-              )}
-            </Box>
-          </>
-        )}
-      </DialogContent>
+                              <IconButton
+                                sx={{
+                                  transform: expandedBeneficiary[beneficiary.id] ? 'rotate(180deg)' : 'rotate(0deg)',
+                                  transition: 'transform 0.3s',
+                                }}
+                              >
+                                <ExpandMoreIcon />
+                              </IconButton>
+                            </Stack>
+                          </Box>
 
-      <DialogActions sx={{ p: 2, borderTop: `1px solid ${theme.border}` }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 2 }}>
-          <Box>
-            {/* NEW: Complete Program Button */}
-            {canCompleteProgram && (
-              <Button
-                variant="contained"
-                startIcon={completingProgram ? <CircularProgress size={16} color="inherit" /> : <CheckIcon />}
-                onClick={handleCompleteClick}
-                disabled={completingProgram}
-                sx={{
-                  backgroundColor: theme.success,
-                  color: '#ffffff',
-                  fontWeight: 600,
-                  textTransform: 'none',
-                  px: 3,
-                  '&:hover': {
-                    backgroundColor: '#059669',
-                  },
-                  '&:disabled': {
-                    backgroundColor: theme.borderDark,
-                    color: theme.textLight,
-                  }
-                }}
-              >
-                {completingProgram ? 'Completing...' : 'Complete Program'}
-              </Button>
-            )}
-          </Box>
-          
-          <Button 
-            onClick={onClose}
-            disabled={completingProgram}
-            sx={{
-              color: theme.textSecondary,
-              fontWeight: 500,
-              textTransform: 'none',
-              px: 3,
-              '&:hover': {
-                backgroundColor: theme.bgLight,
-                color: theme.textPrimary
-              }
-            }}
-          >
-            Close
-          </Button>
-        </Box>
-      </DialogActions>
+                          <Collapse in={expandedBeneficiary[beneficiary.id]} timeout="auto" unmountOnExit>
+                            <Divider sx={{ my: 2 }} />
+                            <Box>
+                              <Typography variant="subtitle2" fontWeight={600} gutterBottom>
+                                Allocated Items
+                              </Typography>
+                              {beneficiary.items?.map((item) => {
+                                    const isDamaged = item.status === 'damaged';
+                                    return (
+                                      <Box key={item.id}>
+                                        <ItemRow
+                                          isexpanded={expandedItem[item.id] ? 1 : 0}
+                                          onClick={() => toggleItem(item.id)}
+                                          sx={{
+                                            ...(isDamaged && {
+                                              borderLeft: `4px solid ${theme.error}`,
+                                              backgroundColor: theme.errorLight + '20',
+                                            })
+                                          }}
+                                        >
+                                          <Box flex={1}>
+                                            <Stack direction="row" spacing={1} alignItems="center" mb={0.5}>
+                                              <Typography variant="body2" fontWeight={600}>
+                                                {item.item_name}
+                                              </Typography>
+                                              {isDamaged && (
+                                                <Chip
+                                                  label="DAMAGED"
+                                                  size="small"
+                                                  sx={{
+                                                    height: 20,
+                                                    fontSize: '0.65rem',
+                                                    backgroundColor: theme.error,
+                                                    color: '#fff',
+                                                    fontWeight: 700,
+                                                  }}
+                                                />
+                                              )}
+                                            </Stack>
+                                            <Typography variant="caption" color={theme.textSecondary}>
+                                              Qty: {item.quantity} {item.unit} • Batch: {item.batch_number}
+                                            </Typography>
+                                            {isDamaged && item.remarks && (
+                                              <Typography 
+                                                variant="caption" 
+                                                color={theme.error}
+                                                sx={{ 
+                                                  display: 'block', 
+                                                  mt: 0.5,
+                                                  fontStyle: 'italic'
+                                                }}
+                                              >
+                                                {item.remarks.length > 100 
+                                                  ? item.remarks.substring(0, 100) + '...' 
+                                                  : item.remarks}
+                                              </Typography>
+                                            )}
+                                          </Box>
+                                          <Stack direction="row" spacing={1} alignItems="center">
+                                            <Chip
+                                              label={getStatusConfig(item.status).label}
+                                              size="small"
+                                              sx={{
+                                                backgroundColor: getStatusConfig(item.status).bgColor,
+                                                color: getStatusConfig(item.status).color,
+                                                fontWeight: 600,
+                                              }}
+                                            />
+                                            <IconButton size="small">
+                                              <ExpandMoreIcon
+                                                sx={{
+                                                  transform: expandedItem[item.id] ? 'rotate(180deg)' : 'rotate(0deg)',
+                                                  transition: 'transform 0.3s',
+                                                }}
+                                              />
+                                            </IconButton>
+                                          </Stack>
+                                        </ItemRow>
 
-      {/* NEW: Confirmation Dialog */}
-      <Dialog
-        open={confirmDialogOpen}
-        onClose={handleCancelComplete}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>
-          <Typography variant="h6" fontWeight={600}>
-            Complete Program?
-          </Typography>
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color={theme.textSecondary}>
-            Are you sure you want to mark this program as completed? This action will change the program status to "Completed" and it cannot be undone.
-          </Typography>
-          {program && (
-            <Box sx={{ mt: 2, p: 2, backgroundColor: theme.bgLight, borderRadius: 2 }}>
-              <Typography variant="body2" fontWeight={600} gutterBottom>
-                {program.title}
-              </Typography>
-              <Typography variant="caption" color={theme.textSecondary}>
-                {stats.distributed} of {stats.total} items distributed ({progressPercentage}%)
-              </Typography>
-            </Box>
+                                        <Collapse in={expandedItem[item.id]} timeout="auto" unmountOnExit>
+                                          <Box sx={{ pl: 4, pr: 2, pb: 2 }}>
+                                            <ItemMovementTimeline
+                                              itemId={item.id}
+                                              itemTimelines={itemTimelines}
+                                              timelineLoading={timelineLoading}
+                                            />
+                                          </Box>
+                                        </Collapse>
+                                      </Box>
+                                    );
+                                  })}
+                            </Box>
+                          </Collapse>
+                        </CardContent>
+                      </BeneficiaryCard>
+                    );
+                  })
+                )}
+              </Box>
+            </>
           )}
         </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button
-            onClick={handleCancelComplete}
-            sx={{
-              color: theme.textSecondary,
-              fontWeight: 500,
-              textTransform: 'none',
-            }}
-          >
+
+        <DialogActions sx={{ 
+          p: 3, 
+          borderTop: `1px solid ${theme.border}`,
+          justifyContent: 'space-between'
+        }}>
+          <Button onClick={onClose} sx={{ color: theme.textSecondary }}>
+            Close
+          </Button>
+          {/* FIXED: This button will now appear for all ongoing programs */}
+          {canCompleteProgram && (
+            <Button
+              variant="contained"
+              sx={{
+                backgroundColor: theme.primary,
+                '&:hover': { backgroundColor: '#1f3a0e' },
+              }}
+              onClick={() => setConfirmDialogOpen(true)}
+            >
+              Complete Program
+            </Button>
+          )}
+        </DialogActions>
+      </StyledDialog>
+
+      <Dialog
+        open={confirmDialogOpen}
+        onClose={() => !completingProgram && setConfirmDialogOpen(false)}
+      >
+        <DialogTitle>Complete Program?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Are you sure you want to mark this program as completed? This action cannot be undone.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmDialogOpen(false)} disabled={completingProgram}>
             Cancel
           </Button>
           <Button
-            variant="contained"
             onClick={handleCompleteProgram}
-            startIcon={<CheckIcon />}
+            variant="contained"
+            disabled={completingProgram}
             sx={{
-              backgroundColor: theme.success,
-              color: '#ffffff',
-              fontWeight: 600,
-              textTransform: 'none',
-              '&:hover': {
-                backgroundColor: '#059669',
-              }
+              backgroundColor: theme.primary,
+              '&:hover': { backgroundColor: '#1f3a0e' },
             }}
           >
-            Yes, Complete
+            {completingProgram ? <CircularProgress size={20} /> : 'Confirm'}
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* NEW: Snackbar for feedback */}
       <Snackbar
         open={snackbar.open}
         autoHideDuration={4000}
-        onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+        onClose={() => setSnackbar({ ...snackbar, open: false })}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Alert 
-          onClose={handleCloseSnackbar} 
+        <Alert
+          onClose={() => setSnackbar({ ...snackbar, open: false })}
           severity={snackbar.severity}
           sx={{ width: '100%' }}
         >
           {snackbar.message}
         </Alert>
       </Snackbar>
-    </StyledDialog>
+    </>
   );
 };
 
